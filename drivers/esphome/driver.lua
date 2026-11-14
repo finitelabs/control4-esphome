@@ -30,7 +30,7 @@ local bleScanner = require("esphome.ble.scanner")
 local bleScannerProperties = require("esphome.ble.scanner_properties")
 
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
-local once = require("esphome.once")
+local ContactReading = require("esphome.contact_reading")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
 local ButtonEntity = require("esphome.entities.button")
@@ -97,7 +97,7 @@ local function getESPHomeDriverIds()
 end
 --#endif
 
-function OnDriverInit()
+function OnDriverInit(driverInitType)
   --#ifdef DRIVERCENTRAL
   drivercentral:startClient()
   --#else
@@ -107,7 +107,8 @@ function OnDriverInit()
   log:setLogName(C4:GetDeviceData(C4:GetDeviceID(), "name"))
   log:setLogLevel(Properties["Log Level"])
   log:setLogMode(Properties["Log Mode"])
-  log:trace("OnDriverInit()")
+  log:trace("OnDriverInit(%s)", driverInitType)
+  ContactReading.init(driverInitType)
 
   -- Restore persisted state
   values:restoreValues()
@@ -139,9 +140,6 @@ function OnDriverLateInit()
   for p, _ in pairs(Properties) do
     OnPropertyChanged(p)
   end
-  -- Earlier builds told every binary sensor Closed while on, and a sensor's class is known only at
-  -- discovery.
-  once("ContactsReadOpened", BinarySensorEntity.clearNotifiedState)
   gInitialized = true
   Connect()
   --#ifndef DRIVERCENTRAL
@@ -252,6 +250,11 @@ end
 function OPC.Restart_Bluetooth_Proxy_When_Stuck(propertyValue)
   log:trace("OPC.Restart_Bluetooth_Proxy_When_Stuck('%s')", propertyValue)
   bluetoothProxyCapability:onRestartButtonChanged(propertyValue)
+end
+
+function OPC.Contact_When_Active(propertyValue)
+  log:trace("OPC.Contact_When_Active('%s')", propertyValue)
+  ContactReading.applied(BinarySensorEntity.retellContacts)
 end
 
 function OPC.IP_Address(propertyValue)
