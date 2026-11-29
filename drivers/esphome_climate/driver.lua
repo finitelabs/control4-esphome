@@ -713,9 +713,19 @@ local function sendCapabilities(entity)
 
   local currentStep = entity.visual_current_temperature_step
   if currentStep ~= nil then
+    local resC = snapResolution(currentStep, VALID_RESOLUTIONS_C)
+    local resF = snapResolution(celsiusDeltaToFahrenheit(currentStep), VALID_RESOLUTIONS_F)
+    -- TODO: send the device's step unchanged once the proxy is fixed. Proxy bugs: from 1 °C up it
+    -- shows 0° after a driver reload, and from 2 °F up it truncates the reading instead of rounding.
+    if resC >= 1 then
+      resC = 0.5
+    end
+    if resF >= 2 then
+      resF = 1
+    end
     SendToProxy(PROXY_BINDING, "DYNAMIC_CAPABILITIES_CHANGED", {
-      CURRENT_TEMPERATURE_RESOLUTION_C = snapResolution(currentStep, VALID_RESOLUTIONS_C),
-      CURRENT_TEMPERATURE_RESOLUTION_F = snapResolution(celsiusDeltaToFahrenheit(currentStep), VALID_RESOLUTIONS_F),
+      TEMPERATURE_RESOLUTION_C = resC,
+      TEMPERATURE_RESOLUTION_F = resF,
     }, "NOTIFY")
   end
 
