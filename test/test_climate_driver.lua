@@ -3101,7 +3101,7 @@ test("An offline thermostat is shown no mode, vane or water heater mode it was s
   T.eq("back, a mode is shown and sent", Select(lastSent("HVAC_MODE_CHANGED"), "params", "MODE"), "Heat")
 end)
 
-test("The current-temperature resolution uses the proxy's names and stays finer than 1 °C", function()
+test("The current-temperature resolution follows the device except where the proxy breaks", function()
   local function sentFor(step)
     disconnect()
     resetSent()
@@ -3119,18 +3119,25 @@ test("The current-temperature resolution uses the proxy's names and stays finer 
     T.check("without the old names", fine.params.CURRENT_TEMPERATURE_RESOLUTION_C == nil)
   end
 
+  local half = sentFor(0.5)
+  T.check("a 0.5 °C step is published", half ~= nil)
+  if half then
+    T.eq("as 0.5 °C", half.params.TEMPERATURE_RESOLUTION_C, 0.5)
+    T.eq("and 1 °F", half.params.TEMPERATURE_RESOLUTION_F, 1)
+  end
+
   local whole = sentFor(1)
   T.check("a 1 °C step is published", whole ~= nil)
   if whole then
-    T.eq("capped at 0.5 °C", whole.params.TEMPERATURE_RESOLUTION_C, 0.5)
-    T.eq("and capped at 1 °F", whole.params.TEMPERATURE_RESOLUTION_F, 1)
+    T.eq("as 0.5 °C, since 1 °C reads 0° after a reload", whole.params.TEMPERATURE_RESOLUTION_C, 0.5)
+    T.eq("and 1 °F, since 2 °F truncates", whole.params.TEMPERATURE_RESOLUTION_F, 1)
   end
 
   local coarse = sentFor(2)
   T.check("a 2 °C step is published", coarse ~= nil)
   if coarse then
-    T.eq("capped at 0.5 °C", coarse.params.TEMPERATURE_RESOLUTION_C, 0.5)
-    T.eq("and capped at 1 °F", coarse.params.TEMPERATURE_RESOLUTION_F, 1)
+    T.eq("as 0.5 °C, since 2 °C reads 0° after a reload", coarse.params.TEMPERATURE_RESOLUTION_C, 0.5)
+    T.eq("and 1 °F, since 5 °F truncates", coarse.params.TEMPERATURE_RESOLUTION_F, 1)
   end
 end)
 
