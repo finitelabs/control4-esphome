@@ -30,7 +30,6 @@ local bleScanner = require("esphome.ble.scanner")
 local bleScannerProperties = require("esphome.ble.scanner_properties")
 
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
-local ButtonLeds = require("esphome.button_leds")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
 local ButtonEntity = require("esphome.entities.button")
@@ -59,7 +58,6 @@ local localScannerNode = LocalScannerNode:new(esphome)
 bleScanner:addNode(localScannerNode)
 
 local bluetoothProxyCapability = BluetoothProxyCapability:new(esphome)
-local buttonLeds = ButtonLeds:new(esphome)
 
 --- @type table<EntityType, Entity>
 local Entities = {
@@ -69,7 +67,7 @@ local Entities = {
   [CoverEntity.TYPE] = CoverEntity:new(esphome),
   [DateEntity.TYPE] = DateEntity:new(esphome),
   [DateTimeEntity.TYPE] = DateTimeEntity:new(esphome),
-  [EventEntity.TYPE] = EventEntity:new(esphome, buttonLeds),
+  [EventEntity.TYPE] = EventEntity:new(esphome),
   [FanEntity.TYPE] = FanEntity:new(esphome),
   [LightEntity.TYPE] = LightEntity:new(esphome),
   [LockEntity.TYPE] = LockEntity:new(esphome),
@@ -129,9 +127,6 @@ function OnDriverLateInit()
 
   -- Hide Bluetooth Proxy properties until we detect support
   bluetoothProxyCapability:setPropertiesAttribs(constants.HIDE_PROPERTY)
-
-  -- Shown once a connect finds both event buttons and lights to pair
-  buttonLeds:hideProperties()
 
   -- Back the device selection property before anything can reach it. The
   -- selection is persisted configuration, so it must not wait on the connect
@@ -248,16 +243,6 @@ function OPC.Log_Level(propertyValue)
   if esphome:isLogsSubscribed() then
     disconnectForLogs()
   end
-end
-
-function OPC.Configure_Button_LED(propertyValue)
-  log:trace("OPC.Configure_Button_LED('%s')", propertyValue)
-  buttonLeds:configureChanged(propertyValue)
-end
-
-function OPC.Button_LED(propertyValue)
-  log:trace("OPC.Button_LED('%s')", propertyValue)
-  buttonLeds:ledChanged(propertyValue)
 end
 
 function OPC.Restart_Bluetooth_Proxy_When_Stuck(propertyValue)
@@ -483,7 +468,6 @@ function Connect()
 
   --- @param suspend? boolean The driver dropped the connection itself; the device was not lost.
   local function notifyEntitiesDisconnected(suspend)
-    buttonLeds:disconnected()
     local ok, proxyErr = pcall(bluetoothProxyCapability.disconnected, bluetoothProxyCapability, suspend)
     if not ok then
       log:error("Bluetooth proxy disconnected handler failed: %s", proxyErr or "unknown error")
@@ -671,16 +655,6 @@ function RefreshStatus()
         end
 
         local success, ret = xpcall(function()
-          buttonLeds:discovered(entities)
-        end, debug.traceback)
-        if not success then
-          log:error("Button LEDs discovery failed; %s", ret)
-          --#ifdef DRIVERCENTRAL
-          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.ButtonLedsDiscovered")
-          --#endif
-        end
-
-        success, ret = xpcall(function()
           bluetoothProxyCapability:setRestartButtons(entities)
         end, debug.traceback)
         if not success then
@@ -816,8 +790,7 @@ function EC.Reset_Driver(params)
   -- Delete the event entities' events
   events:reset()
 
-  -- Forget each button's light and the Bluetooth proxy's restart button
-  buttonLeds:reset()
+  -- Forget the Bluetooth proxy's restart button
   bluetoothProxyCapability:resetRestart()
 
   -- Clear in-memory notify memos so recreated bindings receive the next state
