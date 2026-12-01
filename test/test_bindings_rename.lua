@@ -1,6 +1,6 @@
--- Rename path in lib/bindings.lua: getOrAddDynamicBinding re-adds a binding under the same
--- id when its name/provider/class changes, and must preserve the installer's wiring across
--- the remove/add.
+-- Rename path in lib/bindings.lua: getOrAddDynamicBinding re-adds a binding when its
+-- name/provider/class/type changes, and must preserve the installer's wiring across a
+-- name-only remove/add.
 --
 -- Run from the driver root:
 --   make test
@@ -127,17 +127,25 @@ bindings:getOrAddDynamicBinding("ns", "k3", "CONTROL", false, "Old", "RELAY")
 T.check("provider flip: still re-added the binding", #addCalls == 1)
 T.check("provider flip: no reconnect (would invert the link)", #bindCalls == 0, #bindCalls)
 
--- 4. type: a rename re-adds with the record's own type, not the passed one.
+-- 4. type change: re-added under the new type, with an id from its range, and the old one removed.
 store, deviceBindings = {}, {}
 clearCalls()
-bindings:getOrAddDynamicBinding("ns", "k4", "PROXY", true, "Old", "RELAY")
+bindings:getOrAddDynamicBinding("ns", "k4", "CONTROL", true, "Old", "RELAY")
+local id4 = addCalls[#addCalls].id
+deviceBindings = { [id4] = { isbound = true, provider = true, boundconsumers = { { deviceid = 777, bindingid = 5 } } } }
 clearCalls()
-bindings:getOrAddDynamicBinding("ns", "k4", "CONTROL", true, "New", "RELAY")
+local b4 = bindings:getOrAddDynamicBinding("ns", "k4", "PROXY", true, "Old", "RELAY")
+T.check("type change: removed the old id", removeCalls[1] == id4, removeCalls[1])
 T.check(
-  "type on rename: re-added with the original type",
-  addCalls[1] and addCalls[1].type == "PROXY",
-  addCalls[1] and addCalls[1].type
+  "type change: re-added as PROXY from the proxy range",
+  addCalls[1] and addCalls[1].type == "PROXY" and addCalls[1].id >= 5012 and addCalls[1].id <= 5999,
+  addCalls[1] and (addCalls[1].type .. " " .. addCalls[1].id)
 )
+T.check("type change: the saved record follows", b4 and b4.type == "PROXY" and b4.bindingId == addCalls[1].id)
+T.check("type change: no reconnect (peer is wired to the old id)", #bindCalls == 0, #bindCalls)
+clearCalls()
+bindings:getOrAddDynamicBinding("ns", "k4", "PROXY", true, "Old", "RELAY")
+T.check("type change: the next call leaves it alone", #addCalls == 0 and #removeCalls == 0, #addCalls)
 
 -- 5. class change: like a flip, the old peers can't be re-bound in the new shape.
 store, deviceBindings = {}, {}

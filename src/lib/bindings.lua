@@ -181,21 +181,38 @@ function Bindings:getOrAddDynamicBinding(namespace, key, bindingType, provider, 
     bindings[namespace][key] = binding
     self:_saveBindings(bindings)
     C4:AddDynamicBinding(bindingId, bindingType, provider, displayName, class, false, false)
-  elseif binding.displayName ~= displayName or binding.provider ~= provider or binding.class ~= class then
-    -- Control4 has no in-place rename, so re-add under the same id, with the record's own
-    -- type (its id came from that type's range and restoreBindings re-adds from it). Wiring
-    -- is restored only across a name-only rename: a provider flip or class change reshapes
-    -- the link, so the old peers can't be re-bound in the new shape and are dropped (warned).
+  elseif
+    binding.type ~= bindingType
+    or binding.displayName ~= displayName
+    or binding.provider ~= provider
+    or binding.class ~= class
+  then
+    -- Control4 has no in-place rename, so re-add: under the same id, or under one from the new
+    -- type's range when the type changes. Wiring is restored only across a name-only rename: any
+    -- other change reshapes the link, so the old peers can't be re-bound and are dropped (warned).
+    local bindingId = binding.bindingId
+    if binding.type ~= bindingType then
+      bindingId = self:_getNextBindingId(bindingType)
+      if bindingId == nil then
+        return nil
+      end
+    end
     local conns, wasProvider = snapshotConnections(binding.bindingId)
-    local restorable = wasProvider == provider and binding.class == class
+    local restorable = bindingId == binding.bindingId and wasProvider == provider and binding.class == class
     C4:RemoveDynamicBinding(binding.bindingId)
+    if bindingId ~= binding.bindingId then
+      RFP[binding.bindingId] = nil
+      OBC[binding.bindingId] = nil
+    end
+    binding.bindingId = bindingId
+    binding.type = bindingType
     binding.provider = provider
     binding.displayName = displayName
     binding.class = class
     self:_saveBindings(bindings)
-    C4:AddDynamicBinding(binding.bindingId, binding.type, provider, displayName, class, false, false)
+    C4:AddDynamicBinding(bindingId, bindingType, provider, displayName, class, false, false)
     if restorable then
-      restoreConnections(binding.bindingId, provider, class, conns)
+      restoreConnections(bindingId, provider, class, conns)
     elseif #conns > 0 then
       log:warn("Binding '%s' changed shape; %d connection(s) dropped, re-wire in Composer", displayName, #conns)
     end
