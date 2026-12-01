@@ -1,5 +1,5 @@
 -- lib.diagnostics: when Cloud Monitoring reports, what it posts and where, and the driver's own points; and that
--- each driver's late init goes through wrapLateInit.
+-- every driver reports, its late init going through wrapLateInit.
 --
 -- Run from the driver root:
 --   make test
@@ -278,6 +278,83 @@ end)
 T.eq("turned off before the resend: not sent again", #turnedOff, 1)
 answers = {}
 
+T.section("A report a person asks for goes to the logs database, enabled or not")
+--- What sendReport settled with: the report ID, or why it was not sent.
+local function settled(promise)
+  local got = {}
+  promise:next(function(id)
+    got.id = id
+  end, function(reason)
+    got.reason = reason
+  end)
+  return got
+end
+local reporter = fresh(SERVER)
+local result
+sent = posted(function()
+  result = settled(reporter:sendReport("zigbee_device", "Model: Thing\nfrom 10.0.0.23\ntoken 4f9a2c7e1b8d3a6f5e0c9b2a"))
+end)
+T.eq("one post while disabled", #sent, 1)
+T.eq("to the logs database", sent[1].url, "https://influx.example.test/api/v2/write?bucket=test_logs&precision=s")
+T.truthy("a device_report point", sent[1].body:find("^device_report,mac=") ~= nil)
+T.contains("tagged with its kind", sent[1].body, ",kind=zigbee_device,")
+T.truthy("an ID of six characters", result.id and result.id:match("^[0-9A-Z]+$") and #result.id == 6, result.id)
+T.contains("tagged with that ID and its place", sent[1].body, ",report=" .. tostring(result.id) .. ",part=1,parts=1 ")
+T.contains("its lines kept", sent[1].body, 'text="Model: Thing\\n')
+T.excludes("without the address", sent[1].body, "10.0.0.23")
+T.excludes("or the token", sent[1].body, "4f9a2c7e1b8d3a6f5e0c9b2a")
+T.falsy("monitoring stays off", reporter:isEnabled())
+
+T.section("A long report goes in parts, each cut after a line")
+local split = Diagnostics._splitReport("aaaa\nbbbb\ncc", 9)
+T.eq("lines kept whole", split, { "aaaa\nbbbb", "cc" })
+local long = {}
+for i = 1, 3000 do
+  long[i] = string.format("line %04d of the report, padded out to a fair length", i)
+end
+sent = posted(function()
+  result = settled(reporter:sendReport("zigbee_device", table.concat(long, "\n")))
+end)
+local partCount = select(2, sent[1].body:gsub("\n", "")) + 1
+T.eq("in one post", #sent, 1)
+T.truthy("as several parts", partCount > 1, partCount)
+T.contains("each knowing how many", sent[1].body, ",part=" .. partCount .. ",parts=" .. partCount .. " ")
+for line in sent[1].body:gmatch("[^\n]+") do
+  T.truthy("no part over 32 KB", #line < 33 * 1024, #line)
+end
+
+T.section("A report that does not land says why")
+answers = { { code = 401 } }
+sent = posted(function()
+  result = settled(reporter:sendReport("zigbee_device", "x"))
+end)
+T.eq("a refused token: not sent again", #sent, 1)
+T.eq("and says so", result.reason, "the server answered 401")
+answers = { { error = "timed out" }, { error = "timed out" } }
+sent = posted(function()
+  result = settled(reporter:sendReport("zigbee_device", "x"))
+  ShimFireTimers()
+  ShimFireTimers()
+end)
+T.eq("no answer: sent once more, though monitoring is off", #sent, 2)
+T.eq("then given up", result.reason, "no answer")
+answers = {}
+T.eq("a kind that is not a name is refused", settled(reporter:sendReport("bad kind", "x")).reason ~= nil, true)
+
+T.section("A build without the server prints the report instead")
+local printed
+sent = posted(function()
+  local _, _, out = T.capture(function()
+    result =
+      settled(fresh({ url = "", token = "", metricsDb = "", logsDb = "" }):sendReport("zigbee_device", "Model: Thing"))
+  end)
+  printed = out
+end)
+T.eq("sends nothing", #sent, 0)
+T.contains("prints it", printed, "Model: Thing")
+T.eq("with no ID", result.id, nil)
+T.eq("and no failure", result.reason, nil)
+
 T.section("Diagnostics Snapshot sends only while enabled")
 local _, _, output
 sent = posted(function()
@@ -424,7 +501,7 @@ T.falsy("with the property Disabled it turns off", late:isEnabled())
 T.eq("and sends nothing", #sent, 0)
 Properties["Cloud Monitoring"] = nil
 
-T.section("Each driver that reports wraps its late init with wrapLateInit")
+T.section("Each driver reports, and wraps its late init with wrapLateInit")
 local drivers = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "../drivers/"
 local pipe = assert(io.popen(string.format("ls %q 2>/dev/null", drivers)))
 for name in pipe:lines() do
@@ -433,7 +510,7 @@ for name in pipe:lines() do
   if fh then
     fh:close()
   end
-  if src:find('require%("lib%.diagnostics"%)') then
+  if fh then
     -- Each open #ifdef/#ifndef: true inside DRIVERCENTRAL, false in its other branch, nil for another symbol.
     local open, defined, wrapped = {}, false, false
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
@@ -462,7 +539,7 @@ for name in pipe:lines() do
         wrapped = inDc
       end
     end
-    T.truthy(name .. " wraps its late init, in DriverCentral builds only", wrapped)
+    T.truthy(name .. " reports, wrapping its late init in DriverCentral builds only", wrapped)
   end
 end
 pipe:close()

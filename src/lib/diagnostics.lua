@@ -5,8 +5,12 @@
 --- While enabled it owns ON_HANDLER_ERROR, ON_TIMER_ERROR and ON_UNHANDLED_REJECTION, the hooks the vendored
 --- dispatchers, timers and deferred call on an error. A driver adds its own points to each report with onReport.
 ---
+--- A report a person asks for, with sendReport, goes to the logs database whether Cloud Monitoring is enabled or not.
+---
 --- An error's message and traceback are stored with each newline, tab and carriage return written as a literal \n,
 --- \t and \r, which keeps the point on one line, so whatever reads them back unescapes them.
+
+local deferred = require("deferred")
 
 local log = require("lib.logging")
 local http = require("lib.http")
@@ -52,13 +56,17 @@ local TRACEBACK_MAX_BYTES = 2000
 --- A controller starting many instances at once can take seconds to send.
 local POST_TIMEOUT_SECONDS = 10
 local POST_RETRY_DELAY = 30 * ONE_SECOND
+--- InfluxDB keeps a string field of up to 64 KB; a report goes in parts of at most this many bytes.
+local REPORT_PART_BYTES = 32 * 1024
+local REPORT_ID_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+local REPORT_ID_LENGTH = 6
 --- Most points a driver's onReport callback adds to one report, and the longest string value it may send.
 local DRIVER_POINTS_MAX = 200
 local DRIVER_VALUE_MAX_BYTES = 256
 
 --- Cloud Monitoring's own measurements, which a driver's point cannot use.
 --- @type table<string, boolean>
-local RESERVED_MEASUREMENTS = { diagnostics = true, census = true, error_log = true }
+local RESERVED_MEASUREMENTS = { diagnostics = true, census = true, error_log = true, device_report = true }
 
 --- Tag names every point carries, which a driver's point cannot set.
 --- @type table<string, boolean>
@@ -1038,14 +1046,99 @@ function Diagnostics:_writeErrorLog(message, traceback, source, timestamp)
   self:_post(line, self._server.logsDb)
 end
 
+--- The text in parts of at most `max` bytes, each cut after a line. No line is longer than `max`: sendReport's
+--- scrub caps each one.
+--- @param text string
+--- @param max number
+--- @return string[]
+local function splitReport(text, max)
+  local parts, current = {}, ""
+  for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
+    local joined = current == "" and line or current .. "\n" .. line
+    if #joined > max then
+      table.insert(parts, current)
+      joined = line
+    end
+    current = joined
+  end
+  if current ~= "" or #parts == 0 then
+    table.insert(parts, current)
+  end
+  return parts
+end
+
+--- A short ID for a report, for a person to quote. Nothing seeds math.random on a controller, so the clock's
+--- milliseconds are mixed in, or every driver would draw the same IDs after a restart.
+--- @return string
+local function reportId()
+  local n = (math.floor(tonumber(C4:GetTime()) or 0) + math.random(0, 0x3FFFFFFF)) % 0x40000000
+  local id = {}
+  for i = REPORT_ID_LENGTH, 1, -1 do
+    local digit = n % #REPORT_ID_CHARS
+    id[i] = REPORT_ID_CHARS:sub(digit + 1, digit + 1)
+    n = math.floor(n / #REPORT_ID_CHARS)
+  end
+  return table.concat(id)
+end
+
+--- Sends a report a person asked for to the logs database, enabled or not, scrubbed as an error is: a
+--- device_report point per part, tagged with `kind`, the report's ID and the part's place. A build without the
+--- server prints the report in the Lua output instead.
+--- @param kind string What the report is: letters, digits and underscores.
+--- @param text string
+--- @return Deferred<string|nil, string> The report's ID, or nil when it was printed; why it was not sent.
+function Diagnostics:sendReport(kind, text)
+  if not isName(kind) then
+    return reject("a report's kind is letters, digits and underscores")
+  end
+  if not self._available then
+    log:print("--- %s report ---", kind)
+    for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
+      log:print("%s", line)
+    end
+    log:print("--- End %s report ---", kind)
+    return resolve(nil)
+  end
+  if not self._enabled then
+    self:_cacheTags()
+  end
+  local scrubbed = {}
+  for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
+    table.insert(scrubbed, scrub(line, REPORT_PART_BYTES))
+  end
+  local id, timestamp = reportId(), os.time()
+  local parts = splitReport(table.concat(scrubbed, "\n"), REPORT_PART_BYTES)
+  local lines = {}
+  for i, part in ipairs(parts) do
+    lines[i] = string.format(
+      "device_report,%s,kind=%s,report=%s,part=%d,parts=%d text=%s %d",
+      self:_tags(),
+      escapeInfluxTag(kind),
+      id,
+      i,
+      #parts,
+      escapeInfluxString(part),
+      timestamp
+    )
+  end
+  return self:_post(table.concat(lines, "\n"), self._server.logsDb, false, true):next(function()
+    log:info("[DIAG] Sent %s report %s (%d parts)", kind, id, #parts)
+    return id
+  end)
+end
+
 --- Posts line protocol to a database. The only place a report leaves the controller. A post that gets no answer,
---- a server error or a 429 is sent once more, after POST_RETRY_DELAY.
+--- a server error or a 429 is sent once more, after POST_RETRY_DELAY, while Cloud Monitoring is still enabled or
+--- `always` is set.
 --- @private
 --- @param body string
 --- @param database string
 --- @param isRetry? boolean
-function Diagnostics:_post(body, database, isRetry)
+--- @param always? boolean
+--- @return Deferred<nil, string> Settles when the post lands, or with why it did not.
+function Diagnostics:_post(body, database, isRetry, always)
   local url = string.format("%s/api/v2/write?bucket=%s&precision=s", self._server.url, database)
+  local done = deferred.new()
 
   local success, err = pcall(function()
     http
@@ -1055,30 +1148,42 @@ function Diagnostics:_post(body, database, isRetry)
       }, { timeout = POST_TIMEOUT_SECONDS })
       :next(function(response)
         log:debug("[DIAG] InfluxDB write OK (%s)", response.code)
+        done:resolve(nil)
       end, function(response)
         local code = type(response) == "table" and tonumber(response.code) or nil
         local worthRetrying = code == nil or code == 0 or code == 429 or code >= 500
+        local reason = code and code ~= 0 and string.format("the server answered %d", code) or "no answer"
         if isRetry or not worthRetrying then
           log:debug("[DIAG] InfluxDB write failed (%s)", code or "no response")
+          done:reject(reason)
           return
         end
         log:debug("[DIAG] InfluxDB write failed (%s); sending it once more", code or "no response")
         -- Points carry their own timestamps, so a resend of one that did land overwrites it rather than adding one.
         delay(POST_RETRY_DELAY):next(function()
-          if self._enabled then
-            self:_post(body, database, true)
+          if self._enabled or always then
+            self:_post(body, database, true, always):next(function()
+              done:resolve(nil)
+            end, function(again)
+              done:reject(again)
+            end)
+          else
+            done:reject(reason)
           end
         end)
       end)
   end)
   if not success then
     log:debug("[DIAG] InfluxDB post error: %s", tostring(err))
+    done:reject(tostring(err))
   end
+  return done
 end
 
 --- Internal. Exposed only so the tests can exercise the scrubbing, which is otherwise file-local. Not part of the API.
 Diagnostics._scrub = scrub
 Diagnostics._splitError = splitError
+Diagnostics._splitReport = splitReport
 Diagnostics._pathKey = pathKey
 Diagnostics._sourceTag = sourceTag
 

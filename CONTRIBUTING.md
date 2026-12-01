@@ -306,8 +306,8 @@ tab.
 
 While `description.md` still has `FACTS-STRIP-URL` for the facts strip,
 `description.html` leaves the strip out and the build prints a warning. Upload
-`banners/facts-strip-2400x136.png` through DriverCentral's description editor
-and put the URL it gives in its place.
+`banners/facts-strip-1200x68.png` through DriverCentral's description editor and
+put the URL it gives in its place.
 
 Step 1 rewrites tracked files in place. Formatting covers `tools/*.py`, all Lua
 under `drivers/`, `src/`, `test/`, `tools/` and `vendor/`, and every Markdown
@@ -429,6 +429,17 @@ made before it, `C4:ProcessTimers` each one 50 ms old by its clock, and
 into the driver itself calls `ShimPersistLand()` where one call ends and the
 next begins, such as before a reload, and before it reads what was stored. A
 suite that needs a write read back at once calls `ShimPersistLater(false)`.
+
+### Timers and HTTP
+
+`ShimFireTimers()` fires every pending timer at once, whatever its delay. Given
+`SetTimer` names, as in `ShimFireTimers("UpdateCheck")`, it fires only those, so
+an hour-long timer such as the Support Code's stays armed and the checks after
+it still see trace output.
+
+`C4:url()` starts a transfer that never answers, as to a host that is not there,
+and the driver's model and version read as `Example Driver` and `1`, so a
+request's User-Agent builds. A suite that needs an answer replaces `C4.url`.
 
 ### Driver-local test support
 
@@ -785,6 +796,11 @@ level.
 instance's memory use and largest tables, and a report of each error it hits, to
 InfluxDB. Its header and LuaDoc say what a report holds and what is scrubbed
 from an error before it is sent.
+
+A driver's action can send a report a person asks for with `sendReport`, as a
+`device_report` in the logs database. It goes whether Cloud Monitoring is
+enabled or not, since the press is the request, and an OSS build prints it in
+the Lua output instead.
 
 It takes four build secrets inside an `#ifdef DRIVERCENTRAL`, so an OSS build
 carries none and never reports:
