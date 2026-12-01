@@ -6,7 +6,7 @@ Marketing images for the ESPHome listing (DriverCentral product 819). Each banne
 | --- | --- | --- |
 | `banners/spotlight-4096x848` | 4096x848 | DriverCentral homepage spotlight banner (emailed to DriverCentral, not uploaded) |
 | `banners/launch-post-2400x1200` | 2400x1200 | Launch posts (c4forums, Reddit, Discord) |
-| `banners/facts-strip-2400x136` | 2400x136 | The first image in the listing's description: four facts in a row, three-quarters of the width, on a transparent background. Put it in a plain paragraph in the description, not a heading, which adds its own spacing |
+| `banners/facts-strip-1200x68` | 1200x68 | The first image in the listing's description: four facts in a row, three-quarters of the width, on a transparent background. Put it in a plain paragraph in the description, not a heading, which adds its own spacing |
 | `product-card-300x300.png` | 300x300 | The listing's product card, written by `make icons` from `resources/Driver Icons.sketch` |
 
 `assets/` holds what the pages share: the Finite Labs logo, `scene.js`, which draws the banners' art, and ESPHome's logomark as `brand-mark.png`, the one in the Open Home Foundation's ESPHome brand assets (https://brands.openhomefoundation.org/esphome/; `esphome/logo/screen/logomark/ESPH-logomark-color.svg` in https://github.com/OpenHomeFoundation/brand-assets at 163c9422), exported from this repo's `resources/Driver Icons.sketch`. Those assets say the logo is not for commercial use without the Foundation's written permission (partner@openhomefoundation.org). We haven't obtained that permission; the mark is used only to name the devices the driver works with.
@@ -19,7 +19,7 @@ The banners' art is `circuit`: traces from the logo to six devices, set on each 
 resources/drivercentral/render.sh
 ```
 
-This needs Google Chrome, python3 and a network connection (the pages load Inter from Google Fonts). It renders every page at 2x and overwrites the PNGs. Pass a directory to render somewhere else instead.
+This needs Google Chrome, python3 and a network connection (the pages load Inter from Google Fonts). It renders the banners and photos at 2x, and the facts strip at 1x, the size DriverCentral shows it, and overwrites the PNGs. Pass a directory to render somewhere else instead.
 
 Chrome sometimes hangs on a page. After 60 seconds on one page, `render.sh` stops Chrome and fails, naming the page; run it again. `RENDER_TIMEOUT` sets the limit in seconds.
 
