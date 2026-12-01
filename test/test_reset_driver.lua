@@ -37,7 +37,7 @@ function C4:GetDevicesByC4iName()
 end
 
 H.use("esphome")
-H.test("the ESPHome driver forgets its events, LED lights and restart button, and resets its settings", function()
+H.test("the ESPHome driver forgets its events and restart button, and resets its settings", function()
   -- The device never answers, so late init's connect stays off the network.
   local realConnect = ESPHomeClient.connect
   ESPHomeClient.connect = function()
@@ -52,13 +52,11 @@ H.test("the ESPHome driver forgets its events, LED lights and restart button, an
     ["Update Channel"] = "Prerelease",
   })
   events:getOrAddEvent("event_1", "press", "Doorbell press", "When the doorbell is pressed")
-  persist:set("ButtonLedLights", { ["button_1"] = "light_2" })
   persist:set("BluetoothProxyRestartButton", "Restart")
   persist:set("BluetoothProxyLastAutoRestart", 1000)
 
   reset()
   T.eq("its events are gone", eventCount(), 0)
-  T.eq("its LED lights are forgotten", persist:get("ButtonLedLights"), nil)
   T.eq("its restart button is forgotten", persist:get("BluetoothProxyRestartButton"), nil)
   T.eq("and when it last pressed it", persist:get("BluetoothProxyLastAutoRestart"), nil)
   T.eq("Bluetooth Proxy Room is back to its default", Properties["Bluetooth Proxy Room"], "")

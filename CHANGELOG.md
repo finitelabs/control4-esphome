@@ -18,6 +18,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Removed
+
+- Removed Button LEDs from the ESPHome driver. An event's button links still
+  drive their loads.
+
 ## v20261127 - 2026-11-27
 
 ### Added

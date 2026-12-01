@@ -220,21 +220,6 @@
         <description>The device's Restart button, pressed when the proxy gets stuck. Off only reports it.</description>
       </property>
       <property>
-        <name>Button LEDs</name>
-        <type>LABEL</type>
-        <default>Button LEDs</default>
-      </property>
-      <property>
-        <name>Configure Button LED</name>
-        <type>DYNAMIC_LIST</type>
-        <description>Pick a button to choose which of the device's lights is its LED.</description>
-      </property>
-      <property>
-        <name>Button LED</name>
-        <type>DYNAMIC_LIST</type>
-        <description>The light that shows the selected button's load in its button colors.</description>
-      </property>
-      <property>
         <name>Device Info</name>
         <type>LABEL</type>
         <default>Device Info</default>
