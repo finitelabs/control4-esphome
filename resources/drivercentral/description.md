@@ -1,4 +1,4 @@
-<img src="https://drivercentral.io/images/companies/61/ESPHome/facts-strip-2400x136.png?1794019653122" alt="" width="1200" height="68" />
+<img src="https://drivercentral.io/images/companies/61/ESPHome/facts-strip-1200x68.png?1796147408256" alt="" width="1200" height="68" />
 
 ## Overview
 
