@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Renders the DriverCentral banners, facts strip and listing photos at 2x with headless Chrome.
+# Renders the DriverCentral banners and listing photos at 2x, and the facts strip at 1x, the size
+# DriverCentral shows it, with headless Chrome.
 # Usage: render.sh [out-dir]   (default: next to each source)
 # RENDER_TIMEOUT: the seconds one page may take before Chrome is stopped (default 60).
 set -euo pipefail
@@ -51,12 +52,13 @@ open(path, "wb").write(b"".join(parts))
 PY
 }
 
-# shot <css-width,height> <output> <page> [rows]: rows keeps only the image's top pixel rows.
+# shot <css-width,height> <output> <page> [rows] [scale]: rows keeps only the image's top pixel rows;
+# scale is the device scale factor (default 2).
 shot() {
 	command mkdir -p "$(dirname "$out/$2")"
 	command rm -f "$out/$2"
 	# A page opened from disk loads the assets beside it only with file access allowed.
-	"$chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 --default-background-color=00000000 --window-size="$1" --allow-file-access-from-files \
+	"$chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor="${5:-2}" --default-background-color=00000000 --window-size="$1" --allow-file-access-from-files \
 		--virtual-time-budget=8000 --user-data-dir="$profile" --screenshot="$out/$2" "file://$here/$3" >/dev/null 2>&1 &
 	local pid=$! waited=0
 	while kill -0 "$pid" 2>/dev/null; do
@@ -78,7 +80,7 @@ shot() {
 shot 2048,424 banners/spotlight-4096x848.png banners/spotlight-4096x848.html
 shot 1200,600 banners/launch-post-2400x1200.png banners/launch-post-2400x1200.html
 # Chrome 157 hangs on a window under 88 px tall, so the 68 px strip renders in a taller one.
-shot 1200,100 banners/facts-strip-2400x136.png banners/facts-strip-2400x136.html 136
+shot 1200,100 banners/facts-strip-1200x68.png banners/facts-strip-1200x68.html 68 1
 while IFS='|' read -r name query || [ -n "$name" ]; do
 	case "$name" in '' | '#'*) continue ;; esac
 	shot 1000,1000 "photos/$name.png" "photos/frame.html?$query"
