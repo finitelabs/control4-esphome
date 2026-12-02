@@ -79,6 +79,7 @@ local Shades = require("esphome.navigator_shades")
 --- @field buttons? NavigatorButton[] The source's own buttons, beside its key pad.
 --- @field accent string The color the panel marks what is on with, as `#RRGGBB`.
 --- @field theme "os3"|"x4" The look the panel draws in: Control4's OS 3 remotes', or the X4 app's.
+--- @field rotation integer How far the panel turns its screen clockwise, in degrees: 0, 90, 180 or 270.
 --- @field saver? NavigatorSaver
 
 --- @class NavigatorButton
@@ -98,6 +99,7 @@ local Shades = require("esphome.navigator_shades")
 --- @field tileStatus? boolean Whether tiles show their status under their names.
 --- @field saver? "off"|"clock"|"weather" What the screen saver shows.
 --- @field saverAfter? integer Seconds the panel is left alone before it shows the screen saver.
+--- @field rotation? integer How far the screen is turned clockwise, in degrees.
 
 --- @class NavigatorStripItem
 --- @field id string
@@ -195,6 +197,8 @@ local SAVERS = {
 --- How long the panel can be left alone before the screen saver shows, in seconds, in the order the panel lists it.
 local SAVER_AFTER = { 60, 120, 300, 600 }
 local DEFAULT_SAVER_AFTER = 120
+--- How far the screen can be turned clockwise, in degrees, in the order the panel lists them.
+local ROTATIONS = { 0, 90, 180, 270 }
 --- Changes within this many milliseconds reach the device as one page.
 local PUSH_DELAY = 40
 --- A scene's state and an experience button's words are in no variable, so a page that shows them asks again:
@@ -594,6 +598,7 @@ function Navigator:page()
   end
   page.accent = self:accent()
   page.theme = Navigator.THEMES[self:theme()].id
+  page.rotation = self:rotation()
   page.saver = self:saver()
   if page.kind == "grid" and not self:tileStatus() then
     for _, row in ipairs(page.rows) do
@@ -649,6 +654,8 @@ function Navigator:build(id)
     return self:screenSaverPage()
   elseif id == "saverafter" then
     return self:saverAfterPage()
+  elseif id == "rotation" then
+    return self:rotationPage()
   elseif id == "rooms" then
     return self:roomsPage()
   elseif id == "security" then
@@ -847,6 +854,17 @@ function Navigator:saverAfter()
     end
   end
   return DEFAULT_SAVER_AFTER
+end
+
+--- How far the screen is turned clockwise, in degrees.
+--- @return integer
+function Navigator:rotation()
+  for _, degrees in ipairs(ROTATIONS) do
+    if degrees == self.settings.rotation then
+      return degrees
+    end
+  end
+  return 0
 end
 
 --- What moves the panel to a room picked on it.
@@ -1450,6 +1468,10 @@ function Navigator:settingsPage()
       text = minutes(self:saverAfter()),
     })
   end
+  table.insert(
+    rows,
+    { id = "rotation", kind = "nav", icon = "rotate", label = "Rotation", text = self:rotation() .. "°" }
+  )
   return { id = "settings", kind = "list", title = "Settings", rows = rows }
 end
 
@@ -1511,6 +1533,21 @@ function Navigator:saverAfterPage()
     })
   end
   return { id = "saverafter", kind = "list", title = "Screen Saver After", rows = rows }
+end
+
+--- How far the screen can be turned, the turn it has marked.
+--- @return NavigatorPage
+function Navigator:rotationPage()
+  local rows = {}
+  for _, degrees in ipairs(ROTATIONS) do
+    table.insert(rows, {
+      id = "rotation:" .. degrees,
+      kind = "action",
+      label = degrees .. "°",
+      on = degrees == self:rotation() or nil,
+    })
+  end
+  return { id = "rotation", kind = "list", title = "Rotation", rows = rows }
 end
 
 --- The looks the panel can take, the one it has marked.
@@ -1932,8 +1969,9 @@ function Navigator:lightsPage()
   end
   local rows = {}
   -- All Off leads this room's list and stays there: in reach however long the list is, and no row moves when the
-  -- last light goes off. It is this room's, so it is not offered over every room's lights.
-  if not all and #self:lights() > 0 then
+  -- last light goes off. It is this room's, so it is not offered over every room's lights, nor for one light, whose
+  -- own row does the same.
+  if not all and #self:lights() > 1 then
     table.insert(rows, {
       id = "lights:off",
       kind = "action",
@@ -2140,7 +2178,7 @@ function Navigator:shadesPage()
   local all = self.scope == "all"
   local rows = {}
   -- All Open and All Closed lead this room's list and stay there, as All Off does for its lights.
-  if not all and #self:shades() > 0 then
+  if not all and #self:shades() > 1 then
     table.insert(rows, { id = "shades:open", kind = "action", icon = "up", label = "All Open" })
     table.insert(rows, { id = "shades:close", kind = "action", icon = "down", label = "All Closed" })
   end
@@ -2322,7 +2360,14 @@ function Navigator:select(id)
     self:refresh()
   elseif id == "rooms" and self:switchable() then
     self:show("rooms")
-  elseif id == "settings" or id == "theme" or id == "accent" or id == "screensaver" or id == "saverafter" then
+  elseif
+    id == "settings"
+    or id == "theme"
+    or id == "accent"
+    or id == "screensaver"
+    or id == "saverafter"
+    or id == "rotation"
+  then
     self:show(id)
   elseif id:match("^theme:") then
     for _, name in ipairs(THEME_ORDER) do
@@ -2348,6 +2393,12 @@ function Navigator:select(id)
     for _, seconds in ipairs(SAVER_AFTER) do
       if id == "saverafter:" .. seconds then
         self:keep("saverAfter", seconds)
+      end
+    end
+  elseif id:match("^rotation:") then
+    for _, degrees in ipairs(ROTATIONS) do
+      if id == "rotation:" .. degrees then
+        self:keep("rotation", degrees)
       end
     end
   elseif id == "setting:tiles" then

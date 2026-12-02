@@ -126,8 +126,10 @@ static const int32_t WIDE_TILE = 64;
 static const int32_t WIDE_PICTURE = 40;
 static const int32_t PILL = 48;
 static const int32_t PILL_PICTURE = 28;
-/// The X4 theme's bar along the bottom of a page, for its scope and filter.
-static const int32_t BOTTOM_BAR = 40;
+/// The X4 theme's bar along the bottom of a page, for its scope and filter, and its buttons: with room above and below
+/// them, off the screen's edge, and a touch anywhere in the bar's height reaching them.
+static const int32_t BOTTOM_BAR = 56;
+static const int32_t BOTTOM_BUTTON = 40;
 /// A row's slider in the X4 theme: its row's height, and the knob that carries its level.
 static const int32_t LEVEL_ROW = 80;
 static const int32_t LEVEL_TRACK = 6;
@@ -178,6 +180,7 @@ static const Icon ICONS[] = {
     {"door", "\U000F081A"},      {"switch", "\U000F0521"},    {"filter", "\U000F0236"},
     {"rewind", "\U000F045F"},    {"forward", "\U000F0211"},    {"accent", "\U000F0266"},
     {"clock", "\U000F0150"},     {"timer", "\U000F051B"},     {"swatch", "\U000F0765"},
+    {"rotate", "\U000F0475"},
     // The weather's, in the screen saver's own icon font.
     {"sunny", "\U000F0599"},     {"night", "\U000F0594"},     {"partly-cloudy", "\U000F0595"},
     {"night-partly-cloudy", "\U000F0F31"}, {"cloudy", "\U000F0590"}, {"fog", "\U000F0591"},
@@ -564,6 +567,10 @@ lv_obj_t *Navigator::named_obj_(const std::string &name) {
 // ---------------------------------------------------------------------------
 
 void Navigator::setup() {
+  this->rotation_pref_ = global_preferences->make_preference<int32_t>(fnv1_hash("control4_navigator.rotation"));
+  int32_t rotation = 0;
+  if (this->lvgl_ != nullptr && this->rotation_pref_.load(&rotation) && rotation != 0)
+    this->lvgl_->set_rotation((int) rotation);
   this->palette_ = palette_for(this->theme_);
   this->build_ui_();
   this->pictures_.on_release([this](const lv_image_dsc_t *image) { this->release_picture_(image); });
@@ -727,6 +734,13 @@ void Navigator::paint_backdrop_() {
     lv_obj_move_background(this->backdrop_view_);
     lv_image_set_src(this->backdrop_view_, &this->backdrop_);
   }
+  // A quarter turn swaps the screen's sides: the picture keeps its pixels and takes the new shape.
+  if (this->backdrop_.header.w != (uint32_t) w) {
+    this->backdrop_.header.w = w;
+    this->backdrop_.header.h = h;
+    this->backdrop_.header.stride = w * 2;
+    lv_image_set_src(this->backdrop_view_, &this->backdrop_);
+  }
   const Palette &palette = *this->palette_;
   // A channel's level at a point, in 256ths of one of its steps: across the top and the bottom, then down between them.
   // A flat color is cut to its steps the same way.
@@ -783,6 +797,8 @@ void Navigator::rebuild_ui_() {
 void Navigator::dump_config() {
   ESP_LOGCONFIG(TAG, "Control4 Navigator:");
   ESP_LOGCONFIG(TAG, "  Entity: %s", this->entity_.c_str());
+  if (this->lvgl_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  Rotation: %d", (int) this->lvgl_->get_rotation());
 }
 
 void Navigator::loop() {
@@ -1184,6 +1200,7 @@ bool Navigator::parse_(const std::string &json, Page &page) {
     if (accent[0] == '#' && strlen(accent) == 7)
       page.accent = strtoul(accent + 1, nullptr, 16);
     page.theme = root["theme"] | "os3";
+    page.rotation = root["rotation"] | 0;
     JsonObject now = root["now"];
     page.has_now = !now.isNull();
     page.now_state = now["state"] | "";
@@ -1256,13 +1273,18 @@ void Navigator::on_page_(StringRef state) {
   this->page_ = std::move(page);
   this->has_page_ = true;
   this->pictures_.turn_page();
-  // A new theme builds every view again in its colors, and a new accent draws every page again in it.
+  // A new theme, or a turn that changes the screen's shape, builds every view again; a new accent draws every page
+  // again in it.
+  const bool reshaped = this->rotate_(this->page_.rotation);
   const bool rethemed = this->page_.theme != this->theme_;
-  const bool recolored = rethemed || this->page_.accent != this->accent_;
+  const bool rebuilt = rethemed || reshaped;
+  const bool recolored = rebuilt || this->page_.accent != this->accent_;
   this->accent_ = this->page_.accent;
   if (rethemed) {
     this->theme_ = this->page_.theme;
     this->palette_ = palette_for(this->theme_);
+  }
+  if (rebuilt) {
     this->rebuild_ui_();
   } else if (recolored) {
     this->restyle_accent_();
@@ -1286,6 +1308,21 @@ void Navigator::on_page_(StringRef state) {
     }
   }
   this->render_();
+}
+
+bool Navigator::rotate_(int rotation) {
+  if (this->lvgl_ == nullptr || rotation == (int) this->lvgl_->get_rotation())
+    return false;
+  if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
+    ESP_LOGW(TAG, "No rotation of %d degrees", rotation);
+    return false;
+  }
+  const int32_t was_width = width();
+  this->lvgl_->set_rotation(rotation);
+  int32_t kept = rotation;
+  this->rotation_pref_.save(&kept);
+  ESP_LOGD(TAG, "Turned to %d degrees", rotation);
+  return width() != was_width;
 }
 
 void Navigator::restyle_accent_() {
@@ -1444,8 +1481,9 @@ void Navigator::rebuild_strip_() {
     lv_obj_set_style_bg_opa(widgets.root, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(widgets.root, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_style_radius(widgets.root, 12, 0);
-    lv_obj_set_size(widgets.root, LV_SIZE_CONTENT, STRIP - 6);
-    lv_obj_set_ext_click_area(widgets.root, 3);
+    const bool bottom = x4 && item.right;
+    lv_obj_set_size(widgets.root, LV_SIZE_CONTENT, bottom ? BOTTOM_BUTTON : STRIP - 6);
+    lv_obj_set_ext_click_area(widgets.root, bottom ? (BOTTOM_BAR - BOTTOM_BUTTON) / 2 : 3);
     lv_obj_set_style_pad_hor(widgets.root, 10, 0);
     lv_obj_set_flex_flow(widgets.root, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(widgets.root, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

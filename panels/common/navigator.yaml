@@ -104,6 +104,7 @@ font:
       - "\U000F0150" # clock-outline
       - "\U000F051B" # timer-outline
       - "\U000F0765" # checkbox-blank-circle
+      - "\U000F0475" # screen-rotation
   - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: navigator_icons_large
     size: 46

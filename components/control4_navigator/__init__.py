@@ -11,8 +11,9 @@ import esphome.codegen as cg
 from esphome.components import font, runtime_image, time as time_
 from esphome.components.http_request import CONF_HTTP_REQUEST_ID, HttpRequestComponent
 from esphome.components.lvgl import defines as lvgl_defines
+from esphome.components.lvgl.lvcode import LvglComponent
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_NAME, CONF_TIME_ID
+from esphome.const import CONF_ID, CONF_NAME, CONF_ROTATION, CONF_TIME_ID
 
 CODEOWNERS = ["@derek-miller"]
 DEPENDENCIES = ["api", "lvgl", "http_request"]
@@ -65,6 +66,9 @@ def _uses_lvgl(config):
     lvgl_defines.add_lv_use(*LVGL_USES)
     # A picture is kept as RGB565 with a plane of alpha.
     lvgl_defines.add_define("LV_DRAW_SW_SUPPORT_RGB565A8", "1")
+    # The screen can be turned from the panel's settings, which LVGL allows only
+    # when told at build time.
+    lvgl_defines.get_options()[CONF_ROTATION] = True
     fonts = lvgl_defines.get_esphome_fonts_used()
     for name in FONTS:
         fonts.add(config[name])
@@ -78,6 +82,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_NAME, default="room"): _entity_name,
             cv.Optional(CONF_TIME_ID): cv.use_id(time_.RealTimeClock),
             cv.GenerateID(CONF_HTTP_REQUEST_ID): cv.use_id(HttpRequestComponent),
+            cv.GenerateID(lvgl_defines.CONF_LVGL_ID): cv.use_id(LvglComponent),
             **{cv.Required(name): cv.use_id(font.Font) for name in FONTS},
             cv.Optional(CONF_ON_WAKE): automation.validate_automation(single=True),
         }
@@ -95,6 +100,7 @@ async def to_code(config):
     if CONF_TIME_ID in config:
         cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
     cg.add(var.set_http(await cg.get_variable(config[CONF_HTTP_REQUEST_ID])))
+    cg.add(var.set_lvgl(await cg.get_variable(config[lvgl_defines.CONF_LVGL_ID])))
     for name in PICTURE_FORMATS:
         runtime_image.enable_format(name)
     for name, setter in FONTS.items():

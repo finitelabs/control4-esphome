@@ -379,16 +379,23 @@ See [The Screen Saver](#the-screen-saver).
 How long the panel is left alone before the screen saver shows. Not listed while
 Screen Saver is Off.
 
+#### Rotation \[ **_0°_** | 90° | 180° | 270° \]
+
+How far the screen is turned clockwise, for a panel mounted on its side or
+upside down. Touches turn with the screen. The panel starts up turned, before it
+reaches the controller.
+
 ## Lighting and Shades
 
-Lighting has a tab for the room's lights and one for its scenes. All Off, at the
-top of the lights, turns off the room's lights. A light that is on shows its
-bulb in the light's color, or white for a light without color. In the X4 theme,
-each light and shade with a level has a slider in its row. Drag the knob with
-the level in it to change the level; the rest of the row scrolls the list.
+Lighting has a tab for the room's lights and one for its scenes. In a room with
+more than one light, All Off, at the top of the lights, turns off the room's
+lights. A light that is on shows its bulb in the light's color, or white for a
+light without color. In the X4 theme, each light and shade with a level has a
+slider in its row. Drag the knob with the level in it to change the level; the
+rest of the row scrolls the list.
 
-All Open and All Closed, at the top of the shades, open or close every shade in
-the room.
+In a room with more than one shade, All Open and All Closed, at the top of the
+shades, open or close every shade in the room.
 
 Lighting and Shades list the room's devices or every room's:
 

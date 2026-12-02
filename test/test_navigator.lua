@@ -631,6 +631,12 @@ navigator:push()
 T.eq("a light the room no longer lists gives way to the home page", page().id, "home")
 lights = { BULB, PENDANT, SWITCH }
 T.eq("levels are no longer listened to there", listening[BULB .. ":1001"], nil)
+lights = { BULB }
+act("home")
+act("select", { id = "lights" })
+T.eq("a room with one light has no All Off: its own row does the same", ids(), "light:" .. BULB)
+lights = { BULB, PENDANT, SWITCH }
+act("home")
 
 T.section("Scenes")
 act("select", { id = "scenes" })
@@ -954,21 +960,18 @@ act("select", { id = "open:" .. SHUTTER })
 T.eq("and is opened with up", lastCommand().command, "UP")
 act("select", { id = "close:" .. SHUTTER })
 T.eq("and closed with down", lastCommand().command, "DOWN")
+act("select", { id = "scope:all" })
+T.eq("over every room All Open and All Closed are not offered", row("shades:open"), nil)
+act("select", { id = "scope:room" })
 shades = { SHADE }
 act("home")
 act("select", { id = "shades" })
 T.eq("a room with one shade still lists it, as the list is where every room's shades are reached", page().id, "shades")
 T.eq("with this room or all, and the filter, under its title", strip(), "scope:room*,scope:all,filter:on")
+T.eq("with no All Open or All Closed: its own row does the same", ids(), "shade:" .. SHADE)
 act("select", { id = "filter:on" })
-T.eq(
-  "only what is open asked for, a closed shade goes and the page says so, All Open and All Closed staying",
-  labels(),
-  "All Open,All Closed,No shades open"
-)
+T.eq("only what is open asked for, a closed shade goes and the page says so", labels(), "No shades open")
 act("select", { id = "filter:on" })
-act("select", { id = "scope:all" })
-T.eq("over every room they are not offered", row("shades:open"), nil)
-act("select", { id = "scope:room" })
 shades = {}
 act("home")
 
@@ -1331,9 +1334,9 @@ T.section("The panel's settings")
 act("select", { id = "settings" })
 T.eq("are a list", page().id .. " " .. page().kind, "settings list")
 T.eq(
-  "of tile status, theme, accent, and the screen saver and when it shows",
+  "of tile status, theme, accent, the screen saver and when it shows, and the screen's rotation",
   labels(),
-  "Tile Status,Theme,Accent Color,Screen Saver,Screen Saver After"
+  "Tile Status,Theme,Accent Color,Screen Saver,Screen Saver After,Rotation"
 )
 T.eq("tile status starts on", row("setting:tiles").text, "On")
 T.eq("and lit", row("setting:tiles").on, true)
@@ -1400,6 +1403,27 @@ act("select", { id = "theme:os3" })
 act("home")
 T.eq("picking OS 3 again draws in it", page().theme, "os3")
 T.eq("with Control4's pictures again", row("lights").image, MAIN_MENU .. "lighting_off.png")
+
+T.section("Rotation")
+act("select", { id = "menu" })
+act("select", { id = "settings" })
+T.eq("the screen starts unturned", page().rotation, 0)
+T.eq("as the settings say", row("rotation").text, "0°")
+act("select", { id = "rotation" })
+T.eq("which lists the four turns", labels(), "0°,90°,180°,270°")
+T.eq("the one drawn marked", row("rotation:0").on, true)
+act("select", { id = "rotation:180" })
+T.eq("picking another turns the screen", page().rotation, 180)
+T.eq("marks it", row("rotation:180").on, true)
+T.eq("and is kept", kept.rotation, 180)
+act("home")
+T.eq("every page carries it", page().rotation, 180)
+act("select", { id = "menu" })
+act("select", { id = "settings" })
+T.eq("the settings name it", row("rotation").text, "180°")
+act("select", { id = "rotation" })
+act("select", { id = "rotation:0" })
+T.eq("picking 0° turns it back", page().rotation, 0)
 
 T.section("Security")
 act("select", { id = "security" })
@@ -1545,18 +1569,20 @@ act("select", { id = "screensaver:off" })
 T.eq("Off never shows it", page().saver.after, 0)
 act("back")
 T.eq("nor asks when", row("saverafter"), nil)
-navigator:restore({ saver = "weather", saverAfter = 600 }, "X4")
+navigator:restore({ saver = "weather", saverAfter = 600, rotation = 270 }, "X4")
 navigator:push()
 T.eq("settings kept are taken again", page().saver.after, 600)
+T.eq("the screen's turn among them", page().rotation, 270)
 T.eq("the weather among them", page().saver.weather.text, "Cloudy")
 T.eq("the theme the driver gives is drawn while none is kept", page().theme, "x4")
 navigator:useWeather(nil)
 navigator:push()
 T.eq("with the weather from nowhere again, the clock shows alone", page().saver.weather, nil)
 T.eq("and the settings say the clock", row("screensaver").text, "Clock")
-navigator:restore({ theme = "nonsense" }, "nonsense")
+navigator:restore({ theme = "nonsense", rotation = 45 }, "nonsense")
 navigator:push()
 T.eq("a theme it does not know is OS 3", page().theme, "os3")
+T.eq("and a turn it does not offer is none", page().rotation, 0)
 
 T.section("What programming asks of the panel")
 T.eq("no cue before programming gives one", #cues, 0)

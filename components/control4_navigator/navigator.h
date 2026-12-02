@@ -11,6 +11,7 @@
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 #include "esphome/core/string_ref.h"
 
 #include "pictures.h"
@@ -92,6 +93,8 @@ struct Page {
   uint32_t accent{DEFAULT_ACCENT};
   /// The look to draw in: `os3`, Control4's OS 3 remotes', or `x4`, the X4 app's.
   std::string theme{"os3"};
+  /// How far the screen is turned clockwise, in degrees: 0, 90, 180 or 270.
+  int rotation{0};
   std::string now_state, now_title, now_source, now_artist;
   /// The address of the picture of the source that is on, and of the cover of what it plays.
   std::string now_image, now_art;
@@ -132,6 +135,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void set_name(const std::string &name) { this->entity_ = "navigator." + name; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
   void set_http(http_request::HttpRequestComponent *http) { this->pictures_.set_http(http); }
+  void set_lvgl(lvgl::LvglComponent *lvgl) { this->lvgl_ = lvgl; }
   void set_icon_font(font::Font *font) { this->icons_ = font; }
   void set_icon_font_large(font::Font *font) { this->icons_large_ = font; }
   void set_text_font_small(font::Font *font) { this->text_small_ = font; }
@@ -170,6 +174,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
   /// Build every view, in the theme's palette; and build them again for a new theme.
   void build_ui_();
   void rebuild_ui_();
+  /// Turn the screen as the page says, and keep the turn for the next start. Whether the screen changed shape.
+  bool rotate_(int rotation);
   void paint_backdrop_();
   void rebuild_nav_(bool keep_scroll);
   void update_nav_();
@@ -248,6 +254,9 @@ class Navigator : public Component, public api::CustomAPIDevice {
   std::string cue_;
   Trigger<> wake_trigger_;
   time::RealTimeClock *time_{nullptr};
+  lvgl::LvglComponent *lvgl_{nullptr};
+  /// The screen's last turn, so that it starts turned before the controller answers.
+  ESPPreferenceObject rotation_pref_;
   font::Font *icons_{nullptr};
   font::Font *icons_large_{nullptr};
   font::Font *text_small_{nullptr};
