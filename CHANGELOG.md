@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Fixed an ESPHome thermostat setting aside a remote ESPHome temperature sensor
+  after its Remote Temperature Timeout when the room held steady. The sensor now
+  sends its reading at least every two minutes while it is online.
+
 ### Removed
 
 - Removed Button LEDs from the ESPHome driver. An event's button links still

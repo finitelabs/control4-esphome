@@ -394,4 +394,50 @@ T.check(
   "getCelsiusFromParams is still referenced"
 )
 
+--------------------------------------------------------------------------------
+T.section("an unchanged reading is pushed again after two minutes")
+--------------------------------------------------------------------------------
+
+-- A thermostat times out a remote sensor that stops reporting, so a room that
+-- holds steady must still reach it. A device that stops reporting must not, or
+-- the timeout could never catch it: the push rides on the device's own update.
+do
+  local realTime = os.time
+  local now = 1000000
+  os.time = function() -- luacheck: ignore
+    return now
+  end
+
+  local steady = {
+    key = 5,
+    ref = "5",
+    name = "Office Temp",
+    device_class = "temperature",
+    unit_of_measurement = "°C",
+  }
+  discover(steady)
+  sends = {}
+  SensorEntity:updated(steady, { state = 20.3 })
+  T.eq("the first reading is pushed", #sends, 1)
+
+  now = now + 119
+  SensorEntity:updated(steady, { state = 20.3 })
+  T.eq("the same reading within two minutes is not", #sends, 1)
+
+  now = now + 1
+  SensorEntity:updated(steady, { state = 20.3 })
+  T.eq("the same reading at two minutes is", #sends, 2)
+  T.eq("carrying the reading", sends[2] and sends[2].params.CELSIUS, 20.3)
+
+  now = now + 30
+  SensorEntity:updated(steady, { state = 20.4 })
+  T.eq("a change is pushed at once", #sends, 3)
+
+  now = now + 30
+  SensorEntity:updated(steady, { state = 20.4 })
+  T.eq("and the two minutes count from that push", #sends, 3)
+
+  os.time = realTime -- luacheck: ignore
+end
+
 T.finish()
