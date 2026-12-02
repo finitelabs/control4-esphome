@@ -178,8 +178,18 @@ check-sort-order:
 
 # ─── Preprocess ───────────────────────────────────────────────────────────────
 
+# oss is the one distribution a repo can't drop: release.yml builds the GitHub
+# Release from it. DISTRIBUTIONS := oss is the supported narrowing (CONTRIBUTING.md,
+# Distributions). Checked in the recipe, after Makefile.local has been read.
+.PHONY: check-distributions
+check-distributions:
+	@case " $(DISTRIBUTIONS) " in *" oss "*) ;; *) \
+		echo "Error: DISTRIBUTIONS is '$(DISTRIBUTIONS)', but it must include oss: releases are built from it. DISTRIBUTIONS := oss is the one supported narrowing (CONTRIBUTING.md, Distributions)." >&2; \
+		exit 1;; \
+	esac
+
 .PHONY: preprocess
-preprocess: ## Run preprocessor for all distributions
+preprocess: check-distributions ## Run preprocessor for all distributions
 	@for build in $(DISTRIBUTIONS); do \
 		./tools/preprocess.py --$$build || exit 1; \
 	done
@@ -235,8 +245,14 @@ docs-readme: preprocess $(VENV_STAMP)
 
 # What a DriverCentral upload needs beyond the zip and the PDFs: the listing's
 # description, Revisions tab and images. It sits beside the zip integrators
-# download, not in it.
+# download, not in it. An oss-only repo has no listing and writes nothing under
+# dist/drivercentral, so CI uploads no drivercentral artifact. Makefile.local is
+# included last, so the check is made in the recipe, which expands once every
+# makefile is read: a prerequisite list here would still see the default.
 docs-drivercentral: preprocess $(VENV_STAMP)
+	$(if $(filter drivercentral,$(DISTRIBUTIONS)),$(DOCS_DRIVERCENTRAL),@echo "No drivercentral in DISTRIBUTIONS: no DriverCentral listing")
+
+define DOCS_DRIVERCENTRAL
 	@rm -rf dist/drivercentral/listing && mkdir -p dist/drivercentral/listing
 	$(VENV_PY) tools/docs.py revisions \
 		build/drivercentral/drivers/$(README_DRIVER)/www/documentation/index.md \
@@ -254,6 +270,7 @@ docs-drivercentral: preprocess $(VENV_STAMP)
 		mkdir -p "$(CURDIR)/dist/drivercentral/listing/$$(dirname "$$f")"; \
 		cp "$$f" "$(CURDIR)/dist/drivercentral/listing/$$f"; \
 	done
+endef
 
 docs-html: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
@@ -410,9 +427,9 @@ ifeq ($(DRIVERS),)
 build build-nodocs:
 	@echo "No drivers/*/driver.xml yet: nothing to build."
 else
-build: check-deps clean-build fmt preprocess gen-squishy update-xml docs package zip ## Full build
+build: check-distributions check-deps clean-build fmt preprocess gen-squishy update-xml docs package zip ## Full build
 
-build-nodocs: check-deps clean-build fmt preprocess gen-squishy update-xml package ## Build without docs
+build-nodocs: check-distributions check-deps clean-build fmt preprocess gen-squishy update-xml package ## Build without docs
 endif
 
 # ─── Clean ────────────────────────────────────────────────────────────────────
