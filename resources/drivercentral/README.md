@@ -21,6 +21,8 @@ resources/drivercentral/render.sh
 
 This needs Google Chrome, python3 and a network connection (the pages load Inter from Google Fonts). It renders the banners and photos at 2x, and the facts strip at 1x, the size DriverCentral shows it, and overwrites the PNGs. Pass a directory to render somewhere else instead.
 
+`render.sh` saves each page once the page sets `document.body.dataset.ready`, which every page does when its layout is done. A new page has to set it too, or it times out.
+
 Chrome sometimes hangs on a page. After 60 seconds on one page, `render.sh` stops Chrome and fails, naming the page; run it again. `RENDER_TIMEOUT` sets the limit in seconds.
 
 Every page takes its accent, `--accent`, from the repo's `primary_color`. The banners and the photo frame glow in `--glow`, which is the accent unless the page sets a lighter tint for a dark brand color. The facts strip shrinks its type until four longer facts fit.
