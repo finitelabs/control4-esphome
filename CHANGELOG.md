@@ -26,6 +26,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   after its Remote Temperature Timeout when the room held steady. The sensor now
   sends its reading again each time the device reports, at most every two
   minutes.
+- Fixed an ESPHome thermostat with whole-degree Celsius setpoints showing its
+  setpoints as 0 after a driver update. Its setpoint buttons now step by half a
+  degree Celsius or one degree Fahrenheit.
 
 ### Removed
 

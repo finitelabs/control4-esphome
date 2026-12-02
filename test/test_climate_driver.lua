@@ -3141,6 +3141,38 @@ test("The current-temperature resolution follows the device except where the pro
   end
 end)
 
+test("The setpoint resolution follows the device except where the proxy breaks", function()
+  local function sentFor(step)
+    disconnect()
+    resetSent()
+    local entity = singleSetpointEntity()
+    entity.visual_target_temperature_step = step
+    updateState(entity, { mode = Mode.COOL, current_temperature = 22 })
+    return lastSentWith("DYNAMIC_CAPABILITIES_CHANGED", "HEAT_SETPOINT_RESOLUTION_C")
+  end
+
+  local cases = {
+    { step = 0.1, c = 0.1, f = 0.2, why = "" },
+    { step = 0.5, c = 0.5, f = 1, why = "" },
+    { step = 1, c = 0.5, f = 1, why = ", since 1 °C reads 0° after a reload and 2 °F truncates" },
+    { step = 2, c = 0.5, f = 1, why = ", since 2 °C reads 0° after a reload and 5 °F truncates" },
+  }
+  for _, case in ipairs(cases) do
+    local published = sentFor(case.step)
+    T.check(("a %s °C step is published"):format(case.step), published ~= nil)
+    if published then
+      for _, kind in ipairs({ "HEAT", "COOL", "SINGLE" }) do
+        T.eq(
+          ("%s as %s °C%s"):format(kind, case.c, case.why),
+          published.params[kind .. "_SETPOINT_RESOLUTION_C"],
+          case.c
+        )
+        T.eq(("%s as %s °F"):format(kind, case.f), published.params[kind .. "_SETPOINT_RESOLUTION_F"], case.f)
+      end
+    end
+  end
+end)
+
 ---------------------------------------------------------------------------
 
 SendToProxy = originalSendToProxy
