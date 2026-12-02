@@ -68,10 +68,20 @@ end
 --- @type table<string, number>
 local lastPushed = {}
 
+--- os.time() of the last push per binding.
+--- @type table<string, integer>
+local lastPushedAt = {}
+
+--- An unchanged reading is pushed again once this long has passed, so a bound
+--- consumer that times out a silent sensor hears from one that is still
+--- reporting. Kept under the shortest such timeout the drivers offer (5 minutes).
+local REPUSH_AFTER_S = 2 * 60
+
 --- Clear the in-memory push memo so the next reading re-notifies bound
 --- consumers (driver reset).
 function SensorEntity.clearNotifiedState()
   lastPushed = {}
+  lastPushedAt = {}
 end
 
 --- Build the dynamic binding key for a sensor entity.
@@ -172,13 +182,15 @@ function SensorEntity:updated(entity, state)
   end
 
   local bindingKey = getBindingKey(entity)
-  if lastPushed[bindingKey] == value then
+  local now = os.time()
+  if lastPushed[bindingKey] == value and now - (lastPushedAt[bindingKey] or 0) < REPUSH_AFTER_S then
     return
   end
 
   local binding = bindings:getDynamicBinding(self.TYPE, bindingKey)
   if binding ~= nil then
     lastPushed[bindingKey] = value
+    lastPushedAt[bindingKey] = now
     SendToProxy(binding.bindingId, "VALUE_CHANGED", SensorValueParams(value, getScale(entity, config)))
   end
 end
