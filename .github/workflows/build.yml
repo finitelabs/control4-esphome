@@ -100,9 +100,11 @@ jobs:
 
 
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
-      # A repo with no driver yet builds nothing to upload.
+      # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
+      # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
+      # that made nothing, so skipping an absent one hides no broken build.
       - name: Upload drivercentral artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != ''
+        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/drivercentral/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: drivercentral
@@ -112,9 +114,11 @@ jobs:
 
 
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
-      # A repo with no driver yet builds nothing to upload.
+      # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
+      # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
+      # that made nothing, so skipping an absent one hides no broken build.
       - name: Upload oss artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != ''
+        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/oss/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: oss
