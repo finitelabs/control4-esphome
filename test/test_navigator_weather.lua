@@ -244,6 +244,17 @@ T.eq(
   json({ temperature = 59, high = 59, low = 42, text = "Mostly Sunny", icon = "partly-cloudy" })
 )
 
+nws({ KAAA = observation(6.1, 20, "Cloudy") })
+answers[NWS .. "/gridpoints/OHX/45,49/stations"] = { code = 503, headers = {}, body = "" }
+w = weather({ provider = Weather.NWS, key = "", location = "" })
+T.eq("with no stations, there is no weather yet", w:reading(), nil)
+nws({ KAAA = observation(6.1, 20, "Cloudy") })
+asked = {}
+w:ask()
+T.eq("the next ask starts again from the forecast office", asked[1] and asked[1].url, NWS .. "/points/35.93,-86.9")
+T.eq("and gives the weather", w:reading() and w:reading().temperature, 43)
+T.contains("the installer sees it came", lastStatus(), "Updated")
+
 answers = { [NWS .. "/points/"] = { code = 404, headers = {}, body = "" } }
 w = weather({ provider = Weather.NWS, key = "", location = "51.5, -0.12" })
 T.eq("a latitude and longitude given are asked for", asked[1].url, NWS .. "/points/51.5,-0.12")

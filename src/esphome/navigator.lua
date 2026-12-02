@@ -13,9 +13,9 @@
 --- that opens the room's menu. A player page carries `state`, `media`, `volume`, `muted` and `can`, the controls the
 --- source offers, with `keys` and `buttons` for the remote of one that is watched.
 ---
---- The home page is the room's favorites, as a navigator's home screen is; the menu lists every group the room has.
---- In the X4 theme the home page leads with the room's groups as pills, as the X4 app's room page does, and a light or
---- shade that can be set to a level carries it, for a slider in its row.
+--- The home page is the room's favorites; the menu lists every group the room has. In the X4 theme the home page
+--- leads with the room's groups as pills, and a light or shade that can be set to a level carries it, for a slider in
+--- its row.
 ---
 --- Every page carries `saver`, for the screen saver the panel shows when it is left alone: how long that takes, the
 --- project's clock and time zone, the weather, and what the room is playing.
@@ -222,8 +222,8 @@ local LIGHT = { STATE = 1000, LEVEL = 1001, HUE = 1203, SATURATION = 1204, DYNAM
 --- The room's connection to the thermostat whose temperature it shows.
 local ROOM_TEMPERATURE = 12
 
---- The room command each remote key sends, as a Control4 remote's keys do. A key that is one of the source's own
---- buttons sends that button's command to the source instead.
+--- The room command each remote key sends. A key that is one of the source's own buttons sends that button's command
+--- to the source instead.
 local KEYS = {
   up = "UP",
   down = "DOWN",
@@ -244,7 +244,7 @@ local BUTTON_KEYS = { MENU = "menu", CANCEL = "back", INFO = "info", GUIDE = "gu
 --- The most of a source's own buttons a panel is given: as many as the sides of its key pad hold.
 local MAX_BUTTONS = 6
 
---- A room's groups, in the order a navigator's menu lists them.
+--- A room's groups, in the order the menu lists them.
 local GROUPS = { "watch", "listen", "lights", "shades", "comfort", "security" }
 --- The pages of Lighting, Shades, Comfort and Security, by the start of their ids, which keep the screen for their
 --- devices rather than show what is on. A thermostat's choices are among them too.
@@ -321,8 +321,8 @@ local function buttonState(button)
     XMLDecode(state:match("<icon>(.-)</icon>") or "")
 end
 
---- Whether an experience button's driver declares a web view, as a navigator's remote leaves such a button out: the
---- panel has nowhere to show it. A driver often names its proxy on the declaration.
+--- Whether an experience button's driver declares a web view. Such a button is left out: the panel has nowhere to
+--- show it. A driver often names its proxy on the declaration.
 --- @param button integer
 --- @return boolean
 local function webView(button)
@@ -600,8 +600,7 @@ function Navigator:page()
       row.text = nil
     end
   end
-  -- What is on shows along the bottom of a page, as a navigator's now-playing bar does, but for the player and the
-  -- pages of the room's devices.
+  -- What is on shows along the bottom of a page, but for the player and the pages of the room's devices.
   local section = tostring(page.id):match("^[^:]*")
   if page.kind ~= "player" and not DEVICE_PAGES[section] and Comfort.CHOICES[section] == nil then
     page.now = self:now()
@@ -1109,8 +1108,8 @@ function Navigator:favored(device, kind)
   return false
 end
 
---- One of the room's groups as a row, with what it has on: nil when the room has nothing for it. These are a
---- navigator's menu entries, shown under the same conditions.
+--- One of the room's groups as a row, with what it has on: nil when the room has nothing for it. These are the
+--- menu's entries.
 --- @param group string
 --- @return NavigatorRow|nil
 function Navigator:groupRow(group)
@@ -1334,9 +1333,8 @@ function Navigator:favoriteRow(favorite)
   return nil
 end
 
---- The home page: the room's favorites in the order its users put them, as a navigator's home screen is. A room
---- that keeps none shows its groups, as a navigator does by default. The menu, with every group, is always a
---- touch away. In the X4 theme the room's groups lead the page as pills, as they do in the X4 app.
+--- The home page: the room's favorites in the order its users put them. A room that keeps none shows its groups.
+--- The menu, with every group, is always a touch away. In the X4 theme the room's groups lead the page as pills.
 --- @return NavigatorPage
 function Navigator:homePage()
   local rows = {}
@@ -1618,7 +1616,7 @@ function Navigator:sourcesPage(video)
     end
   end
   self:buttonRows(video and "watch" or "listen", rows)
-  -- A group of sources and buttons is a grid of tiles, each with its own picture, as a navigator draws it.
+  -- A group of sources and buttons is a grid of tiles, each with its own picture.
   return { id = video and "watch" or "listen", kind = "grid", title = video and "Watch" or "Listen", rows = rows }
 end
 
@@ -1869,8 +1867,8 @@ function Navigator:systemEvent(event)
   end
 end
 
---- The strip under the title of a page of lights, scenes or shades, as a navigator has it: the tabs the page is
---- one of, then whether it lists this room or every room, and whether only what is on.
+--- The strip under the title of a page of lights, scenes or shades: the tabs the page is one of, then whether it
+--- lists this room or every room, and whether only what is on.
 --- @param tab? "lights"|"scenes" The tab shown, for a page that is one of the lighting tabs.
 --- @return NavigatorStripItem[]|nil
 function Navigator:strip(tab)

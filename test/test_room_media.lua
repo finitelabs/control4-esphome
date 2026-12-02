@@ -192,6 +192,14 @@ T.eq(
   published.source_list,
   "Apple Music\nTurntable\nApple TV"
 )
+names[APPLE_TV] = "Apple\nTV"
+media:imported("source_list")
+room({ [1000] = tostring(APPLE_TV) })
+T.contains("a name on two lines is listed on one", published.source_list, "\nApple TV")
+T.eq("and the source playing is named as listed", published.source, "Apple TV")
+names[APPLE_TV] = "Apple TV"
+media:imported("source_list")
+room({ [1000] = tostring(TURNTABLE) })
 
 T.section("Actions")
 T.truthy("volume up", media:command("volume_up", {}))

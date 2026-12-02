@@ -1,8 +1,8 @@
 --- Answers what the device asks of its controller: the states it imports with its `homeassistant` sensors and the
 --- actions it calls with `homeassistant.action`.
 ---
---- This driver answers for the entities it has itself, through the providers added here. Everything else goes to
---- the companion drivers bound to the Companion Drivers connection, and their answers come back the same way:
+--- Both go to the companion drivers bound to the Companion Drivers connection, and their answers come back the same
+--- way:
 ---
 ---   to companions (NOTIFY):  DEVICE_CONNECTED, DEVICE_DISCONNECTED,
 ---                            IMPORT { entity_id, attribute },
@@ -11,8 +11,6 @@
 
 local log = require("lib.logging")
 
---- @alias CompanionLinkProvider fun(entityId: string, attribute: string): string|nil
-
 --- @class CompanionLinkImport
 --- @field entityId string
 --- @field attribute string
@@ -20,7 +18,7 @@ local log = require("lib.logging")
 
 --- @class CompanionLink
 --- @field client ESPHomeClient
---- @field providers CompanionLinkProvider[] This driver's own entities, asked before the companions.
+--- @field linked boolean Whether this connection's imports and actions are taken.
 --- @field imports table<string, CompanionLinkImport> What the device imports this connection, by key.
 --- @field sent table<string, string> The state last sent for each import this connection.
 local CompanionLink = {}
@@ -41,17 +39,10 @@ end
 function CompanionLink:new(client)
   local instance = setmetatable({}, self)
   instance.client = client
-  instance.providers = {}
+  instance.linked = false
   instance.imports = {}
   instance.sent = {}
   return instance
-end
-
---- Add a source of states this driver has itself.
---- @param provider CompanionLinkProvider Returns the state of an entity's attribute, or nil when it is not its own
----   or not known yet.
-function CompanionLink:addProvider(provider)
-  table.insert(self.providers, provider)
 end
 
 --- Tell every bound companion something.
@@ -61,10 +52,15 @@ function CompanionLink:tell(command, params)
   SendToProxy(self.BINDING, command, params or {}, "NOTIFY", true)
 end
 
---- The device connected: take its imports and its actions.
+--- The device is connected: take its imports and its actions. Every status refresh ends here, and the device lists
+--- its imports once a connection, so only a new connection starts them afresh.
 function CompanionLink:connected()
-  self.imports, self.sent = {}, {}
-  self:tell("DEVICE_CONNECTED")
+  if not self.linked then
+    self.linked = true
+    self.imports, self.sent = {}, {}
+    self:tell("DEVICE_CONNECTED")
+  end
+  -- Each is subscribed once a connection; one that failed is tried again on the next refresh.
   self.client:subscribeImports(function(entityId, attribute, once)
     self:imported(entityId, attribute, once)
   end)
@@ -75,11 +71,12 @@ end
 
 --- The device is gone: nothing is imported any more.
 function CompanionLink:disconnected()
+  self.linked = false
   self.imports, self.sent = {}, {}
   self:tell("DEVICE_DISCONNECTED")
 end
 
---- The device imports a state: answer it here, or ask the companions.
+--- The device imports a state: ask the companions for it.
 --- @param entityId string
 --- @param attribute string
 --- @param once boolean The device wants the value once, not its changes.
@@ -88,13 +85,6 @@ function CompanionLink:imported(entityId, attribute, once)
   local key = importKey(entityId, attribute)
   self.imports[key] = { entityId = entityId, attribute = attribute, once = once }
   self.sent[key] = nil
-  for _, provider in ipairs(self.providers) do
-    local state = provider(entityId, attribute)
-    if state ~= nil then
-      self:publish(entityId, attribute, state)
-      return
-    end
-  end
   self:tell("IMPORT", { entity_id = entityId, attribute = attribute })
 end
 

@@ -25,7 +25,7 @@ local log = require("lib.logging")
 
 --- @class MediaBrowserView
 --- @field key string Changes whenever the rows are another list's.
---- @field level "loading"|"tabs"|"items"|"menu"|"notice"|"empty"
+--- @field level "loading"|"tabs"|"items"|"menu"|"details"|"notice"|"empty"
 --- @field title string|nil
 --- @field rows MediaBrowserRow[]
 --- @field previous boolean Earlier rows of the same list can be shown.

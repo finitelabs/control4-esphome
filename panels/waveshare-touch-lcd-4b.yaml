@@ -21,10 +21,10 @@ esp32:
   flash_size: 16MB
   framework:
     type: esp-idf
-    # Built for speed rather than size, with the largest caches: the screen draws about a quarter faster.
+    # Built for speed rather than size, with the largest caches, so the screen draws faster.
     advanced:
       compiler_optimization: PERF
-      # The loop fetches and decodes pictures, covers over TLS among them: its 8 KB stack ran out.
+      # Fetching a cover over TLS and decoding it takes more than the loop's default 8 KB stack.
       loop_task_stack_size: 16384
     sdkconfig_options:
       CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"

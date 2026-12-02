@@ -7,6 +7,7 @@
 
 require("lib.utils")
 require("drivers-common-public.global.handlers")
+require("drivers-common-public.global.lib")
 local log = require("lib.logging")
 
 --- @class RoomMediaSource
@@ -140,21 +141,6 @@ local NOT_A_SOURCE = { SPECIAL_AUDIO = true, UIButton = true, DIGITAL_AUDIO_CLIE
 --- The driver whose only job is adding music services. That takes a keyboard, so it is no source for a panel.
 local ADDS_SERVICES = "AddMusic.c4z"
 
-local XML_ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'" }
-
---- @param text string
---- @return string
-local function unescape(text)
-  return (
-    text
-      :gsub("&#(%d+);", function(code)
-        local n = tonumber(code)
-        return n ~= nil and n < 128 and string.char(n) or nil
-      end)
-      :gsub("&(%a+);", XML_ENTITIES)
-  )
-end
-
 --- @param publish fun(attribute: string, state: string)
 --- @return RoomMedia
 function RoomMedia:new(publish)
@@ -212,7 +198,7 @@ end
 function RoomMedia:mediaField(field)
   local raw = self:variable(self.VAR.MEDIA_INFO)
   local value = raw:match("<" .. field .. ">(.-)</" .. field .. ">")
-  return value ~= nil and unescape(value) or ""
+  return value ~= nil and XMLDecode(value) or ""
 end
 
 --- The state of the Digital Media queue the room is in: "Play", "Pause", or nil when it is in none.
@@ -250,7 +236,7 @@ end
 --- @return RoomMediaButton[]
 local function definedButtons(definition, chosen)
   if not definition:find("<button_bar", 1, true) then
-    definition = unescape(definition)
+    definition = XMLDecode(definition)
   end
   local bar = definition:match("<button_bar>(.-)</button_bar>") or ""
   local defined, order = {}, {}
@@ -259,7 +245,7 @@ local function definedButtons(definition, chosen)
     local command = button:match("<command>%s*([^<]-)%s*</command>") or ""
     local kind = (button:match("<type>%s*([^<]-)%s*</type>") or "PROXY"):upper()
     if id ~= "" and command ~= "" and kind == "PROXY" and defined[id] == nil then
-      local name = unescape(button:match("<name>%s*([^<]-)%s*</name>") or "")
+      local name = XMLDecode(button:match("<name>%s*([^<]-)%s*</name>") or "")
       defined[id] = { id = id, name = name ~= "" and name or id, command = command }
       table.insert(order, id)
     end
@@ -381,13 +367,13 @@ function RoomMedia:isOnScreen()
   return selected ~= 0 and audio == 0 and selected == (tonumber(C4:GetBoundProviderDevice(self.room, 6)) or 0)
 end
 
---- Whether the room has something to watch on, as a navigator lights its Watch entry.
+--- Whether the room has something to watch on, which lights the Watch entry.
 --- @return boolean
 function RoomMedia:isWatching()
   return self.room ~= nil and ((tonumber(self:variable(self.VAR.VIDEO_DEVICE)) or 0) ~= 0 or self:isOnScreen())
 end
 
---- Whether the room has something to listen to on, as a navigator lights its Listen entry.
+--- Whether the room has something to listen to on, which lights the Listen entry.
 --- @return boolean
 function RoomMedia:isListening()
   return self.room ~= nil and (tonumber(self:variable(self.VAR.AUDIO_DEVICE)) or 0) ~= 0
@@ -436,7 +422,8 @@ function RoomMedia:state(attribute)
     return self:variable(self.VAR.IS_MUTED) == "1" and "on" or "off"
   elseif attribute == "source" then
     local source = self:playing()
-    return source > 0 and tostring(C4:GetDeviceDisplayName(source) or "") or ""
+    -- As the source list names it, or it would match no entry there.
+    return source > 0 and (tostring(C4:GetDeviceDisplayName(source) or ""):gsub("\n", " ")) or ""
   elseif attribute == "source_list" then
     local names = {}
     for _, source in ipairs(self:allSources()) do

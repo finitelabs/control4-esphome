@@ -1107,10 +1107,15 @@ void Navigator::show_saver_(bool shown_now) {
 // ---------------------------------------------------------------------------
 
 /// What programming tells the panel beside the page: a cue's name and a count, so that the same cue given twice
-/// still changes it.
+/// still changes it. The driver counts afresh when it loads and sends an empty cue when the panel takes its cues, so
+/// an empty one forgets the last.
 void Navigator::on_cue_(StringRef state) {
   const std::string cue = state.str();
-  if (cue.empty() || cue == this->cue_)
+  if (cue.empty()) {
+    this->cue_.clear();
+    return;
+  }
+  if (cue == this->cue_)
     return;
   this->cue_ = cue;
   const std::string name = cue.substr(0, cue.find(' '));
@@ -2376,7 +2381,6 @@ void Navigator::tap(const std::string &name) {
     ESP_LOGW(TAG, "Nothing to tap named '%s'", name.c_str());
     return;
   }
-  const intptr_t control = (intptr_t) lv_obj_get_user_data(obj);
   lv_display_trigger_activity(nullptr);
   lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
 }

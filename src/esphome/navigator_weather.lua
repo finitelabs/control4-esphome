@@ -519,11 +519,12 @@ function Weather:askNws(found)
       return deferred.new():resolve(self.cache)
     end
     local url = NWS .. "/points/" .. coordinate(found.latitude) .. "," .. coordinate(found.longitude)
+    local forecast
     return http
       :get(url, headers())
       :next(function(response)
         local properties = Select(decoded(response.body), "properties") or {}
-        self.cache.forecast = properties.forecast
+        forecast = properties.forecast
         return http:get(tostring(properties.observationStations), headers())
       end)
       :next(function(response)
@@ -534,7 +535,8 @@ function Weather:askNws(found)
             table.insert(stations, id)
           end
         end
-        self.cache.stations = stations
+        -- Kept only once both have answered: a forecast with no stations would never be asked for again.
+        self.cache.forecast, self.cache.stations = forecast, stations
         return self.cache
       end)
   end
