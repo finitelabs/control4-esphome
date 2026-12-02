@@ -1,0 +1,419 @@
+require("lib.utils")
+require("drivers-common-public.global.handlers")
+require("drivers-common-public.global.lib")
+require("drivers-common-public.global.timer")
+--#ifndef DRIVERCENTRAL
+local mainDriverCatchup = require("esphome.main_driver_catchup")
+--#endif
+
+JSON = require("JSON")
+
+local constants = require("constants")
+local log = require("lib.logging")
+local persist = require("lib.persist")
+--#ifdef DRIVERCENTRAL
+local updateSettings = require("lib.update-settings")
+local drivercentral = require("lib.drivercentral")
+local supportCode = require("lib.support-code")
+local diagnostics = require("lib.diagnostics")
+--#endif
+local Navigator = require("esphome.navigator")
+local RoomMedia = require("esphome.room_media")
+local Weather = require("esphome.navigator_weather")
+
+---------------------------------------------------------------------------
+-- Bindings
+---------------------------------------------------------------------------
+
+local ESPHOME_BINDING = 5001
+
+---------------------------------------------------------------------------
+-- The room
+---------------------------------------------------------------------------
+
+local DEFAULT_NAME = "room"
+
+--- The name the panel asks for, as an entity id allows it.
+--- @return string
+local function panelName()
+  local name = tostring(Properties["Panel Name"] or ""):lower():gsub("[^a-z0-9_]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+  return name ~= "" and name or DEFAULT_NAME
+end
+
+--- The entity the panel imports its pages from, and calls its `navigator` actions on.
+--- @return string
+local function navigatorEntity()
+  return "navigator." .. panelName()
+end
+
+--- The entity the room is as a Home Assistant media player, for firmware that asks for one.
+--- @return string
+local function mediaEntity()
+  return "media_player." .. panelName()
+end
+
+--- A room the panel was moved to from its title, until the Room property is changed or it is locked.
+--- @type integer|nil
+local movedTo = nil
+
+--- The room shown: one the panel was moved to, else the Room property's, else the driver's own.
+--- @return integer|nil
+local function roomId()
+  if movedTo ~= nil then
+    return movedTo
+  end
+  local chosen = tointeger(Properties["Room"])
+  if chosen ~= nil and chosen > 0 then
+    return chosen
+  end
+  return tointeger(C4:RoomGetId())
+end
+
+--- Give the device an entity's state through the ESPHome driver.
+--- @param entity string
+--- @param attribute string
+--- @param state string
+local function publish(entity, attribute, state)
+  SendToProxy(ESPHOME_BINDING, "STATE", { entity_id = entity, attribute = attribute, state = state }, "COMMAND", true)
+end
+
+local roomMedia = RoomMedia:new(function(attribute, state)
+  publish(mediaEntity(), attribute, state)
+end)
+
+local navigator = Navigator:new(function(attribute, state)
+  publish(navigatorEntity(), attribute, state)
+end, roomMedia)
+
+local weather = Weather:new(function()
+  navigator:later()
+end, function(text)
+  UpdateProperty("Weather Status", text)
+end)
+navigator:useWeather(weather)
+
+--- Where the settings chosen on the panel are kept.
+local SETTINGS_KEY = "NavigatorSettings"
+
+--- The theme the panel draws in until one is chosen on it: X4 on a controller running OS 4 or later, else OS 3.
+--- @return string
+local function defaultTheme()
+  local major = tonumber(tostring(Select(C4:GetVersionInfo(), "version") or ""):match("^(%d+)"))
+  return (major or 0) >= 4 and "X4" or "OS 3"
+end
+
+--- Show the weather settings that apply to the provider chosen, and ask it for the weather while the panel's screen
+--- saver shows it.
+local function setWeather()
+  local provider = Properties["Weather Provider"] or Weather.NWS
+  local used = provider ~= Weather.NONE
+  local function show(name, visible)
+    C4:SetPropertyAttribs(name, visible and constants.SHOW_PROPERTY or constants.HIDE_PROPERTY)
+  end
+  show("Weather Station", provider == Weather.STATION)
+  show("Weather API Key", Weather.NEEDS_KEY[provider] == true)
+  show("Weather Location", used and provider ~= Weather.STATION)
+  show("Weather Status", used)
+  if not gInitialized then
+    return
+  end
+  navigator:useWeather(used and weather or nil)
+  if not used then
+    weather:stop()
+    return
+  end
+  if not navigator:wantsWeather() then
+    weather:stop("Off on the panel")
+    return
+  end
+  weather:configure({
+    provider = provider,
+    key = tostring(Properties["Weather API Key"] or ""),
+    location = tostring(Properties["Weather Location"] or ""),
+    station = tointeger(Properties["Weather Station"]),
+  })
+end
+
+--- Show the room chosen, in both.
+local function watchRoom()
+  roomMedia:watch(roomId())
+  navigator:watch(roomId())
+end
+
+local function updateStatus(status)
+  log:trace("updateStatus(%s)", status)
+  UpdateProperty("Driver Status", status)
+end
+
+--- Ask the ESPHome driver what the device imports, so it is answered again.
+local function requestImports()
+  roomMedia:forget()
+  navigator:forget()
+  SendToProxy(ESPHOME_BINDING, "REQUEST_IMPORTS", {}, "COMMAND")
+end
+
+navigator:onMove(function(room)
+  movedTo = room
+  watchRoom()
+  requestImports()
+end)
+
+navigator:onSettings(function(settings, name)
+  persist:set(SETTINGS_KEY, settings)
+  if name == "saver" then
+    setWeather()
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Lifecycle
+---------------------------------------------------------------------------
+
+function OnDriverInit()
+  --#ifdef DRIVERCENTRAL
+  drivercentral:startClient()
+  --#else
+  C4:AllowExecute(true)
+  --#endif
+  gInitialized = false
+  log:setLogName(C4:GetDeviceData(C4:GetDeviceID(), "name"))
+  log:setLogLevel(Properties["Log Level"])
+  log:setLogMode(Properties["Log Mode"])
+  log:trace("OnDriverInit()")
+end
+
+function OnDriverLateInit()
+  log:trace("OnDriverLateInit()")
+  if not CheckMinimumVersion("Driver Status") then
+    return
+  end
+  navigator:restore(persist:get(SETTINGS_KEY, {}), defaultTheme())
+  for p, _ in pairs(Properties) do
+    OnPropertyChanged(p)
+  end
+  gInitialized = true
+  updateStatus("Disconnected")
+  setWeather()
+  watchRoom()
+  requestImports()
+  --#ifndef DRIVERCENTRAL
+  mainDriverCatchup.schedule()
+  --#endif
+end
+
+--#ifdef DRIVERCENTRAL
+OnDriverLateInit = diagnostics:wrapLateInit(OnDriverLateInit)
+--#endif
+
+---------------------------------------------------------------------------
+-- Property handlers
+---------------------------------------------------------------------------
+
+function OPC.Driver_Status(propertyValue)
+  log:trace("OPC.Driver_Status('%s')", propertyValue)
+  if not gInitialized then
+    UpdateProperty("Driver Status", "Initializing", false)
+    return
+  end
+end
+
+function OPC.Driver_Version(propertyValue)
+  log:trace("OPC.Driver_Version('%s')", propertyValue)
+  C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
+end
+
+--#ifdef DRIVERCENTRAL
+function OPC.Automatic_Updates(propertyValue)
+  log:trace("OPC.Automatic_Updates('%s')", propertyValue)
+  if gInitialized then
+    updateSettings:share("Automatic Updates", propertyValue)
+  end
+end
+
+--- An update setting changed on another item.
+function EC.SET_UPDATE_SETTING(params)
+  log:trace("EC.SET_UPDATE_SETTING(%s)", params)
+  updateSettings:take(params)
+end
+
+--- Not logged: the value is the code.
+function OPC.Support_Code(propertyValue)
+  supportCode:enter(propertyValue)
+end
+
+--- Turns Cloud Monitoring on or off.
+--- @param propertyValue string
+function OPC.Cloud_Monitoring(propertyValue)
+  diagnostics:setEnabled(propertyValue == "Enabled")
+end
+
+--- Prints a diagnostics report, and sends it while Cloud Monitoring is on.
+function EC.DiagnosticsSnapshot()
+  diagnostics:dumpSnapshot()
+end
+--#endif
+
+function OPC.Log_Mode(propertyValue)
+  log:trace("OPC.Log_Mode('%s')", propertyValue)
+  log:setLogMode(propertyValue)
+  CancelTimer("LogMode")
+  if not log:isEnabled() then
+    UpdateProperty("Log Level", "3 - Info", true)
+    return
+  end
+  log:warn("Log mode '%s' will expire in 3 hours", propertyValue)
+  SetTimer("LogMode", 3 * ONE_HOUR, function()
+    log:warn("Setting log mode to 'Off' (timer expired)")
+    UpdateProperty("Log Mode", "Off", true)
+  end)
+  OnPropertyChanged("Log Level")
+end
+
+function OPC.Log_Level(propertyValue)
+  log:trace("OPC.Log_Level('%s')", propertyValue)
+  log:setLogLevel(propertyValue)
+end
+
+function OPC.Panel_Name(propertyValue)
+  log:trace("OPC.Panel_Name('%s')", propertyValue)
+  if gInitialized then
+    requestImports()
+  end
+end
+
+function OPC.Room(propertyValue)
+  log:trace("OPC.Room('%s')", propertyValue)
+  movedTo = nil
+  if gInitialized then
+    watchRoom()
+    requestImports()
+  end
+end
+
+function OPC.Lock_to_Room(propertyValue)
+  log:trace("OPC.Lock_to_Room('%s')", propertyValue)
+  local locked = propertyValue == "Yes"
+  navigator:lock(locked)
+  -- A locked panel goes back to its own room.
+  if locked and movedTo ~= nil and gInitialized then
+    movedTo = nil
+    watchRoom()
+    requestImports()
+  end
+end
+
+function OPC.Weather_Provider(propertyValue)
+  log:trace("OPC.Weather_Provider('%s')", propertyValue)
+  setWeather()
+end
+
+function OPC.Weather_Station(propertyValue)
+  log:trace("OPC.Weather_Station('%s')", propertyValue)
+  setWeather()
+end
+
+--- Not logged: the value is the key.
+OPC.suppressDebug["Weather API Key"] = true
+function OPC.Weather_API_Key()
+  setWeather()
+end
+
+function OPC.Weather_Location(propertyValue)
+  log:trace("OPC.Weather_Location('%s')", propertyValue)
+  setWeather()
+end
+
+---------------------------------------------------------------------------
+-- The ESPHome connection
+---------------------------------------------------------------------------
+
+function RFP.DEVICE_CONNECTED(idBinding, strCommand, tParams, args)
+  log:trace("RFP.DEVICE_CONNECTED(%s)", idBinding)
+  roomMedia:forget()
+  navigator:forget()
+  updateStatus("Connected")
+end
+
+function RFP.DEVICE_DISCONNECTED(idBinding, strCommand, tParams, args)
+  log:trace("RFP.DEVICE_DISCONNECTED(%s)", idBinding)
+  navigator:forget()
+  updateStatus("Disconnected")
+end
+
+--- The device imports a state: answer it when it is the navigator's page or the media player's.
+function RFP.IMPORT(idBinding, strCommand, tParams, args)
+  log:trace("RFP.IMPORT(%s, %s, %s)", idBinding, strCommand, tParams)
+  if not gInitialized then
+    return
+  end
+  local entity, attribute = Select(tParams, "entity_id"), tostring(Select(tParams, "attribute") or "")
+  if entity == navigatorEntity() and attribute == Navigator.ATTRIBUTE then
+    navigator:imported()
+  elseif entity == navigatorEntity() and attribute == Navigator.CUE then
+    navigator:cueImported()
+  elseif entity == mediaEntity() then
+    roomMedia:imported(attribute)
+  end
+end
+
+--- Programming's Go Home: the panel wakes on the room's home page.
+function EC.Go_Home()
+  log:trace("EC.Go_Home()")
+  navigator:goTo()
+end
+
+--- Programming's Open Page: the panel wakes on one of the room's pages.
+--- @param params table<string, string>
+function EC.Open_Page(params)
+  log:trace("EC.Open_Page(%s)", params)
+  local page = tostring(Select(params, "Page") or "")
+  local id = Navigator.PAGES[page]
+  if id == nil then
+    log:warn("No page named '%s'", page)
+    return
+  end
+  navigator:goTo(id)
+end
+
+--- Programming's Show Screen Saver.
+function EC.Show_Screen_Saver()
+  log:trace("EC.Show_Screen_Saver()")
+  navigator:cue("saver")
+end
+
+--- Programming's Wake Screen: the panel leaves its screen saver and lights its screen.
+function EC.Wake_Screen()
+  log:trace("EC.Wake_Screen()")
+  navigator:cue("wake")
+end
+
+--- The device called an action: carry it out when it is for the navigator or the media player.
+function RFP.ACTION(idBinding, strCommand, tParams, args)
+  log:trace("RFP.ACTION(%s, %s, %s)", idBinding, strCommand, tParams)
+  if not gInitialized then
+    return
+  end
+  local domain, name = tostring(Select(tParams, "action") or ""):match("^([%w_]+)%.([%w_]+)$")
+  local data = DeserializeSafe(Select(tParams, "data")) or {}
+  if domain == "navigator" and data.entity_id == navigatorEntity() then
+    navigator:action(name, data)
+  elseif domain == "media_player" and data.entity_id == mediaEntity() then
+    roomMedia:command(name, data)
+  end
+end
+
+--- What a media service sent its navigators. It can hold addresses with credentials in them, so the handler's own
+--- debug output is turned off for it.
+OSE.suppressDebug.OnDataToUI = true
+function OSE.OnDataToUI(event)
+  navigator:systemEvent(event)
+end
+
+OBC[ESPHOME_BINDING] = function(_idBinding, _strClass, isBound)
+  if isBound then
+    requestImports()
+  else
+    navigator:forget()
+    updateStatus("Disconnected")
+  end
+end

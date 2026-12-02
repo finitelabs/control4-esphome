@@ -1,0 +1,236 @@
+<devicedata>
+  <name>ESPHome Navigator</name>
+  <version/>
+  <manufacturer>Finite Labs</manufacturer>
+  <model>ESPHome Navigator</model>
+  <creator>Derek Miller</creator>
+  <small image_source="c4z">icons/device_sm.png</small>
+  <large image_source="c4z">icons/device_lg.png</large>
+  <control>lua_gen</control>
+  <driver>DriverWorks</driver>
+  <copyright>Copyright 2026 Finite Labs, LLC. All rights reserved.</copyright>
+  <created>06/06/2025 12:00:00 PM</created>
+  <modified/>
+  <combo>true</combo>
+  <minimum_os_version>3.3.0</minimum_os_version>
+  <composer_categories>
+    <category>User Interface</category>
+  </composer_categories>
+  <conditionals/>
+  <events/>
+  <config>
+    <script file="driver.lua" jit="1"/>
+    <documentation file="www/documentation/index.html"/>
+    <properties>
+      <!-- #ifdef DRIVERCENTRAL -->
+      <property>
+        <name>Cloud Settings</name>
+        <type>LABEL</type>
+        <default>Cloud Settings</default>
+      </property>
+      <property>
+        <name>Cloud Status</name>
+        <default/>
+        <type>STRING</type>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Automatic Updates</name>
+        <type>LIST</type>
+        <items>
+          <item>Off</item>
+          <item>On</item>
+        </items>
+        <default>On</default>
+      </property>
+      <!-- #endif -->
+      <property>
+        <name>Driver Settings</name>
+        <type>LABEL</type>
+        <default>Driver Settings</default>
+      </property>
+      <property>
+        <name>Driver Status</name>
+        <type>STRING</type>
+        <default/>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Driver Version</name>
+        <type>STRING</type>
+        <default/>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Log Level</name>
+        <type>DYNAMIC_LIST</type>
+        <default>3 - Info</default>
+      </property>
+      <property>
+        <name>Log Mode</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Print</item>
+          <item>Log</item>
+          <item>Print and Log</item>
+        </items>
+      </property>
+      <!-- #ifdef DRIVERCENTRAL -->
+      <property>
+        <name>Support Code</name>
+        <type>STRING</type>
+        <default/>
+        <description>Enter only a code from Finite Labs support. It opens the Lua window for an hour.</description>
+        <password>true</password>
+      </property>
+      <property>
+        <name>Cloud Monitoring</name>
+        <type>LIST</type>
+        <default>Enabled</default>
+        <items>
+          <item>Disabled</item>
+          <item>Enabled</item>
+        </items>
+        <description>Sends memory and error reports to Finite Labs.</description>
+      </property>
+      <!-- #endif -->
+      <property>
+        <name>Navigator Settings</name>
+        <type>LABEL</type>
+        <default>Navigator Settings</default>
+      </property>
+      <property>
+        <name>Room</name>
+        <type>DEVICE_SELECTOR</type>
+        <items>
+          <item>roomdevice.c4i</item>
+        </items>
+        <multiselect>false</multiselect>
+        <description>The room the panel controls. None: the driver's own room.</description>
+      </property>
+      <property>
+        <name>Lock to Room</name>
+        <type>LIST</type>
+        <items>
+          <item>No</item>
+          <item>Yes</item>
+        </items>
+        <default>No</default>
+        <description>Yes: the panel stays in its room. No: touching the room's name moves it to another.</description>
+      </property>
+      <property>
+        <name>Panel Name</name>
+        <type>STRING</type>
+        <default>room</default>
+        <description>The name the panel's firmware asks for. Change it only if the firmware does.</description>
+      </property>
+      <property>
+        <name>Weather Settings</name>
+        <type>LABEL</type>
+        <default>Weather Settings</default>
+      </property>
+      <property>
+        <name>Weather Provider</name>
+        <type>LIST</type>
+        <items>
+          <item>None</item>
+          <item>National Weather Service (US only)</item>
+          <item>MET Norway</item>
+          <item>Pirate Weather</item>
+          <item>Control4 Weather Station</item>
+        </items>
+        <default>National Weather Service (US only)</default>
+        <description>Where the panel's screen saver gets the weather. None: the clock only.</description>
+      </property>
+      <property>
+        <name>Weather Station</name>
+        <type>DEVICE_SELECTOR</type>
+        <items>
+          <item>weather_station_stat.c4z</item>
+        </items>
+        <multiselect>false</multiselect>
+        <description>The Control4 Weather Station to show.</description>
+      </property>
+      <property>
+        <name>Weather API Key</name>
+        <type>STRING</type>
+        <default/>
+        <description>Your key from the weather provider.</description>
+        <password>true</password>
+      </property>
+      <property>
+        <name>Weather Location</name>
+        <type>STRING</type>
+        <default/>
+        <description>Blank: the project's location. Or a US ZIP code, or a latitude and longitude.</description>
+      </property>
+      <property>
+        <name>Weather Status</name>
+        <type>STRING</type>
+        <default/>
+        <readonly>true</readonly>
+      </property>
+    </properties>
+    <commands>
+      <command>
+        <name>Go Home</name>
+        <description>Show NAME's home page</description>
+      </command>
+      <command>
+        <name>Open Page</name>
+        <description>Open PARAM1 on NAME</description>
+        <params>
+          <param>
+            <name>Page</name>
+            <type>LIST</type>
+            <items>
+              <item>Watch</item>
+              <item>Listen</item>
+              <item>Lighting</item>
+              <item>Shades</item>
+              <item>Comfort</item>
+              <item>Security</item>
+            </items>
+          </param>
+        </params>
+      </command>
+      <command>
+        <name>Show Screen Saver</name>
+        <description>Show NAME's screen saver</description>
+      </command>
+      <command>
+        <name>Wake Screen</name>
+        <description>Wake NAME's screen</description>
+      </command>
+    </commands>
+    <actions>
+      <!-- #ifdef DRIVERCENTRAL -->
+      <action>
+        <name>Diagnostics Snapshot</name>
+        <command>DiagnosticsSnapshot</command>
+      </action>
+      <!-- #endif -->
+    </actions>
+  </config>
+  <capabilities/>
+  <connections>
+    <connection>
+      <id>5001</id>
+      <facing>6</facing>
+      <connectionname>ESPHome Device</connectionname>
+      <type>2</type>
+      <consumer>True</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>False</linelevel>
+      <classes>
+        <class>
+          <classname>ESPHOME_COMPANION</classname>
+        </class>
+      </classes>
+      <hidden>False</hidden>
+    </connection>
+  </connections>
+</devicedata>

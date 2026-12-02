@@ -1,0 +1,103 @@
+# Host-mode ESPHome panel: the Control4 Navigator (panels/common/navigator.yaml) on a simulated 480x480 display, to
+# exercise the driver's companion link and the ESPHome Navigator driver without a panel.
+#
+# Usage:
+#   esphome compile test/dummy_panel.yaml
+#   .esphome/build/dummy-panel/.pioenvs/dummy-panel/program
+#
+# It opens no window. test/dummy_panel_window.yaml is the same panel in a window to click.
+#
+# API services, standing in for a finger:
+#   - tap(widget)          touch a control by name: back, home, menu, now, power, play, pause, toggle,
+#                          previous, next, mute, volume_down, volume_up, key:<name>, row:<id>, more:<id>, minus:<id>,
+#                          plus:<id>, strip:<id>, or saver to wake the panel
+#   - slide(widget, value) drag volume or slider:<id> to a value and let go
+#   - hit(x, y)            log whether a finger put down at a point would press a slider
+#   - dump()               log what the screen shows, and the pictures held
+#   - screenshot(path)     write the current screen to a file (width height stride, then RGB565 rows), in the
+#                          16-bit color a panel draws in
+
+esphome:
+  name: dummy-panel
+  friendly_name: Dummy Panel
+  platformio_options:
+    build_flags:
+      - -DLV_USE_SNAPSHOT=1
+
+substitutions:
+  headless: "true"
+  navigator_source: ../components
+
+host:
+
+logger:
+  level: DEBUG
+
+packages:
+  navigator: !include ../panels/common/navigator.yaml
+
+api:
+  port: 6055
+  actions:
+    - action: tap
+      variables:
+        widget: string
+      then:
+        - lambda: "id(navigator).tap(widget);"
+    - action: slide
+      variables:
+        widget: string
+        value: int
+      then:
+        - lambda: "id(navigator).slide(widget, value);"
+    - action: hit
+      variables:
+        x: int
+        y: int
+      then:
+        - lambda: |-
+            // What a finger put down at a point would press: a slider, or what scrolls under it.
+            lv_point_t point = {(int32_t) x, (int32_t) y};
+            lv_obj_t *obj = lv_indev_search_obj(lv_screen_active(), &point);
+            ESP_LOGI("panel", "Hit %d,%d: %s", x, y,
+                     obj == nullptr                              ? "nothing"
+                     : lv_obj_check_type(obj, &lv_slider_class) ? "slider"
+                                                                  : "not a slider");
+    - action: dump
+      then:
+        - lambda: "id(navigator).dump();"
+    - action: screenshot
+      variables:
+        path: string
+      then:
+        - lambda: |-
+            // The screen saver and the word that the controller is gone sit over the screen, on the top layer.
+            lv_obj_t *shown = lv_screen_active();
+            for (uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
+              if (!lv_obj_has_flag(lv_obj_get_child(lv_layer_top(), i), LV_OBJ_FLAG_HIDDEN))
+                shown = lv_layer_top();
+            }
+            lv_draw_buf_t *shot = lv_snapshot_take(shown, LV_COLOR_FORMAT_RGB565);
+            if (shot == nullptr) {
+              ESP_LOGW("panel", "No screenshot");
+              return;
+            }
+            FILE *file = fopen(path.c_str(), "wb");
+            if (file != nullptr) {
+              fprintf(file, "%u %u %u\n", (unsigned) shot->header.w, (unsigned) shot->header.h,
+                      (unsigned) shot->header.stride);
+              fwrite(shot->data, 1, (size_t) shot->header.stride * shot->header.h, file);
+              fclose(file);
+              ESP_LOGI("panel", "Screenshot written to %s", path.c_str());
+            }
+            lv_draw_buf_destroy(shot);
+
+display:
+  - platform: sdl
+    id: panel
+    update_interval: never
+    auto_clear_enabled: false
+    headless: ${headless}
+    dimensions:
+      width: 480
+      height: 480
