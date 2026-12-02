@@ -347,6 +347,24 @@ local function celsiusDeltaToFahrenheit(value)
   return value * 9 / 5
 end
 
+--- Map a device step in Celsius to the C and F resolutions the proxy can display.
+--- @param step number Device step in Celsius.
+--- @return number resC Celsius resolution.
+--- @return number resF Fahrenheit resolution.
+local function proxyResolutions(step)
+  local resC = snapResolution(step, VALID_RESOLUTIONS_C)
+  local resF = snapResolution(celsiusDeltaToFahrenheit(step), VALID_RESOLUTIONS_F)
+  -- TODO: send the device's step unchanged once the proxy is fixed. Proxy bugs: from 1 °C up it
+  -- shows 0° after a driver reload, and from 2 °F up it truncates the value instead of rounding.
+  if resC >= 1 then
+    resC = 0.5
+  end
+  if resF >= 2 then
+    resF = 1
+  end
+  return resC, resF
+end
+
 --- Clamp a Celsius temperature to the entity's min/max range.
 --- @param celsius number Temperature in Celsius.
 --- @return number clamped Clamped temperature in Celsius.
@@ -699,8 +717,7 @@ local function sendCapabilities(entity)
   -- Resolution
   local step = entity.visual_target_temperature_step or entity.target_temperature_step
   if step ~= nil then
-    local res_c = snapResolution(step, VALID_RESOLUTIONS_C)
-    local res_f = snapResolution(celsiusDeltaToFahrenheit(step), VALID_RESOLUTIONS_F)
+    local res_c, res_f = proxyResolutions(step)
     SendToProxy(PROXY_BINDING, "DYNAMIC_CAPABILITIES_CHANGED", {
       HEAT_SETPOINT_RESOLUTION_C = res_c,
       HEAT_SETPOINT_RESOLUTION_F = res_f,
@@ -713,16 +730,7 @@ local function sendCapabilities(entity)
 
   local currentStep = entity.visual_current_temperature_step
   if currentStep ~= nil then
-    local resC = snapResolution(currentStep, VALID_RESOLUTIONS_C)
-    local resF = snapResolution(celsiusDeltaToFahrenheit(currentStep), VALID_RESOLUTIONS_F)
-    -- TODO: send the device's step unchanged once the proxy is fixed. Proxy bugs: from 1 °C up it
-    -- shows 0° after a driver reload, and from 2 °F up it truncates the reading instead of rounding.
-    if resC >= 1 then
-      resC = 0.5
-    end
-    if resF >= 2 then
-      resF = 1
-    end
+    local resC, resF = proxyResolutions(currentStep)
     SendToProxy(PROXY_BINDING, "DYNAMIC_CAPABILITIES_CHANGED", {
       TEMPERATURE_RESOLUTION_C = resC,
       TEMPERATURE_RESOLUTION_F = resF,
