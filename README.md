@@ -951,7 +951,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Fixed an ESPHome thermostat setting aside a remote ESPHome temperature sensor
   after its Remote Temperature Timeout when the room held steady. The sensor now
-  sends its reading at least every two minutes while it is online.
+  sends its reading again each time the device reports, at most every two
+  minutes.
 
 ### Removed
 

@@ -202,12 +202,13 @@ timeout for this).
 
 How long the bound sensor can go without a new reading before the driver stops
 sending it and the device goes back to its own sensor. An ESPHome sensor sends
-its reading at least every two minutes while it is online, even when the
-temperature holds steady. Many other sensors report only when the temperature
-changes, so pick a longer time for one that can sit still, or **Disabled** to
-never time out. With **Disabled**, a sensor that goes silent keeps its last
-reading in use until you unbind it or turn off **Use Remote Temperature
-Sensor**. Default is 30 minutes.
+its reading again each time the device reports, at most every two minutes, even
+when the temperature holds steady, so pick a time longer than how often the
+device reports. Many other sensors report only when the temperature changes, so
+pick a longer time for one that can sit still, or **Disabled** to never time
+out. With **Disabled**, a sensor that goes silent keeps its last reading in use
+until you unbind it or turn off **Use Remote Temperature Sensor**. Default is 30
+minutes.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
