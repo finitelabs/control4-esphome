@@ -104,7 +104,7 @@ local function singleEntity()
     supports_current_temperature = true,
     visual_min_temperature = 16,
     visual_max_temperature = 31,
-    visual_target_temperature_step = 0.5,
+    visual_target_temperature_step = 1,
   }
 end
 

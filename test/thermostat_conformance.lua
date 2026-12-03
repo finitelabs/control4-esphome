@@ -156,22 +156,55 @@ local function shown(c, D, device)
   return Scale.shown(c, D, Scale.resolution(device.step))
 end
 
---- A display-scale value two display units from the device's, inside its range.
+--- Whether the device can hold a display-scale value: on a step coarser than a display unit, not every one is.
+--- @param v number
+--- @param D "C"|"F"
+--- @param device ThermostatDevice
+--- @return boolean
+local function holdable(v, D, device)
+  local held = Scale.onStep(Scale.fromScale(v, D), device.step)
+  return math.abs(shown(held, D, device) - v) < 1e-6
+end
+
+--- The nearest display-scale value the device can hold at least `from` display units from `now`, in `sign`'s
+--- direction, or nil when the range ends first.
+--- @param now number In scale D.
+--- @param sign integer 1 up, -1 down.
+--- @param from integer
+--- @param kind ThermostatSetpointKind
+--- @param D "C"|"F"
+--- @param device ThermostatDevice
+--- @return number|nil
+local function held(now, sign, from, kind, D, device)
+  local res = Scale.resolution(device.step)
+  local unit = D == "C" and res.c or res.f
+  local b = Caps.bounds(device.ranges[kind], res)
+  local lo, hi = D == "C" and b.minC or b.minF, D == "C" and b.maxC or b.maxF
+  for k = from, 20 do
+    local v = now + sign * k * unit
+    if v < lo or v > hi then
+      return nil
+    end
+    if holdable(v, D, device) then
+      return v
+    end
+  end
+  return nil
+end
+
+--- A display-scale value at least two display units from the device's, inside its range, that it can hold.
 --- @param c number The device's setpoint, Celsius.
 --- @param kind ThermostatSetpointKind
 --- @param D "C"|"F"
 --- @param device ThermostatDevice
 --- @return number
 local function another(c, kind, D, device)
-  local res = Scale.resolution(device.step)
-  local unit = D == "C" and res.c or res.f
-  local b = Caps.bounds(device.ranges[kind], res)
-  local hi = D == "C" and b.maxC or b.maxF
   local now = shown(c, D, device)
-  if now + 2 * unit <= hi then
-    return now + 2 * unit
+  local v = held(now, 1, 2, kind, D, device) or held(now, -1, 2, kind, D, device)
+  if v == nil then
+    error(string.format("no %s setpoint near %s %s that the device can hold", kind, Scale.format(now), D))
   end
-  return now - 2 * unit
+  return v
 end
 
 --- Prove a driver's thermostat over one rig.
@@ -307,25 +340,24 @@ function C.run(T, rig)
     end)
   end
 
-  T.section(name .. ": INC and DEC move a setpoint one display unit a press")
+  T.section(name .. ": INC and DEC move a setpoint to the next value the device holds, a press each")
   C.case(T, name, function()
     local h = fresh(rig)
     h.proxy:send("SET_SCALE", { SCALE = "FAHRENHEIT" })
     h.clock.run(ms)
-    local unit = Scale.resolution(device.step).f
     for _, kind in ipairs(setpointKinds) do
       local before = h.device.state()[kind]
       if before ~= nil then
         local start = shown(before, "F", device)
-        local b = Caps.bounds(device.ranges[kind], Scale.resolution(device.step))
-        local dir = start + unit <= b.maxF and "INC" or "DEC"
-        local sign = dir == "INC" and 1 or -1
+        local up = held(start, 1, 1, kind, "F", device)
+        local dir = up and "INC" or "DEC"
+        local want = up or held(start, -1, 1, kind, "F", device)
         h.proxy:send(dir .. "_SETPOINT_" .. kind:upper())
         h.clock.run(ms)
         T.eq(
-          name .. ": " .. dir .. " " .. kind .. " moves it one unit",
+          name .. ": " .. dir .. " " .. kind .. " moves it to the next held value",
           shown(h.device.state()[kind], "F", device),
-          start + sign * unit
+          want
         )
         h.proxy:send((dir == "INC" and "DEC" or "INC") .. "_SETPOINT_" .. kind:upper())
         h.clock.run(ms)
