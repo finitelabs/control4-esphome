@@ -28,7 +28,7 @@ local SELECT_OPTION = constants.SELECT_OPTION
 local NONE_OPTION = "None"
 local REMOTE_BINDING_NAMESPACE = "remote_sensor"
 local REMOTE_BINDING_KEY = "temperature"
--- The first dynamic CONTROL binding, which the remote sensor's has always been.
+-- Existing projects bind the remote sensor here; it is the first dynamic binding.
 local REMOTE_BINDING = 10
 -- Devices drop a remote reading that is not refreshed; Midea follow-me lapses within minutes.
 local REMOTE_RESEND_S = 60
@@ -595,7 +595,7 @@ function RFP.UPDATE_DISCONNECT(idBinding, strCommand, tParams, args)
   if idBinding ~= ESPHOME_BINDING then
     return
   end
-  -- The device's firmware can change while it is away, so its next report declares it afresh.
+  -- With no entity, commands are refused while the device is away.
   ENTITY = nil
   USER_SERVICES_DISCOVERED = false
   updateStatus("Disconnected")
