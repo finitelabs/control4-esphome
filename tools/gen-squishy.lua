@@ -92,6 +92,23 @@ if type(light) == "table" and type(light.made) == "table" and #light.made > 0 th
   end
 end
 
+-- A thermostat driver's thermostat capabilities are written the same way, from the profile its chunk gave
+-- Thermostat.new.
+local thermostat = package.loaded["lib.thermostat"]
+if type(thermostat) == "table" and type(thermostat.made) == "table" and #thermostat.made > 0 then
+  if #thermostat.made > 1 then
+    io.stderr:write(
+      string.format("Error: %s makes %d thermostats; a driver makes one\n", driver_name, #thermostat.made)
+    )
+    os.exit(1)
+  end
+  local ok, err = pcall(dofile("../../../../tools/thermostat-caps.lua"), thermostat.made[1], "driver.xml")
+  if not ok then
+    io.stderr:write(string.format("Error: %s: %s\n", driver_name, tostring(err)))
+    os.exit(1)
+  end
+end
+
 -- Discover newly loaded modules and resolve their file paths using
 -- package.searchpath, which applies the same dot-to-separator conversion
 -- that require uses, so "some.module" finds "../../src/some/module.lua"

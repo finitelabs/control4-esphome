@@ -67,6 +67,9 @@ then pull the change in with `copier update`.
 - `values.lua`: value parsing, coercion, and formatting
 - `light.lua` and `light/`: the Light V2 library, which a light driver is an
   adapter over (see [Writing a Light Driver](#writing-a-light-driver))
+- `thermostat.lua` and `thermostat/`: the thermostatV2 library, which a
+  thermostat driver is an adapter over (see
+  [Writing a Thermostat Driver](#writing-a-thermostat-driver))
 - `github-updater.lua`: GitHub Releases self-updater (OSS builds)
 
 **Vendor libraries (`vendor/`):**
@@ -521,6 +524,43 @@ commands to its `send` and checks what goes on the wire.
 The library, its kit and its cases are the template's: a change to them goes to
 the template, where its own tests and fuzzer run, and reaches each repo at its
 next `copier update`.
+
+## Writing a Thermostat Driver
+
+`src/lib/thermostat.lua` owns the thermostatV2 proxy and its sensor bindings:
+the commands and notifications, the display scale, setpoint rounding and
+deadband, holds, presets and the preset schedule, a weekly schedule the device
+keeps, Extras, and what the proxy is told. `src/lib/thermostat/types.lua` is the
+contract: what a driver gives the library and what it gets back. A thermostat
+driver gives it four things:
+
+- A profile, once: what the driver offers the proxy. The build writes
+  `driver.xml`'s thermostat capabilities from it (`tools/thermostat-caps.lua`),
+  so `driver.xml` carries none of them. Just above its `<capabilities>` element
+  it carries this line instead, and the build stops without it:
+  `<!-- The thermostat's capabilities are the build's, written from the profile the driver gives Thermostat.new. -->`
+- An adapter with `send` and `refresh`: it puts each command on its transport
+  and asks the device for its whole state.
+- `thermostat:declare(device)` on each connection, before its first report: what
+  this device can do.
+- `thermostat:report(report)` for every device state, and `thermostat:lost()`
+  when the connection goes.
+
+`Thermostat.new(adapter, profile)` runs once, at the driver chunk's top level.
+`thermostat:start()` runs in `OnDriverLateInit`, and `thermostat:reset()` from
+Reset Driver. Every temperature the library takes or gives is in degrees
+Celsius.
+
+`test/test_thermostat_conformance.lua` proves each thermostat driver over the
+repo's own `test/thermostat_rigs.lua`, written to the rig interface in
+`test/thermostat_rig.lua`. Each rig loads its driver as it ships and fakes only
+its transport, and the cases in `test/thermostat_conformance.lua` judge what a
+fake proxy (`test/thermostat_proxy_fake.lua`) is told and where the device ends.
+A repo with no thermostat driver and no rigs passes with a note.
+
+The library, its kit and its cases are the template's: a change to them goes to
+the template, where its own tests run, and reaches each repo at its next
+`copier update`.
 
 ### Tools tests
 
