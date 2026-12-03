@@ -293,12 +293,6 @@ itself, not from the modes the device offers.
 A device that lists both Heat and Cool among its modes does not necessarily hold
 two setpoints, so the mode list is not used to decide this.
 
-> **Note:** On a single setpoint device, presets saved by an earlier version of
-> this driver stored a separate heat and cool value. Those presets still work:
-> the driver uses whichever of the two suits the mode. The preset editor now
-> shows a single setpoint field, so re-saving one of these presets keeps just
-> that value.
-
 # <span style="color:#17BCF2">Presets and Scheduling</span>
 
 A preset stores a complete comfort setting and applies it in one step. Presets
