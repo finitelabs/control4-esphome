@@ -285,7 +285,7 @@ function C.run(T, rig)
   end
 
   -- The facts the sections are chosen by, from one load.
-  --- @type { profile: LightProfile, device: LightDevice, suspends: boolean }|nil
+  --- @type { profile: LightCaps, device: LightDevice, suspends: boolean }|nil
   local probe
   C.case(T, name, function()
     local h = fresh(rig)

@@ -55,7 +55,7 @@ local BUTTON_NAMES = { [Buttons.TOP] = "Top", [Buttons.BOTTOM] = "Bottom", [Butt
 --- @field off string
 
 --- @class LightProxy
---- @field profile LightProfile
+--- @field profile LightCaps
 --- @field settings LightSettings
 --- @field device LightDevice|nil The facts the capabilities were last worked out from.
 --- @field toldOnline boolean|nil nil before the first ONLINE_CHANGED of this load.
@@ -80,7 +80,7 @@ local BUTTON_NAMES = { [Buttons.TOP] = "Top", [Buttons.BOTTOM] = "Bottom", [Butt
 local LightProxy = {}
 LightProxy.__index = LightProxy
 
---- @param profile LightProfile
+--- @param profile LightCaps
 --- @param settings LightSettings
 --- @return LightProxy
 function LightProxy.new(profile, settings)

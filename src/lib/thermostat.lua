@@ -11,8 +11,8 @@
 ---   offline   --a report, after declare-->      online (everything told, then CONNECTION true)
 ---   online    --lost(), reset-->                offline (the windows end)
 ---   offline   --declare-->                      offline, with the facts stored for the next report
---- Commands reach the adapter only while online. A report before start, or one made inside send or refresh,
---- waits and is taken in order once the library is free.
+--- Commands reach the adapter only while online, except an action on the driver's own Extras sections. A report
+--- before start, or one made inside send or refresh, waits and is taken in order once the library is free.
 
 local log = require("lib.logging")
 local Types = require("lib.thermostat.types")
@@ -28,6 +28,7 @@ local Events = require("lib.thermostat.events")
 local Entries = require("lib.thermostat.entries")
 local ThermostatProxy = require("lib.thermostat.proxy")
 local Handlers = require("lib.thermostat.handlers")
+local ProxyCapabilities = require("lib.proxy-capabilities")
 
 local ADAPTER_METHODS = { "send", "refresh" }
 local REPORT_KINDS = { push = true, final = true }
@@ -81,11 +82,15 @@ local MODE_LISTS = {
 
 --- @class Thermostat
 --- @field adapter ThermostatAdapter
---- @field profile ThermostatProfile Checked, with its defaults filled.
+--- @field given ThermostatProfile What the driver gave, checked.
+--- @field profile ThermostatCaps|nil The proxy surface, checked, with its defaults filled; nil until the first load.
+--- @field broken boolean|nil driver.xml's capabilities leave no thermostat to run.
+--- @field capErrors string[] What the load found wrong with driver.xml's capabilities.
 --- @field device ThermostatDevice|nil The facts in force, checked; nil before the first declare.
 --- @field started boolean
 --- @field online boolean The connection has reported since start or its last loss.
 --- @field inside boolean The library is in a follow-up or a refresh: a report made now waits.
+--- @field dirty boolean Something changed while inside: the proxy is told once the library is free.
 --- @field waiting ThermostatReport[] Reports given before start or inside a follow-up, in order.
 --- @field nextId integer
 --- @field readings ThermostatReadings
@@ -98,21 +103,21 @@ local MODE_LISTS = {
 --- @field schedule ThermostatEntries|nil With profile.schedule "entries".
 --- @field display ThermostatDisplay
 --- @field ledger ThermostatLedger
---- @field sensors ThermostatSensors
---- @field proxy ThermostatProxy
+--- @field sensors ThermostatSensors|nil From the first load.
+--- @field proxy ThermostatProxy|nil From the first load.
 local Thermostat = {}
 Thermostat.__index = Thermostat
 
 Thermostat.API = Types.API
 
---- The thermostats made in this Lua process, in order. The build reads the one a driver's chunk made, and
---- writes driver.xml's thermostat capabilities from its profile.
+--- The thermostats made in this Lua process, in order.
 --- @type Thermostat[]
 Thermostat.made = {}
 
---- Create the thermostat and own its bindings. Call it once, at the driver chunk's top level.
+--- Create the thermostat and own its bindings. Call it once, at the driver chunk's top level. The capabilities
+--- driver.xml declares are read the first time the thermostat needs them, from OnDriverInit on.
 --- @param adapter ThermostatAdapter
---- @param profile ThermostatProfile
+--- @param profile ThermostatProfile What driver.xml can't hold.
 --- @return Thermostat
 function Thermostat.new(adapter, profile)
   for _, method in ipairs(ADAPTER_METHODS) do
@@ -123,30 +128,68 @@ function Thermostat.new(adapter, profile)
   if type(profile) ~= "table" or profile.api ~= Types.API then
     error(
       string.format(
-        "lib.thermostat: the profile names API %s and this library is API %d; update the adapter",
+        "lib.thermostat: the profile names API %s and this library is API %d: driver.xml declares the"
+          .. " thermostat's capabilities, and the profile gives only what driver.xml can't hold",
         tostring(type(profile) == "table" and profile.api or nil),
         Types.API
       ),
       2
     )
   end
-  local checked, errors = Caps.profile(profile)
-  if not checked then
+  local given, errors = Caps.given(profile)
+  if #errors > 0 then
     error("lib.thermostat: " .. table.concat(errors, "; "), 2)
   end
   local self = setmetatable({
     adapter = adapter,
-    profile = checked,
+    given = given,
     started = false,
     online = false,
     inside = false,
+    dirty = false,
     waiting = {},
     nextId = 1,
     readings = {},
     extraState = {},
     extraHidden = {},
     fields = {},
+    capErrors = {},
   }, Thermostat)
+  self.display = Display.new(given.proxy, function()
+    if self.started then
+      self:_followUp({})
+    end
+  end)
+  self.ledger = Ledger.new(function()
+    self:_followUp({})
+  end, function(cmd)
+    self:_resend(cmd)
+  end)
+  Handlers.register(self)
+  Thermostat.made[#Thermostat.made + 1] = self
+  return self
+end
+
+--- The profile, drawn from driver.xml's capabilities the first time the thermostat needs it. False when they
+--- leave no thermostat to run: it then takes nothing. The handlers call it before each command.
+--- @return boolean
+function Thermostat:_load()
+  if self.profile then
+    return true
+  elseif self.broken then
+    return false
+  end
+  local checked, errors = Caps.load(self.given, ProxyCapabilities.reader("hvac_modes"))
+  self.capErrors = errors
+  for _, err in ipairs(errors) do
+    log:error("lib.thermostat: %s", err)
+  end
+  if not checked then
+    self.broken = true
+    log:error("lib.thermostat: driver.xml's capabilities leave no thermostat to run; it takes nothing")
+    return false
+  end
+  self.profile = checked
   if checked.presets then
     self.presets = Presets.new()
   end
@@ -174,23 +217,11 @@ function Thermostat.new(adapter, profile)
       end,
     })
   end
-  self.display = Display.new(checked.proxy, function()
-    if self.started then
-      self:_followUp({})
-    end
-  end)
-  self.ledger = Ledger.new(function()
-    self:_followUp({})
-  end, function(cmd)
-    self:_resend(cmd)
-  end)
   self.sensors = Sensors.new(checked, function()
     self:_followUp({})
   end)
   self.proxy = ThermostatProxy.new(checked)
-  Handlers.register(self)
-  Thermostat.made[#Thermostat.made + 1] = self
-  return self
+  return true
 end
 
 -----------------------------------------------------------------------------------------------------
@@ -200,6 +231,9 @@ end
 --- From OnDriverLateInit: tell the proxy the thermostat is not connected and the display scale, and ask the
 --- device. Reports given before it are taken then, in order.
 function Thermostat:start()
+  if not self:_load() then
+    return
+  end
   self.started = true
   self.proxy:offline()
   self.display:start()
@@ -210,6 +244,9 @@ end
 --- The facts of the connection: before its first report, and on any change.
 --- @param device ThermostatDevice
 function Thermostat:declare(device)
+  if not self:_load() then
+    return
+  end
   local checked, errors = Caps.device(device, self.profile)
   for _, err in ipairs(errors) do
     log:error("Thermostat:declare: %s", err)
@@ -238,7 +275,7 @@ end
 
 --- A report's aspects that pass their checks; each one that fails is dropped with an error.
 --- @param report ThermostatReport
---- @param profile ThermostatProfile
+--- @param profile ThermostatCaps
 --- @return ThermostatReport
 local function checked(report, profile)
   local out = { kind = report.kind }
@@ -304,6 +341,8 @@ function Thermostat:report(report)
   if type(report) ~= "table" or not REPORT_KINDS[report.kind] then
     log:error('Thermostat:report: the report is dropped: kind must be "push" or "final"')
     return
+  elseif not self:_load() then
+    return
   end
   if not self.started or self.inside then
     self.waiting[#self.waiting + 1] = report
@@ -355,7 +394,9 @@ end
 --- with an error.
 --- @param list ThermostatEntry[]
 function Thermostat:entries(list)
-  if not self.schedule then
+  if not self:_load() then
+    return
+  elseif not self.schedule then
     log:error('Thermostat:entries: the profile has no schedule "entries"; dropped')
     return
   end
@@ -386,14 +427,55 @@ end
 --- The device refused command id: the proxy is told the device's values.
 --- @param id integer
 function Thermostat:refused(id)
-  if self.ledger:refused(id) then
-    self:_followUp({})
+  if not self:_load() then
+    return
   end
+  if self.ledger:refused(id) then
+    self:_changed()
+  end
+end
+
+--- What the driver shows in its own Extras sections and the banner, connected or not. It never makes the
+--- thermostat connected.
+--- @param shown ThermostatShown
+function Thermostat:show(shown)
+  if not self:_load() then
+    return
+  end
+  if type(shown) ~= "table" then
+    log:error("Thermostat:show: takes { extras, hidden, message }; dropped")
+    return
+  end
+  local own = Extras.compose(self.profile.extras, nil)
+  for _, key in ipairs({ "extras", "hidden" }) do
+    local t = shown[key]
+    if t ~= nil and type(t) ~= "table" then
+      log:error("Thermostat:show: %s is not a table by object id; dropped", key)
+    else
+      for id, v in pairs(t or {}) do
+        if not Extras.object(own, id) then
+          log:error("Thermostat:show: %s is not an object of the profile's Extras sections; dropped", tostring(id))
+        elseif key == "extras" then
+          self.extraState[id] = tostring(v)
+        else
+          self.extraHidden[id] = v == true
+        end
+      end
+    end
+  end
+  if shown.message ~= nil then
+    if type(shown.message) == "string" then
+      self.message = shown.message
+    else
+      log:error("Thermostat:show: message is not a string; dropped")
+    end
+  end
+  self:_changed()
 end
 
 --- The connection is gone. The proxy is told so and keeps the values it shows. Idempotent.
 function Thermostat:lost()
-  if not self.online then
+  if not self.online or not self.profile then
     return
   end
   self.online = false
@@ -409,6 +491,9 @@ end
 --- Reset Driver: the windows end, the proxy is told the thermostat is not connected until the next report,
 --- and the device is asked.
 function Thermostat:reset()
+  if not self:_load() then
+    return
+  end
   self.online = false
   self.ledger:reset()
   self.sensors:reset()
@@ -607,15 +692,26 @@ function Thermostat:mode(aspect, mode)
   self:_change({ [aspect] = mode })
 end
 
---- An action on an Extras object.
+--- An action on an Extras object: one of the driver's own goes to the adapter connected or not, one of the
+--- device's only while connected.
 --- @param id string
 --- @param tParams table<string, string>
 function Thermostat:extra(id, tParams)
-  if not Extras.object(self.device, id) then
+  local own = Extras.object(Extras.compose(self.profile.extras, nil), id) ~= nil
+  if not own and not self.online then
+    log:debug("THERMOSTAT_EXTRA_%s refused: the thermostat is not connected", id)
+    return
+  end
+  if not own and not Extras.object(Extras.compose(nil, self.device), id) then
     log:warn("Extras object %s is not declared; dropped", id)
     return
   end
-  self:_followUp({ { id = self:_id(), kind = "extra", extra = Extras.action(id, tParams) } })
+  local cmd = { id = self:_id(), kind = "extra", extra = Extras.action(id, tParams) }
+  if self.online then
+    self:_followUp({ cmd })
+  else
+    self:_sendNow(cmd)
+  end
 end
 
 --- Edits from the schedule editor: shown at once, and sent as one command with the entries that changed.
@@ -859,6 +955,7 @@ function Thermostat:_view()
   end
   local presets = d and d.presets and self.presets ~= nil
   local r = self.readings
+  local sections = Extras.compose(self.profile.extras, d)
   return {
     online = self.online,
     scale = self.display:values(),
@@ -877,8 +974,8 @@ function Thermostat:_view()
     fanState = r.fanState,
     humidityState = r.humidityState,
     remoteInUse = self.profile.remoteSensor and self.sensors.inUse or nil,
-    extrasSetup = d and Extras.setup(d, self.extraState, self.extraHidden),
-    extrasState = d and Extras.state(d, self.extraState, self.extraHidden),
+    extrasSetup = Extras.setup(sections, self.extraState, self.extraHidden),
+    extrasState = Extras.state(sections, self.extraState, self.extraHidden),
     message = self.message,
   }
 end
@@ -902,11 +999,12 @@ end
 function Thermostat:_followUp(cmds, force)
   self.inside = true
   if self.online then
+    -- Recorded before it is sent, so a refusal made inside send finds its windows.
     for _, cmd in ipairs(cmds) do
-      self:_send(cmd)
       if cmd.kind == "state" then
         self.ledger:sent(cmd)
       end
+      self:_send(cmd)
     end
     local d = self.device
     local due = self.sensors:due(d)
@@ -919,6 +1017,7 @@ function Thermostat:_followUp(cmds, force)
       self.events:reconcile()
     end
   end
+  self.dirty = false
   self.proxy:sync(self:_view(), force)
   if self.online then
     self.sensors:outputs(self.readings.temperature, self.readings.humidity)
@@ -931,13 +1030,32 @@ end
 --- @private
 --- @param cmd ThermostatCommand
 function Thermostat:_resend(cmd)
-  if not self.online then
-    return
+  if self.online then
+    self:_sendNow(cmd)
   end
+end
+
+--- Send one command outside a follow-up. Reports it makes meanwhile wait until it returns.
+--- @private
+--- @param cmd ThermostatCommand
+function Thermostat:_sendNow(cmd)
+  local was = self.inside
   self.inside = true
   self:_send(cmd)
-  self.inside = false
-  self:_takeWaiting()
+  self.inside = was
+  if not was then
+    self:_takeWaiting()
+  end
+end
+
+--- Something the proxy shows changed: told now, or once the library is free.
+--- @private
+function Thermostat:_changed()
+  if self.started and not self.inside then
+    self:_followUp({})
+  else
+    self.dirty = true
+  end
 end
 
 --- Ask the device for its whole state. Reports it makes meanwhile wait until it returns.
@@ -955,11 +1073,14 @@ function Thermostat:_refresh()
   end
 end
 
---- Take the reports that waited, in order.
+--- Take the reports that waited, in order, then tell what changed meanwhile.
 --- @private
 function Thermostat:_takeWaiting()
   while self.started and not self.inside and #self.waiting > 0 do
     self:report(table.remove(self.waiting, 1))
+  end
+  if self.dirty and self.started and not self.inside then
+    self:_followUp({})
   end
 end
 

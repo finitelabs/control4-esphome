@@ -1,6 +1,6 @@
---- Extras: the sections a device declares, composed into the one document the proxy takes, and the state of
---- their objects. Every object's command is THERMOSTAT_EXTRA_ followed by its id, so an action names the
---- object it came from whatever its type.
+--- Extras: the driver's own sections and the ones a device declares, composed into the one document the proxy
+--- takes, and the state of their objects. Every object's command is THERMOSTAT_EXTRA_ followed by its id, so an
+--- action names the object it came from whatever its type.
 
 require("drivers-common-public.global.lib")
 
@@ -21,12 +21,27 @@ local function hiddenText(hidden)
   return hidden and "True" or "False"
 end
 
---- The object of a declared id, or nil.
+--- The sections shown: the profile's own first, then the device's.
+--- @param own boolean|ThermostatExtraSection[]|nil The checked profile's extras.
 --- @param device ThermostatDevice|nil
+--- @return ThermostatExtraSection[]
+function Extras.compose(own, device)
+  local out = {}
+  for _, section in ipairs(type(own) == "table" and own or {}) do
+    out[#out + 1] = section
+  end
+  for _, section in ipairs(device and device.extras or {}) do
+    out[#out + 1] = section
+  end
+  return out
+end
+
+--- The object of an id among the sections, or nil.
+--- @param sections ThermostatExtraSection[]
 --- @param id string
 --- @return ThermostatExtraObject|nil
-function Extras.object(device, id)
-  for _, section in ipairs(device and device.extras or {}) do
+function Extras.object(sections, id)
+  for _, section in ipairs(sections) do
     for _, object in ipairs(section.objects) do
       if object.id == id then
         return object
@@ -37,16 +52,16 @@ function Extras.object(device, id)
 end
 
 --- EXTRAS_SETUP_CHANGED's document, with each object's current value and visibility; nil with no sections.
---- @param device ThermostatDevice
+--- @param sections ThermostatExtraSection[]
 --- @param state table<string, string>
 --- @param hidden table<string, boolean>
 --- @return string|nil
-function Extras.setup(device, state, hidden)
-  if not device.extras or #device.extras == 0 then
+function Extras.setup(sections, state, hidden)
+  if #sections == 0 then
     return nil
   end
   local parts = { "<extras_setup><extra>" }
-  for _, section in ipairs(device.extras) do
+  for _, section in ipairs(sections) do
     parts[#parts + 1] = '<section label="' .. attr(section.label) .. '">'
     for _, o in ipairs(section.objects) do
       local hide = hidden[o.id]
@@ -88,13 +103,13 @@ function Extras.setup(device, state, hidden)
 end
 
 --- EXTRAS_STATE_CHANGED's document: every declared object with a value or a visibility; nil with none.
---- @param device ThermostatDevice
+--- @param sections ThermostatExtraSection[]
 --- @param state table<string, string>
 --- @param hidden table<string, boolean>
 --- @return string|nil
-function Extras.state(device, state, hidden)
+function Extras.state(sections, state, hidden)
   local parts = {}
-  for _, section in ipairs(device.extras or {}) do
+  for _, section in ipairs(sections) do
     for _, o in ipairs(section.objects) do
       local a = { 'id="' .. attr(o.id) .. '"' }
       if state[o.id] ~= nil then

@@ -20,7 +20,7 @@ local KEY_READING, KEY_IN_USE = "RemoteReading", "RemoteSensorInUse"
 --- @field at integer os.time() of the reading.
 
 --- @class ThermostatSensors
---- @field profile ThermostatProfile
+--- @field profile ThermostatCaps
 --- @field inUse boolean The proxy chose the remote sensor.
 --- @field reading ThermostatRemoteReading|nil
 --- @field delivered ThermostatRemoteCommand|nil What the device was last sent.
@@ -29,7 +29,7 @@ local KEY_READING, KEY_IN_USE = "RemoteReading", "RemoteSensorInUse"
 local Sensors = {}
 Sensors.__index = Sensors
 
---- @param profile ThermostatProfile
+--- @param profile ThermostatCaps
 --- @param onChange fun()
 --- @return ThermostatSensors
 function Sensors.new(profile, onChange)

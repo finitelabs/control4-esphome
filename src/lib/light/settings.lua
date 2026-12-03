@@ -49,7 +49,7 @@ require("drivers-common-public.global.lib")
 --- @field off_color string
 
 --- @class LightSettings
---- @field profile LightProfile
+--- @field profile LightCaps
 --- @field setupColors table<integer, LightButtonColors> Each button's colors in the proxy's setup, by button id,
 ---   for a button with none saved.
 --- @field commanded table<string, boolean> The persist keys a setting command changed since takeCommanded.
@@ -85,7 +85,7 @@ local DEFAULT_CLICK_RATE_UP, DEFAULT_CLICK_RATE_DOWN = 250, 750
 local DEFAULT_HOLD_RATE_UP, DEFAULT_HOLD_RATE_DOWN = 5000, 5000
 local DEFAULT_RATE = 500
 
---- @param profile LightProfile The checked profile: an on mode counts only where it offers onModes.
+--- @param profile LightCaps The checked profile: an on mode counts only where it offers onModes.
 --- @return LightSettings
 function Settings.new(profile)
   return setmetatable({ profile = profile, setupColors = {}, commanded = {} }, Settings)

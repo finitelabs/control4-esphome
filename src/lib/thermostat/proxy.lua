@@ -62,7 +62,7 @@ local ASPECT_NOTIFY = {
 }
 
 --- @class ThermostatProxy
---- @field profile ThermostatProfile
+--- @field profile ThermostatCaps
 --- @field told table<string, string> Each notify's params as last told, serialized.
 --- @field connected boolean|nil What CONNECTION last told.
 local ThermostatProxy = {}
@@ -70,7 +70,7 @@ ThermostatProxy.__index = ThermostatProxy
 
 ThermostatProxy.ASPECT_NOTIFY = ASPECT_NOTIFY
 
---- @param profile ThermostatProfile
+--- @param profile ThermostatCaps
 --- @return ThermostatProxy
 function ThermostatProxy.new(profile)
   return setmetatable({ profile = profile, told = {} }, ThermostatProxy)
@@ -138,7 +138,24 @@ function ThermostatProxy:forget()
   self.told = {}
 end
 
---- Tell what differs from what the proxy was told. Offline, only the scale and what `force` names are told.
+--- The Extras documents and the banner: told connected or not, with or without a device.
+--- @private
+--- @param view ThermostatView
+--- @param force table<string, boolean>
+function ThermostatProxy:_panel(view, force)
+  if view.extrasSetup ~= nil then
+    self:_tell("EXTRAS_SETUP_CHANGED", { XML = view.extrasSetup }, force.EXTRAS_SETUP_CHANGED)
+  end
+  if view.extrasState ~= nil then
+    self:_tell("EXTRAS_STATE_CHANGED", { XML = view.extrasState }, force.EXTRAS_STATE_CHANGED)
+  end
+  if view.message ~= nil then
+    self:_tell("MESSAGE_CHANGED", { MESSAGE = view.message }, force.MESSAGE_CHANGED)
+  end
+end
+
+--- Tell what differs from what the proxy was told. Offline, only the scale, the Extras, the banner and what
+--- `force` names are told.
 --- @param view ThermostatView
 --- @param force table<string, boolean>|nil Notifies told even unchanged.
 function ThermostatProxy:sync(view, force)
@@ -149,6 +166,7 @@ function ThermostatProxy:sync(view, force)
   end
   local device = view.device
   if not device then
+    self:_panel(view, force)
     return
   end
   if view.online then
@@ -260,15 +278,7 @@ function ThermostatProxy:sync(view, force)
   if view.remoteInUse ~= nil then
     tell("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(view.remoteInUse) })
   end
-  if view.extrasSetup ~= nil then
-    tell("EXTRAS_SETUP_CHANGED", { XML = view.extrasSetup })
-  end
-  if view.extrasState ~= nil then
-    tell("EXTRAS_STATE_CHANGED", { XML = view.extrasState })
-  end
-  if view.message ~= nil then
-    tell("MESSAGE_CHANGED", { MESSAGE = view.message })
-  end
+  self:_panel(view, force)
   if view.online and self.connected ~= true then
     self:_connection(true)
   end

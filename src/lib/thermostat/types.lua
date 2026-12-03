@@ -1,6 +1,7 @@
 --- The thermostat library's contract: what a thermostatV2 driver gives the library and what it gets back.
 ---
---- A driver states its proxy surface once (ThermostatProfile), writes an adapter for its transport
+--- A driver states its proxy surface once, in driver.xml's capabilities and what they can't hold
+--- (ThermostatProfile), writes an adapter for its transport
 --- (ThermostatAdapter), declares the facts of each device it connects to (ThermostatDevice) and hands the
 --- thermostat every device state (ThermostatReport). The library owns everything the proxy is told.
 ---
@@ -16,7 +17,7 @@ local Types = {}
 
 --- The contract's version. A profile names it, and Thermostat.new raises on any other.
 --- @type integer
-Types.API = 1
+Types.API = 2
 
 -----------------------------------------------------------------------------------------------------
 -- Values
@@ -45,7 +46,7 @@ Types.API = 1
 --- @field max number
 
 -----------------------------------------------------------------------------------------------------
--- The profile: the driver's proxy surface, static
+-- The profile: what driver.xml's capabilities can't hold, static
 -----------------------------------------------------------------------------------------------------
 
 --- The sensor bindings that mirror the device's own readings, by id. Each is a TEMPERATURE_VALUE or
@@ -54,36 +55,25 @@ Types.API = 1
 --- @field temperature integer|nil
 --- @field humidity integer|nil
 
---- What the driver offers the proxy, the same for every device it connects to. Thermostat.new checks it
---- once, and the build writes driver.xml's thermostat capabilities from it. Every boolean defaults to false.
+--- What the driver gives Thermostat.new: what driver.xml's capabilities can't hold. Every other fact of the
+--- proxy surface is driver.xml's, and the library reads it from there (ThermostatCaps).
 --- @class ThermostatProfile
 --- @field api integer Must equal Types.API.
 --- @field proxy integer|nil The thermostatV2 proxy binding. Default 5001.
 --- @field outputs ThermostatOutputs|nil Default none.
---- @field remoteSensor integer|nil A TEMPERATURE_VALUE consumer binding (has_remote_sensor). Default none.
---- @field setpoints ThermostatSetpoints[] Every setpoint model a device of this driver may declare; the first is
----   the one driver.xml declares before a device does. Required.
---- @field hvacModes string[] Every HVAC mode a device may offer, in the order the proxy lists them. Required.
---- @field hvacStates string[] Every HVAC state a device may report. Required: the proxy reads the states from
----   driver.xml only.
---- @field fanModes string[]|nil Default none.
---- @field customFanModes boolean|nil A device may offer fan modes beyond fanModes, each under its own name.
---- @field fanStates string[]|nil Default none. Read from driver.xml only.
---- @field holdModes string[]|nil Every hold mode a device may offer. Default { "Off" }. "Off" is always first.
---- @field humidityModes string[]|nil Default none.
---- @field humidityStates string[]|nil Default none. Read from driver.xml only.
---- @field humidity boolean|nil Some device reports humidity or has a humidity setpoint.
---- @field outdoor boolean|nil Some device reports an outdoor temperature.
---- @field presets boolean|nil Presets: the proxy keeps them, the library applies and matches them.
---- @field schedule ThermostatSchedule|nil "presets": the proxy's preset scheduler, which needs presets. "entries":
----   the device keeps a weekly schedule of its own. Default none.
---- @field scheduleDefault ThermostatScheduleDefault|nil "entries" only, and required with it.
+--- @field remoteSensor integer|nil A TEMPERATURE_VALUE consumer binding; driver.xml's has_remote_sensor is True with
+---   it. Default none.
+--- @field setpoints ThermostatSetpoints[]|nil Further setpoint models a device of this driver may declare, beyond the
+---   one driver.xml declares. Default none.
+--- @field customFanModes boolean|nil A device may offer fan modes beyond driver.xml's fan_modes, each under its own
+---   name.
 --- @field holds ThermostatHolds|nil "device": the hold is a device aspect, reported and commanded like a mode.
 ---   "library": the library raises and releases holds over the proxy's preset schedule, which needs
----   schedule "presets". Default "device".
---- @field extras boolean|nil Some device has Extras.
+---   can_preset_schedule. Default "device".
+--- @field extras ThermostatExtraSection[]|nil The driver's own Extras sections, shown from start on, connected or
+---   not, before any device's; a device may add its own. They need has_extras True. Default none.
 
---- The device's weekly schedule as driver.xml declares it before a device reports its own.
+--- The device's weekly schedule as driver.xml's schedule_default declares it before a device reports its own.
 --- @class ThermostatScheduleDefault
 --- @field entries integer Entries per day, 1 or more.
 --- @field heat number The default heat setpoint, Celsius.
@@ -135,27 +125,30 @@ Types.API = 1
 --- @field items string[]
 
 --- The facts of one connection, given to thermostat:declare before its first report and again on any
---- change. A device offers no more than the profile: a fact beyond it is dropped and an error logged.
+--- change. A device offers no more than the proxy surface (ThermostatCaps): a fact beyond it is dropped and an
+--- error logged.
 --- @class ThermostatDevice
---- @field setpoints ThermostatSetpoints One of the profile's. Required.
---- @field ranges table<ThermostatSetpointKind, ThermostatRange> The setpoint range of each kind the model has, in
----   Celsius. Default 5 to 35.
+--- @field setpoints ThermostatSetpoints|nil One of the surface's. Default the surface's when it names one; else
+---   required.
+--- @field ranges table<ThermostatSetpointKind, ThermostatRange>|nil The setpoint range of each kind the model has,
+---   in Celsius. Default the surface's.
 --- @field step number|nil The device's setpoint step, Celsius. Default 0.5.
 --- @field temperatureStep number|nil The step of its temperature readings, Celsius. Default 0.5.
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
---- @field hvacModes string[] Its HVAC modes, from the profile's. Required.
---- @field fanModes string[]|nil From the profile's, or any with customFanModes. Default none.
---- @field holdModes string[]|nil From the profile's, "device" holds only. Default { "Off" }.
---- @field humidityModes string[]|nil From the profile's. Default none.
+--- @field hvacModes string[]|nil Its HVAC modes, from the surface's. Default the surface's.
+--- @field fanModes string[]|nil From the surface's, or any with customFanModes. Default the surface's; {} for none.
+--- @field holdModes string[]|nil From the surface's, "device" holds only. Default the surface's.
+--- @field humidityModes string[]|nil From the surface's. Default the surface's; {} for none.
 --- @field humidity ThermostatHumidity|nil Default none.
 --- @field humidityRanges table<ThermostatHumidityKind, ThermostatRange>|nil Percent. Default 0 to 100.
 --- @field outdoor boolean|nil It reports an outdoor temperature. Default false.
---- @field presets boolean|nil It takes presets. Default the profile's.
---- @field schedule boolean|nil It runs the profile's schedule. Default the profile's.
+--- @field presets boolean|nil It takes presets. Default the surface's.
+--- @field schedule boolean|nil It runs the surface's schedule. Default the surface's.
 --- @field remote ThermostatRemote|nil It takes a remote sensor's reading. Default none.
 --- @field presetFields ThermostatPresetField[]|nil Lists presets carry for the driver. Default none.
---- @field extras ThermostatExtraSection[]|nil Default none.
+--- @field extras ThermostatExtraSection[]|nil Its own sections, after the driver's; shown while connected. Default
+---   none.
 --- @field feedback ThermostatFeedback|nil Default every default.
 
 -----------------------------------------------------------------------------------------------------
@@ -187,10 +180,16 @@ Types.API = 1
 --- @field humidityState string|nil
 --- @field extras table<string, string>|nil Extras object values by id.
 --- @field hidden table<string, boolean>|nil Extras objects hidden by id.
---- @field message string|nil The device's message; "" clears it.
+--- @field message string|nil The banner; "" clears it. One banner with thermostat:show's: the newest wins.
 --- @field fields table<string, string>|nil The values of the device's presetFields by id, matched against presets.
 --- @field waits integer|nil The id of a command the device has taken but not yet applied: its windows stay open
 ---   until a report without it.
+
+--- What the driver shows in its own Extras sections and the banner.
+--- @class ThermostatShown
+--- @field extras table<string, string>|nil Values by object id, of the profile's sections only.
+--- @field hidden table<string, boolean>|nil Objects hidden by id, of the profile's sections only.
+--- @field message string|nil The banner; "" clears it.
 
 -----------------------------------------------------------------------------------------------------
 -- What goes to the adapter
@@ -236,8 +235,8 @@ Types.API = 1
 --- memos it persists under keys of its own. It keeps no mode, setpoint or hold the library keeps.
 --- @class ThermostatAdapter
 --- @field send fun(self: ThermostatAdapter, cmd: ThermostatCommand) Put one command on the wire. It must not raise:
----   one it cannot deliver is logged and dropped, or refused with thermostat:refused(cmd.id). Called only while
----   online.
+---   one it cannot deliver is logged and dropped, or refused with thermostat:refused(cmd.id), here or later.
+---   Called only while online, except an "extra" command on an object of the profile's own sections.
 --- @field refresh fun(self: ThermostatAdapter) Ask for the whole state, which comes back through
 ---   thermostat:report. Called once by start and by reset.
 
@@ -246,12 +245,11 @@ Types.API = 1
 -----------------------------------------------------------------------------------------------------
 --
 -- Thermostat.new(adapter, profile): Thermostat
---   Once, at the driver chunk's top level, where the build finds it: the build loads the chunk and writes
---   driver.xml's thermostat capabilities from the profile, beside any capability the driver keeps. driver.xml
---   carries none of the thermostat's capability keys itself. Just above its capabilities element it carries
---   "<!-- The thermostat's capabilities are the build's, written from the profile the driver gives
---   Thermostat.new. -->", and the build stops without it. Raises on a profile.api other than Types.API, a
---   profile that fails its checks, or an adapter without send and refresh.
+--   Once, at the driver chunk's top level. Raises on a profile.api other than Types.API, a profile field
+--   driver.xml holds, a profile that fails its checks, or an adapter without send and refresh. driver.xml
+--   declares every thermostat capability itself. The library reads them from its proxy with
+--   C4:GetCapabilityById the first time it needs them, from OnDriverInit on, and holds them to its checks: an
+--   error is logged, and capabilities that leave no thermostat to run leave it taking nothing.
 --
 -- values:restoreValues()
 --   From OnDriverInit: the library writes the Connected variable, and only one restored there keeps its id
@@ -273,6 +271,10 @@ Types.API = 1
 --
 -- thermostat:refused(id)
 --   The device refused command id: its values are no longer shown, and the proxy is told the device's.
+--
+-- thermostat:show(shown)
+--   Any time, connected or not, before start too: the values of the profile's own Extras objects and the
+--   banner. Told even while not connected; it never makes the thermostat connected, and lost and reset keep it.
 --
 -- thermostat:lost()
 --   The connection is gone. The proxy is told so and keeps the values it shows; commands are refused until
@@ -304,10 +306,30 @@ Types.API = 1
 -- The library's own shapes
 -----------------------------------------------------------------------------------------------------
 
---- One static capability, as the build writes it.
+--- One static capability, as driver.xml must declare it.
 --- @class ThermostatCapRow
 --- @field key string
 --- @field value string
+
+--- The whole proxy surface: the driver's profile and what driver.xml's capabilities hold, checked, with its
+--- defaults filled. Every boolean defaults to false.
+--- @class ThermostatCaps : ThermostatProfile
+--- @field setpoints ThermostatSetpoints[] can_heat, can_cool and has_single_setpoint's model first, then the
+---   profile's.
+--- @field ranges table<ThermostatSetpointKind, ThermostatRange> setpoint_{heat,cool,single}_{min,max}_c.
+--- @field hvacModes string[] hvac_modes.
+--- @field hvacStates string[] hvac_states.
+--- @field fanModes string[]|nil fan_modes.
+--- @field fanStates string[]|nil fan_states.
+--- @field holdModes string[]|nil hold_modes, under holds "device". "Off" is always first.
+--- @field humidityModes string[]|nil humidity_modes.
+--- @field humidityStates string[]|nil humidity_states.
+--- @field humidity boolean has_humidity.
+--- @field outdoor boolean has_outdoor_temperature.
+--- @field presets boolean can_preset.
+--- @field schedule ThermostatSchedule|nil "presets" with can_preset_schedule, "entries" with scheduling.
+--- @field scheduleDefault ThermostatScheduleDefault|nil schedule_default, "entries" only.
+--- @field extras boolean|ThermostatExtraSection[] has_extras, or the profile's sections with it.
 
 --- @alias ThermostatDynamicCaps table<string, boolean|number>
 

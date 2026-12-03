@@ -221,7 +221,7 @@ function C.run(T, rig)
     h.done()
   end
 
-  --- @type { profile: ThermostatProfile, device: ThermostatDevice }|nil
+  --- @type { profile: ThermostatCaps, device: ThermostatDevice }|nil
   local probe
   C.case(T, name, function()
     local h = fresh(rig)

@@ -56,8 +56,14 @@ package.path = table.concat({
   "./?/init.lua",
 }, ";")
 
--- Load the C4 shim (stubs only, no luasocket needed)
+-- Load the C4 shim (stubs only, no luasocket needed), answering driver.xml's own capabilities
 dofile("../../../../test/c4_shim.lua")
+package.loaded["c4_shim"] = true
+do
+  local f = assert(io.open("driver.xml"))
+  ShimSetCapabilities(dofile("../../../../test/c4_fixtures.lua").capabilities(f:read("*a")))
+  f:close()
+end
 
 -- Snapshot package.loaded before loading the driver
 local pre_loaded = {}
@@ -75,38 +81,6 @@ if OnDriverInit then
 end
 if OnDriverLateInit then
   pcall(OnDriverLateInit)
-end
-
--- A Light V2 driver's light capabilities are written into the build's driver.xml from the profile its
--- chunk gave Light.new, so its source driver.xml carries none of them.
-local light = package.loaded["lib.light"]
-if type(light) == "table" and type(light.made) == "table" and #light.made > 0 then
-  if #light.made > 1 then
-    io.stderr:write(string.format("Error: %s makes %d lights; a driver makes one\n", driver_name, #light.made))
-    os.exit(1)
-  end
-  local ok, err = pcall(dofile("../../../../tools/light-caps.lua"), light.made[1], "driver.xml")
-  if not ok then
-    io.stderr:write(string.format("Error: %s: %s\n", driver_name, tostring(err)))
-    os.exit(1)
-  end
-end
-
--- A thermostat driver's thermostat capabilities are written the same way, from the profile its chunk gave
--- Thermostat.new.
-local thermostat = package.loaded["lib.thermostat"]
-if type(thermostat) == "table" and type(thermostat.made) == "table" and #thermostat.made > 0 then
-  if #thermostat.made > 1 then
-    io.stderr:write(
-      string.format("Error: %s makes %d thermostats; a driver makes one\n", driver_name, #thermostat.made)
-    )
-    os.exit(1)
-  end
-  local ok, err = pcall(dofile("../../../../tools/thermostat-caps.lua"), thermostat.made[1], "driver.xml")
-  if not ok then
-    io.stderr:write(string.format("Error: %s: %s\n", driver_name, tostring(err)))
-    os.exit(1)
-  end
 end
 
 -- Discover newly loaded modules and resolve their file paths using

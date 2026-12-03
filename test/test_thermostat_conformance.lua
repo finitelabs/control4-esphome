@@ -2,7 +2,8 @@
 -- case reaches every thermostat repo at its next copier update.
 --
 -- For each driver whose driver.xml names the thermostatV2 proxy, its chunk makes one thermostat at its top level,
--- and sets no command-keyed RFP for a command the library handles. Then every rig test/thermostat_rigs.lua
+-- its driver.xml's capabilities pass the library's checks, and it sets no command-keyed RFP for a command the
+-- library handles. Then every rig test/thermostat_rigs.lua
 -- gives for it runs the cases in test/thermostat_conformance.lua.
 --
 -- test/thermostat_rigs.lua is the repo's own: { version = C.RIG_VERSION, rigs = { [folder] = { ThermostatRig, ... } } },
@@ -39,12 +40,17 @@ for _, folder in ipairs(thermostats) do
   for _, cmd in ipairs(LIBRARY_COMMANDS) do
     RFP[cmd] = nil
   end
-  D.seedProperties(D.xml(root, folder) or "")
+  local xml = D.xml(root, folder) or ""
+  D.seedProperties(xml)
+  local restoreConfig = D.answerConfig(xml)
   local thermostat, err = D.load(root, folder)
   T.check(folder .. ": driver.lua loads and makes its thermostat", thermostat ~= nil, err)
   if thermostat then
-    T.eq(folder .. ": at the API this library is", thermostat.profile.api, Thermostat.API)
+    T.eq(folder .. ": at the API this library is", thermostat.given.api, Thermostat.API)
+    thermostat:_load()
+    T.eq(folder .. ": driver.xml's capabilities pass the library's checks", thermostat.capErrors, {})
   end
+  restoreConfig()
   local taken = {}
   for _, cmd in ipairs(LIBRARY_COMMANDS) do
     if RFP[cmd] ~= nil then

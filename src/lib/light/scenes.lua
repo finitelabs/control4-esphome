@@ -48,7 +48,7 @@ local COLOR_MODE_CCT = 1
 
 --- @class LightScenes
 --- @field light Light
---- @field profile LightProfile
+--- @field profile LightCaps
 --- @field run LightSceneRun|nil
 --- @field generation integer Bumped by every stop, so a timer from an earlier run takes nothing.
 --- @field ramping boolean A Ramp Scene Up or Down sent from here still runs, which Stop Scene Ramp stops.
@@ -56,7 +56,7 @@ local Scenes = {}
 Scenes.__index = Scenes
 
 --- @param light Light
---- @param profile LightProfile
+--- @param profile LightCaps
 --- @return LightScenes
 function Scenes.new(light, profile)
   return setmetatable({ light = light, profile = profile, run = nil, generation = 0, ramping = false }, Scenes)
