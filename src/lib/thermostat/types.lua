@@ -67,6 +67,7 @@ Types.API = 1
 --- @field hvacStates string[] Every HVAC state a device may report. Required: the proxy reads the states from
 ---   driver.xml only.
 --- @field fanModes string[]|nil Default none.
+--- @field customFanModes boolean|nil A device may offer fan modes beyond fanModes, each under its own name.
 --- @field fanStates string[]|nil Default none. Read from driver.xml only.
 --- @field holdModes string[]|nil Every hold mode a device may offer. Default { "Off" }. "Off" is always first.
 --- @field humidityModes string[]|nil Default none.
@@ -144,7 +145,7 @@ Types.API = 1
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
 --- @field hvacModes string[] Its HVAC modes, from the profile's. Required.
---- @field fanModes string[]|nil From the profile's. Default none.
+--- @field fanModes string[]|nil From the profile's, or any with customFanModes. Default none.
 --- @field holdModes string[]|nil From the profile's, "device" holds only. Default { "Off" }.
 --- @field humidityModes string[]|nil From the profile's. Default none.
 --- @field humidity ThermostatHumidity|nil Default none.

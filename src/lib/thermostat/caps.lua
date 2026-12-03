@@ -42,7 +42,7 @@ Caps.KINDS = {
 local HUMIDITY_SETPOINTS =
   { humidify = { "humidify" }, dehumidify = { "dehumidify" }, both = { "humidify", "dehumidify" } }
 
-local PROFILE_BOOLEANS = { humidity = true, outdoor = true, presets = true, extras = true }
+local PROFILE_BOOLEANS = { humidity = true, outdoor = true, presets = true, extras = true, customFanModes = true }
 local PROFILE_LISTS = {
   hvacModes = true,
   hvacStates = true,
@@ -386,8 +386,9 @@ end
 --- @param name string
 --- @param vocabulary string[]|nil
 --- @param rename (fun(mode: string): string)|nil How each is named before it is held to the profile's.
+--- @param open boolean|nil Every name is kept, the profile's or not.
 --- @return string[]|nil
-local function modes(errors, d, name, vocabulary, rename)
+local function modes(errors, d, name, vocabulary, rename, open)
   if d[name] == nil then
     return nil
   end
@@ -399,7 +400,7 @@ local function modes(errors, d, name, vocabulary, rename)
   local known, out = set(vocabulary), {}
   for _, given in ipairs(list) do
     local mode = rename and rename(given) or given
-    if known[mode] then
+    if open or known[mode] then
       out[#out + 1] = mode
     else
       errors[#errors + 1] = string.format("%s has %q, beyond the profile; dropped", name, mode)
@@ -525,7 +526,7 @@ function Caps.device(d, profile)
     errors[#errors + 1] = "hvacModes is required; taken as the profile's"
     out.hvacModes = profile.hvacModes
   end
-  out.fanModes = modes(errors, d, "fanModes", profile.fanModes) or {}
+  out.fanModes = modes(errors, d, "fanModes", profile.fanModes, nil, profile.customFanModes) or {}
   out.humidityModes = modes(errors, d, "humidityModes", profile.humidityModes) or {}
   if profile.holds == "library" then
     if d.holdModes ~= nil then
