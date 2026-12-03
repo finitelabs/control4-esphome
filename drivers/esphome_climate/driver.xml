@@ -131,8 +131,69 @@
       <!-- #endif -->
     </actions>
   </config>
-  <!-- The thermostat's capabilities are the build's, written from the profile the driver gives Thermostat.new. -->
   <capabilities>
+    <has_connection_status>True</has_connection_status>
+    <can_inc_dec_setpoints>True</can_inc_dec_setpoints>
+    <can_change_scale>True</can_change_scale>
+    <has_vacation_mode>False</has_vacation_mode>
+    <can_lock_buttons>False</can_lock_buttons>
+    <can_calibrate>False</can_calibrate>
+    <has_temperature>True</has_temperature>
+    <has_outdoor_temperature>False</has_outdoor_temperature>
+    <has_humidity>True</has_humidity>
+    <can_humidify>False</can_humidify>
+    <can_dehumidify>False</can_dehumidify>
+    <has_remote_sensor>True</has_remote_sensor>
+    <has_extras>True</has_extras>
+    <can_heat>True</can_heat>
+    <can_cool>True</can_cool>
+    <can_do_auto>True</can_do_auto>
+    <has_single_setpoint>False</has_single_setpoint>
+    <hvac_modes>Off,Heat,Cool,Auto,Fan Only,Dry</hvac_modes>
+    <hvac_states>Off,Heating,Cooling,Idle,Drying,Fan Only</hvac_states>
+    <fan_modes>Auto,On,Off,Low,Medium,Middle,High,Focus,Diffuse,Quiet</fan_modes>
+    <fan_states/>
+    <hold_modes>Off,Until Next,Permanent</hold_modes>
+    <humidity_modes/>
+    <humidity_states/>
+    <can_preset>True</can_preset>
+    <can_preset_schedule>True</can_preset_schedule>
+    <scheduling>False</scheduling>
+    <current_temperature_min_c>-40</current_temperature_min_c>
+    <current_temperature_max_c>100</current_temperature_max_c>
+    <current_temperature_min_f>-40</current_temperature_min_f>
+    <current_temperature_max_f>212</current_temperature_max_f>
+    <current_temperature_resolution_c>0.5</current_temperature_resolution_c>
+    <current_temperature_resolution_f>1</current_temperature_resolution_f>
+    <outdoor_temperature_resolution_c>0.5</outdoor_temperature_resolution_c>
+    <outdoor_temperature_resolution_f>1</outdoor_temperature_resolution_f>
+    <setpoint_heat_min_c>5</setpoint_heat_min_c>
+    <setpoint_heat_max_c>35</setpoint_heat_max_c>
+    <setpoint_heat_min_f>41</setpoint_heat_min_f>
+    <setpoint_heat_max_f>95</setpoint_heat_max_f>
+    <setpoint_heat_resolution_c>0.5</setpoint_heat_resolution_c>
+    <setpoint_heat_resolution_f>1</setpoint_heat_resolution_f>
+    <setpoint_cool_min_c>5</setpoint_cool_min_c>
+    <setpoint_cool_max_c>35</setpoint_cool_max_c>
+    <setpoint_cool_min_f>41</setpoint_cool_min_f>
+    <setpoint_cool_max_f>95</setpoint_cool_max_f>
+    <setpoint_cool_resolution_c>0.5</setpoint_cool_resolution_c>
+    <setpoint_cool_resolution_f>1</setpoint_cool_resolution_f>
+    <setpoint_single_min_c>5</setpoint_single_min_c>
+    <setpoint_single_max_c>35</setpoint_single_max_c>
+    <setpoint_single_min_f>41</setpoint_single_min_f>
+    <setpoint_single_max_f>95</setpoint_single_max_f>
+    <setpoint_single_resolution_c>0.5</setpoint_single_resolution_c>
+    <setpoint_single_resolution_f>1</setpoint_single_resolution_f>
+    <setpoint_heatcool_deadband_c>0</setpoint_heatcool_deadband_c>
+    <setpoint_heatcool_deadband_f>0</setpoint_heatcool_deadband_f>
+    <setpoint_humidify_min>0</setpoint_humidify_min>
+    <setpoint_humidify_max>100</setpoint_humidify_max>
+    <setpoint_humidify_resolution>1</setpoint_humidify_resolution>
+    <setpoint_dehumidify_min>0</setpoint_dehumidify_min>
+    <setpoint_dehumidify_max>100</setpoint_dehumidify_max>
+    <setpoint_dehumidify_resolution>1</setpoint_dehumidify_resolution>
+    <setpoint_humidity_deadband>10</setpoint_humidity_deadband>
   </capabilities>
   <proxies>
     <proxy proxybindingid="5001" primary="True" name="ESPHome Climate">thermostatV2</proxy>

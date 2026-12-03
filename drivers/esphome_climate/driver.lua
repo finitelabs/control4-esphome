@@ -272,6 +272,7 @@ local function deviceOf(entity)
   end
   if waterHeater then
     d.hvacModes = { "Off", "Heat" }
+    d.fanModes = {}
     d.presets = false
     d.schedule = false
     local names = waterHeaterModeNames(entity)
@@ -564,19 +565,12 @@ function Adapter:refresh()
 end
 
 thermostat = Thermostat.new(setmetatable({}, Adapter), {
-  api = 1,
+  api = 2,
   outputs = { temperature = 5010, humidity = 5011 },
   remoteSensor = REMOTE_BINDING,
-  setpoints = { "dual", "single" },
-  hvacModes = { "Off", "Heat", "Cool", "Auto", "Fan Only", "Dry" },
-  hvacStates = { "Off", "Heating", "Cooling", "Idle", "Drying", "Fan Only" },
-  fanModes = { "Auto", "On", "Off", "Low", "Medium", "Middle", "High", "Focus", "Diffuse", "Quiet" },
+  setpoints = { "single" },
   customFanModes = true,
-  humidity = true,
-  presets = true,
-  schedule = "presets",
   holds = "library",
-  extras = true,
 })
 
 --- Declare the device again when what it can do changes with a property.
