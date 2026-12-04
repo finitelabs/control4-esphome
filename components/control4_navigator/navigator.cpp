@@ -1460,7 +1460,6 @@ void Navigator::correct_touch_(lv_indev_data_t *data) {
   if (pressed && !this->touch_down_) {
     this->touch_down_ = true;
     this->touch_first_ = data->point;
-    // I look for the buttons where LVGL will: at the moved point.
     this->touch_aimed_ = this->calibration_ == Calibration::TARGETS && !on_obj(this->calib_cancel_, moved) &&
                          !on_obj(this->calib_reset_, moved);
   } else if (!pressed && this->touch_down_) {
