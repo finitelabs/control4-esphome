@@ -776,6 +776,9 @@ function C.run(T, rig)
         if device.fade.kind == "own" and own then
           step = math.max(step, own.onMs + 200, own.offMs + 200, own.changeMs + 200)
         end
+        if device.fade.minMs then
+          step = math.max(step, device.fade.minMs + 200)
+        end
         pushScene(p, 8, { { level = 100 }, { delay = step, level = 0 }, { delay = step, level = 100 } }, true)
         p:send("ACTIVATE_SCENE", { SCENE_ID = 8 })
         local seen = { [true] = false, [false] = false }

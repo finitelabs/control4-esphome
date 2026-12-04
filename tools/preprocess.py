@@ -603,11 +603,31 @@ def build_secret(name: str, local: dict[str, str]) -> str:
     return os.environ.get(name) or local.get(name) or keychain_secret(name)
 
 
-def resolve_build_secrets(repo_root: Path) -> dict[str, str]:
+def used_build_secrets(build_dir: Path, names: list[str]) -> set[str]:
+    """The names whose __NAME__ or %%NAME%% placeholder is in a built file."""
+    placeholders = {
+        name: (f"__{name}__".encode(), f"%%{name}%%".encode()) for name in names
+    }
+    used: set[str] = set()
+    for path in sorted(build_dir.rglob("*")):
+        if len(used) == len(placeholders):
+            break
+        if not path.is_file():
+            continue
+        content = path.read_bytes()
+        for name, marks in placeholders.items():
+            if name not in used and any(mark in content for mark in marks):
+                used.add(name)
+    return used
+
+
+def resolve_build_secrets(repo_root: Path, build_dir: Path) -> dict[str, str]:
     """
     Resolve each name `.env.default` declares from the environment, then `.env`,
-    then the macOS Keychain. A missing value resolves to "" with a warning, or exits
-    when REQUIRE_SECRETS is set. Only whether each name was set is printed.
+    then the macOS Keychain. A missing value resolves to "" with a warning. When
+    REQUIRE_SECRETS is set, a missing value exits if this build's files hold its
+    placeholder: a secret only another distribution's code reads is not required.
+    Only whether each name was set is printed.
     """
     declared = list(parse_env_file(repo_root / ".env.default"))
     if not declared:
@@ -627,10 +647,13 @@ def resolve_build_secrets(repo_root: Path) -> dict[str, str]:
         secrets[name] = value
 
     if missing and required:
-        raise SystemExit(
-            "Error: REQUIRE_SECRETS is set and these build secrets have no value: "
-            + ", ".join(missing)
-        )
+        used = used_build_secrets(build_dir, missing)
+        needed = [name for name in missing if name in used]
+        if needed:
+            raise SystemExit(
+                "Error: REQUIRE_SECRETS is set and these build secrets have no value: "
+                + ", ".join(needed)
+            )
     return secrets
 
 
@@ -652,7 +675,8 @@ def check_build_secrets(repo_root: Path) -> int:
         problems.append(
             f".env.default declares {', '.join(sorted(declared - passed))}, which"
             " build.yml does not pass: add it to extra_build_secrets and run"
-            " copier update (CONTRIBUTING.md, Build Secrets)"
+            " copier update, or delete its line if no build reads it"
+            " (CONTRIBUTING.md, Build Secrets)"
         )
     if passed - declared:
         problems.append(
@@ -837,7 +861,7 @@ def main():
         build_dir, repo_root / "resources" / "documentation" / "images"
     )
 
-    finish_build(build_dir, conditions, resolve_build_secrets(repo_root))
+    finish_build(build_dir, conditions, resolve_build_secrets(repo_root, build_dir))
 
     print(f"Build completed successfully. Output in {build_dir}")
 

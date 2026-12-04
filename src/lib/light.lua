@@ -549,7 +549,12 @@ function Light:_followUp(cmds)
   -- The proxy is told the light as of the follow-up's start: on a controller C4:GetTime moves on while a command
   -- is sent, and a ramp it starts is told from where it starts.
   local t = C4:GetTime()
+  local fade = self.device and self.device.fade
+  local minMs = fade and fade.kind == "device" and fade.minMs or nil
   for _, cmd in ipairs(cmds) do
+    if minMs then
+      cmd.transitionMs = math.max(minMs, cmd.transitionMs or 0)
+    end
     local ok, rest = pcall(self.adapter.send, self.adapter, cmd)
     if not ok then
       log:error("Light: adapter:send raised: %s", tostring(rest))

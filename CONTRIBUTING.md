@@ -678,8 +678,9 @@ a single line.
 
 A name with no value builds as an empty string with a warning, so a pull request
 from a fork, which gets no secrets, still builds. A tag build sets
-`REQUIRE_SECRETS`, and a missing value fails it, so a release never ships
-without them. The build log says only whether each name was set.
+`REQUIRE_SECRETS`, and a missing value fails it when the distribution it builds
+holds that name's placeholder, so a release never ships without the secrets its
+code reads. The build log says only whether each name was set.
 
 When a build substitutes any placeholder, every driver in it is packaged
 encrypted (`encryption="2"` on its `<script>`, set in the build copy of

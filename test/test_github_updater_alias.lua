@@ -140,7 +140,7 @@ resetDirCalls()
 local downloaded, downloadError
 local tcp = F.captureTcpClient()
 updater
-  :downloadOutdatedDrivers("finitelabs/example", { RUNNING_DRIVER }, false, false)
+  :downloadOutdatedDrivers("example-org/example", { RUNNING_DRIVER }, false, false)
   :next(InstallDrivers)
   :next(function(names)
     downloaded = names
@@ -190,7 +190,7 @@ end
 versionCalls = {}
 versionError = nil
 local ok, err = pcall(function()
-  updater:getOutdatedDriverAssets("finitelabs/example", { RUNNING_DRIVER, COMPANION_DRIVER }, false, false)
+  updater:getOutdatedDriverAssets("example-org/example", { RUNNING_DRIVER, COMPANION_DRIVER }, false, false)
 end)
 
 T.check("getOutdatedDriverAssets does not fail on the alias", ok, err)

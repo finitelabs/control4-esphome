@@ -78,6 +78,29 @@ local function restoreConnections(bindingId, provider, class, conns)
   end
 end
 
+--- Keep only the snapshot connections a restore can still make safely. Director binds across classes and moves a
+--- consumer off its current provider without complaint, so a peer whose link is gone, is no longer the opposite side
+--- in this class, or (when we provide) has since been bound elsewhere, is left alone.
+--- @param provider boolean whether OUR side provides the binding
+--- @param class string the binding's connection class
+--- @param conns { device: integer, binding: integer }[]
+--- @return { device: integer, binding: integer }[] conns
+local function stillWireable(provider, class, conns)
+  local kept = {}
+  for _, c in ipairs(conns) do
+    local fits = Select(GetDeviceBindings(c.device, nil, not provider, nil, class), c.binding) ~= nil
+    if fits and provider then
+      fits = (tointeger(C4:GetBoundProviderDevice(c.device, c.binding)) or 0) == 0
+    end
+    if fits then
+      kept[#kept + 1] = c
+    else
+      log:debug("Not restoring the link to %s/%s: it was removed, changed or re-wired", c.device, c.binding)
+    end
+  end
+  return kept
+end
+
 --- @class Bindings
 --- A class representing dynamic bindings.
 local Bindings = {}
@@ -90,6 +113,10 @@ Bindings.RESTORE = { method = "restoreBindings", phase = "OnDriverInit" }
 --- Persistent storage key for connection bindings.
 --- @type string
 local CONNECTION_BINDINGS_PERSIST_KEY = "ConnectionBindings"
+
+--- Persistent storage key for retired bindings, kept so a re-add gets back its id and links.
+--- @type string
+local RETIRED_BINDINGS_PERSIST_KEY = "RetiredBindings"
 
 --- The starting ID for control bindings.
 --- @type integer
@@ -114,6 +141,14 @@ local PROXY_BINDING_END = 5999
 --- @field provider boolean
 --- @field displayName string
 --- @field class string
+
+--- A binding retireBinding removed, held until the same namespace and key is added again.
+--- @class RetiredBinding
+--- @field bindingId integer
+--- @field type string
+--- @field provider boolean
+--- @field class string
+--- @field connections { device: integer, binding: integer }[]
 
 --- Calls `fn` with each saved binding that has its ID, and `skipped` with the namespace and key of any other entry.
 --- @param saved table<string, table<string, Binding>> The saved bindings.
@@ -163,7 +198,12 @@ function Bindings:getOrAddDynamicBinding(namespace, key, bindingType, provider, 
   local binding = Select(bindings, namespace, key)
   if Select(binding, "bindingId") == nil or binding.type == nil or binding.class == nil then
     -- A saved record missing a field the restore needs is replaced, keeping its ID if it has one.
-    local bindingId = Select(binding, "bindingId") or self:_getNextBindingId(bindingType)
+    local bindingId = Select(binding, "bindingId")
+    local restore = nil
+    if binding == nil then
+      bindingId, restore = self:_takeRetired(namespace, key, bindingType, provider, class)
+    end
+    bindingId = bindingId or self:_getNextBindingId(bindingType)
     if bindingId == nil then
       return nil
     end
@@ -181,6 +221,9 @@ function Bindings:getOrAddDynamicBinding(namespace, key, bindingType, provider, 
     bindings[namespace][key] = binding
     self:_saveBindings(bindings)
     C4:AddDynamicBinding(bindingId, bindingType, provider, displayName, class, false, false)
+    if restore ~= nil then
+      restoreConnections(bindingId, provider, class, stillWireable(provider, class, restore))
+    end
   elseif
     binding.type ~= bindingType
     or binding.displayName ~= displayName
@@ -250,6 +293,7 @@ function Bindings:deleteBinding(namespace, key)
   local bindings = self:getBindings()
   --- @type integer|nil
   local bindingId = Select(bindings, namespace, key, "bindingId")
+  self:_forgetRetired(namespace, key)
   if IsEmpty(bindingId) then
     return
   end
@@ -271,12 +315,48 @@ function Bindings:deleteBinding(namespace, key)
   self:_saveBindings(bindings)
 end
 
+--- Removes a dynamic binding the driver expects to add again under the same namespace and key, such as a device
+--- component that changes type and may change back. Its id stays reserved and its links are remembered, so the
+--- next getOrAddDynamicBinding with the same type, provider and class gets the id back and re-makes each link
+--- whose peer is still there and unchanged. A re-add in another shape, deleteBinding, deleteAllBindings or reset
+--- forgets it.
+--- @param namespace string The namespace of the binding.
+--- @param key string The key of the binding.
+function Bindings:retireBinding(namespace, key)
+  log:trace("Binding:retireBinding(%s, %s)", namespace, key)
+  --- @type Binding|nil
+  local binding = Select(self:getBindings(), namespace, key)
+  if Select(binding, "bindingId") == nil or binding.type == nil or binding.class == nil then
+    self:deleteBinding(namespace, key)
+    return
+  end
+  --- @cast binding -nil
+  local conns, provider = snapshotConnections(binding.bindingId)
+  local record = {
+    bindingId = binding.bindingId,
+    type = binding.type,
+    provider = binding.provider == true,
+    class = binding.class,
+    connections = provider == (binding.provider == true) and conns or {},
+  }
+  self:deleteBinding(namespace, key)
+  local retired = self:_getRetired()
+  retired[namespace] = type(retired[namespace]) == "table" and retired[namespace] or {}
+  retired[namespace][key] = record
+  self:_saveRetired(retired)
+end
+
 --- Delete all bindings in a namespace.
 --- @param namespace string The namespace to delete all bindings from.
 function Bindings:deleteAllBindings(namespace)
   log:trace("Binding:deleteAllBindings(%s)", namespace)
   local bindings = self:getBindings()
   local nsBindings = bindings[namespace]
+  local retired = self:_getRetired()
+  if retired[namespace] ~= nil then
+    retired[namespace] = nil
+    self:_saveRetired(retired)
+  end
 
   if IsEmpty(nsBindings) then
     return
@@ -375,18 +455,114 @@ function Bindings:_getNextBindingId(bindingType)
   eachBinding(self:getBindings(), function(binding)
     currentBindings[binding.bindingId] = true
   end)
-  local nextId, maxId = CONTROL_BINDING_START, CONTROL_BINDING_END
-  if bindingType == "PROXY" then
-    nextId, maxId = PROXY_BINDING_START, PROXY_BINDING_END
+  local retired = self:_getRetired()
+  --- @type table<integer, { namespace: string, key: string }>
+  local retiredIds = {}
+  for namespace, keys in pairs(retired) do
+    for key, record in pairs(type(keys) == "table" and keys or {}) do
+      local id = tointeger(Select(record, "bindingId"))
+      if id ~= nil and not currentBindings[id] then
+        retiredIds[id] = { namespace = namespace, key = key }
+      end
+    end
   end
-  while currentBindings[nextId] ~= nil and nextId <= maxId do
+  local startId, maxId = CONTROL_BINDING_START, CONTROL_BINDING_END
+  if bindingType == "PROXY" then
+    startId, maxId = PROXY_BINDING_START, PROXY_BINDING_END
+  end
+  local nextId = startId
+  while (currentBindings[nextId] ~= nil or retiredIds[nextId] ~= nil) and nextId <= maxId do
     nextId = nextId + 1
   end
-  if nextId > maxId then
-    log:error("maximum %s bindings exceeded", bindingType)
-    return nil
+  if nextId <= maxId then
+    return nextId
   end
-  return nextId
+  -- Every other id is in use, so a retired one is given up: its holder gets a new id if it comes back.
+  for id = startId, maxId do
+    local holder = retiredIds[id]
+    if holder ~= nil then
+      log:warn("Reusing the id %s held for binding %s/%s", id, holder.namespace, holder.key)
+      retired[holder.namespace][holder.key] = nil
+      if IsEmpty(retired[holder.namespace]) then
+        retired[holder.namespace] = nil
+      end
+      self:_saveRetired(retired)
+      return id
+    end
+  end
+  log:error("maximum %s bindings exceeded", bindingType)
+  return nil
+end
+
+--- Takes the retired record for a namespace and key. It gives back the id and links when the binding returns in the
+--- same type, provider and class and the id is still free; in any other shape the record is dropped.
+--- @private
+--- @param namespace string
+--- @param key string
+--- @param bindingType string
+--- @param provider boolean
+--- @param class string
+--- @return integer|nil bindingId, { device: integer, binding: integer }[]|nil connections
+function Bindings:_takeRetired(namespace, key, bindingType, provider, class)
+  --- @type RetiredBinding|nil
+  local record = Select(self:_getRetired(), namespace, key)
+  if record == nil then
+    return nil, nil
+  end
+  self:_forgetRetired(namespace, key)
+  local bindingId = tointeger(Select(record, "bindingId"))
+  if
+    bindingId == nil
+    or record.type ~= bindingType
+    or (record.provider == true) ~= (provider == true)
+    or record.class ~= class
+  then
+    return nil, nil
+  end
+  local inUse = false
+  eachBinding(self:getBindings(), function(binding)
+    inUse = inUse or binding.bindingId == bindingId
+  end)
+  if inUse then
+    return nil, nil
+  end
+  local conns = {}
+  for _, c in ipairs(type(record.connections) == "table" and record.connections or {}) do
+    local device, binding = tointeger(Select(c, "device")), tointeger(Select(c, "binding"))
+    if device ~= nil and binding ~= nil then
+      conns[#conns + 1] = { device = device, binding = binding }
+    end
+  end
+  return bindingId, conns
+end
+
+--- Drops the retired record for a namespace and key, if there is one.
+--- @private
+--- @param namespace string
+--- @param key string
+function Bindings:_forgetRetired(namespace, key)
+  local retired = self:_getRetired()
+  if Select(retired, namespace, key) == nil then
+    return
+  end
+  retired[namespace][key] = nil
+  if IsEmpty(retired[namespace]) then
+    retired[namespace] = nil
+  end
+  self:_saveRetired(retired)
+end
+
+--- @private
+--- @return table<string, table<string, RetiredBinding>> retired
+function Bindings:_getRetired()
+  local retired = persist:get(RETIRED_BINDINGS_PERSIST_KEY, {})
+  return type(retired) == "table" and retired or {}
+end
+
+--- @private
+--- @param retired table<string, table<string, RetiredBinding>>|nil
+function Bindings:_saveRetired(retired)
+  persist:set(RETIRED_BINDINGS_PERSIST_KEY, not IsEmpty(retired) and retired or nil)
 end
 
 --- Retrieves all bindings from persistent storage.
@@ -417,6 +593,9 @@ function Bindings:reset()
     OBC[binding.bindingId] = nil
   end)
   self:_saveBindings(nil)
+  if not IsEmpty(self:_getRetired()) then
+    self:_saveRetired(nil)
+  end
 end
 
 return Bindings:new()

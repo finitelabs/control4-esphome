@@ -50,7 +50,7 @@ end
 -- Capture the order filenames are handed to UpdateProjectC4i.
 local tcp = F.captureTcpClient()
 
-updater:updateAll("finitelabs/example", { COMPANION_A, RUNNING, COMPANION_B }, false, false)
+updater:updateAll("example-org/example", { COMPANION_A, RUNNING, COMPANION_B }, false, false)
 
 tcp.restore()
 

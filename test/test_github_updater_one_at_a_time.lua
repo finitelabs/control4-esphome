@@ -53,7 +53,7 @@ end
 T.section("each update waits for Director's reply")
 local tcp = F.captureTcpClient({ holdReplies = true })
 local result = {}
-updater:updateAll("finitelabs/example", { COMPANION_A, RUNNING, COMPANION_B }, false, false):next(function(updated)
+updater:updateAll("example-org/example", { COMPANION_A, RUNNING, COMPANION_B }, false, false):next(function(updated)
   result.updated = updated
 end)
 T.eq("only the first update is sent before a reply", sentNames(tcp), COMPANION_A)
@@ -71,7 +71,7 @@ tcp.restore()
 T.section("without the running driver it resolves after the last reply")
 tcp = F.captureTcpClient({ holdReplies = true })
 result = {}
-updater:updateAll("finitelabs/example", { COMPANION_A, COMPANION_B }, false, false):next(function(updated)
+updater:updateAll("example-org/example", { COMPANION_A, COMPANION_B }, false, false):next(function(updated)
   result.updated = updated
 end)
 tcp.reply()
