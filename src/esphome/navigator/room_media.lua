@@ -9,6 +9,7 @@ require("lib.utils")
 require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.lib")
 local log = require("lib.logging")
+local Pictures = require("esphome.navigator.pictures")
 
 --- @class RoomMediaSource
 --- @field id integer
@@ -413,9 +414,10 @@ function RoomMedia:state(attribute)
   elseif attribute == "media_content_type" then
     return not on and "" or self:isVideo() and "video" or "music"
   elseif attribute == "entity_picture" then
-    -- The image address is Base64 in the media info; only one a device can fetch is passed on.
+    -- The image address is Base64 in the media info; only one a device can fetch is passed on. A driver that keeps
+    -- the art in a file of its own names it on the controller, which serves it.
     local ok, url = pcall(C4.Base64Decode, C4, on and self:mediaField("img") or "")
-    return ok and type(url) == "string" and url:match("^https?://") and url or ""
+    return ok and type(url) == "string" and Pictures.address(url, true) or ""
   elseif attribute == "volume_level" then
     return string.format("%.2f", math.max(0, math.min(100, tonumber(self:variable(self.VAR.VOLUME)) or 0)) / 100)
   elseif attribute == "is_volume_muted" then

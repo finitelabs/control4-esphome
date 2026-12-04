@@ -74,6 +74,9 @@ end
 function C4:GetDeviceDisplayName(device)
   return names[device]
 end
+function C4:GetControllerNetworkAddress()
+  return "192.0.2.10"
+end
 -- The Turntable is an experience button; the Blu-ray player, the cable box and the TVs list no transports.
 local BLU_RAY, CABLE_BOX, TV, OLD_TV, PLAYER = 3001, 3002, 3003, 3004, 3005
 local proxies = {
@@ -165,6 +168,19 @@ T.eq(
   nil
 )
 T.eq("and no log line does", (tostring(output):find("eyJhdXRo", 1, true)), nil)
+local airplay = SONG:gsub(
+  "<img>.-</img>",
+  "<img>" .. C4:Base64Encode("controller://driver/airplay/artwork_z0.jpg?r=123456") .. "</img>"
+)
+room({ [1031] = airplay })
+T.eq(
+  "cover art kept in a driver's file, from the controller",
+  published.entity_picture,
+  "http://192.0.2.10/driver/airplay/artwork_z0.jpg?r=123456"
+)
+room({ [1031] = SONG:gsub("<img>.-</img>", "<img>" .. C4:Base64Encode("file:///tmp/cover.jpg") .. "</img>") })
+T.eq("cover art the device cannot fetch is left out", published.entity_picture, "")
+room({ [1031] = SONG })
 variables[DIGITAL_MEDIA][1006] = variables[DIGITAL_MEDIA][1006]:gsub("Play", "Pause")
 media:push()
 T.eq("a pause shows", published[""], "paused")
