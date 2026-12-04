@@ -435,7 +435,8 @@ Music or a movie with a cover gets it under the clock, with the title, artist
 and album beside it, and the weather keeps to one line under the date. Anything
 else shows along the bottom, with the source's picture.
 
-The first touch only wakes the panel. It never presses what is under the finger.
+The first touch only wakes the panel. It never presses what is under the finger,
+but a touch on what is playing wakes the panel on the player.
 
 The weather is read every 30 minutes, or every 5 from a Control4 Weather
 Station. Until the first reading, or when the last one is more than 3 hours old,

@@ -253,6 +253,7 @@ enum Control : intptr_t {
   CTL_KEY_REWIND,
   CTL_KEY_FORWARD,
   CTL_SAVER,
+  CTL_SAVER_MEDIA,
   CTL_CALIB_KEEP,
   CTL_CALIB_AGAIN,
   CTL_CALIB_CANCEL,
@@ -981,7 +982,8 @@ void Navigator::update_clock_() {
 // ---------------------------------------------------------------------------
 
 /// The screen saver, over every view and under the word that the controller is gone: the project's clock and date,
-/// the weather and what the room is playing, on the backdrop. Its first touch only wakes the panel.
+/// the weather and what the room is playing, on the backdrop. Its first touch only wakes the panel, but for one on
+/// what is playing, which wakes it on the player.
 void Navigator::build_saver_() {
   this->saver_ = this->box_(lv_layer_top());
   lv_obj_set_size(this->saver_, lv_pct(100), lv_pct(100));
@@ -1049,6 +1051,13 @@ void Navigator::build_saver_() {
   this->saver_cover_artist_ = line(cover_words, this->medium_(), this->palette_->text_soft, cover_most, 4);
   this->saver_cover_album_ = line(cover_words, this->small_(), this->palette_->text_faint, cover_most, 4);
   lv_obj_add_flag(this->saver_cover_, LV_OBJ_FLAG_HIDDEN);
+  for (lv_obj_t *media : {this->saver_playing_, this->saver_cover_}) {
+    lv_obj_add_flag(media, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_user_data(media, (void *) CTL_SAVER_MEDIA);
+    lv_obj_add_event_cb(media, Navigator::on_event_, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(media, Navigator::on_event_, LV_EVENT_CLICKED, this);
+  }
+  this->name_("saver_media", this->saver_cover_);
 
   lv_obj_t *column = this->box_(this->saver_);
   this->saver_column_ = column;
@@ -2726,6 +2735,12 @@ void Navigator::handle_(lv_event_code_t code, lv_obj_t *target) {
       break;
     case CTL_SAVER:
       this->show_saver_(false);
+      break;
+    case CTL_SAVER_MEDIA:
+      if (shown(this->saver_)) {
+        this->show_saver_(false);
+        this->send_("select", {{"id", "player"}});
+      }
       break;
     case CTL_CALIB_KEEP:
       this->end_calibration_(true);
