@@ -35,6 +35,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   setpoints as 0 after a driver update. Its setpoint buttons now step by half a
   degree Celsius or one degree Fahrenheit.
 
+<!-- #ifdef OSS -->
+
+- Fixed the Prerelease Update Channel installing an older release when a newer
+  beta was out.
+- Fixed Update Drivers going back to an older release after Update Channel was
+  set to Production.
+
+<!-- #endif -->
+
 ### Removed
 
 - Removed Button LEDs from the ESPHome driver. An event's button links still

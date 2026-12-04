@@ -1,4 +1,4 @@
-<!-- Copyright 2026 Finite Labs, LLC. All rights reserved. -->
+<!-- Copyright 2026 Finite Labs, LLC. Licensed under the GNU AGPL-3.0. -->
 
 <img alt="ESPHome" src="./images/header.png" width="500"/>
 
@@ -961,6 +961,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome thermostat with whole-degree Celsius setpoints showing its
   setpoints as 0 after a driver update. Its setpoint buttons now step by half a
   degree Celsius or one degree Fahrenheit.
+- Fixed the Prerelease Update Channel installing an older release when a newer
+  beta was out.
+- Fixed Update Drivers going back to an older release after Update Channel was
+  set to Production.
 
 ### Removed
 
