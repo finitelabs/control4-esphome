@@ -1,6 +1,7 @@
 #include "navigator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -156,6 +157,20 @@ static const uint32_t OFFLINE_AFTER = 3000;
 static const uint32_t PAGE_WAIT = 1500;
 /// A list left untouched this long gives way to the home page (ms). The player stays.
 static const uint32_t IDLE_HOME = 90000;
+/// Calibrating touch: how many targets are touched, how far in from the edges the corners' sit, and how wide each is.
+static const size_t CALIB_TARGETS = 5;
+static const int32_t CALIB_INSET = 40;
+static const int32_t CALIB_CROSS = 41;
+static const int32_t CALIB_BUTTON = 130;
+/// How long the targets wait for a touch before the calibration gives up, and how long a new fit is tried before it
+/// is undone unless kept (ms).
+static const uint32_t CALIB_IDLE = 30000;
+static const uint32_t CALIB_TRY = 10000;
+/// A fit is taken only while it stretches each axis this little, and the touches sit this close to it (pixels): a
+/// touch far off its target was not aimed at it.
+static const float CALIB_SCALE_MIN = 0.8f;
+static const float CALIB_SCALE_MAX = 1.25f;
+static const float CALIB_SCATTER = 20.0f;
 
 /// The icons the pages name, as glyphs of Material Design Icons. The panel's icon fonts hold these glyphs.
 struct Icon {
@@ -180,7 +195,7 @@ static const Icon ICONS[] = {
     {"door", "\U000F081A"},      {"switch", "\U000F0521"},    {"filter", "\U000F0236"},
     {"rewind", "\U000F045F"},    {"forward", "\U000F0211"},    {"accent", "\U000F0266"},
     {"clock", "\U000F0150"},     {"timer", "\U000F051B"},     {"swatch", "\U000F0765"},
-    {"rotate", "\U000F0475"},
+    {"rotate", "\U000F0475"},   {"touch", "\U000F0741"},
     // The weather's, in the screen saver's own icon font.
     {"sunny", "\U000F0599"},     {"night", "\U000F0594"},     {"partly-cloudy", "\U000F0595"},
     {"night-partly-cloudy", "\U000F0F31"}, {"cloudy", "\U000F0590"}, {"fog", "\U000F0591"},
@@ -238,6 +253,10 @@ enum Control : intptr_t {
   CTL_KEY_REWIND,
   CTL_KEY_FORWARD,
   CTL_SAVER,
+  CTL_CALIB_KEEP,
+  CTL_CALIB_AGAIN,
+  CTL_CALIB_CANCEL,
+  CTL_CALIB_RESET,
   /// One of the source's own buttons, by its place in the page's list.
   CTL_KEY_BUTTON = 0x0800,
   CTL_ROW = 0x1000,
@@ -357,8 +376,61 @@ static bool shown(lv_obj_t *obj) {
   return true;
 }
 
+/// Whether a point is on an object that is shown.
+static bool on_obj(lv_obj_t *obj, const lv_point_t &point) {
+  if (obj == nullptr || !shown(obj))
+    return false;
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  return point.x >= area.x1 && point.x <= area.x2 && point.y >= area.y1 && point.y <= area.y2;
+}
+
 static int32_t width() { return lv_display_get_horizontal_resolution(nullptr); }
 static int32_t height() { return lv_display_get_vertical_resolution(nullptr); }
+
+/// Where a calibration target sits: the four corners, then the middle.
+static lv_point_t calibration_target(size_t index) {
+  const int32_t right = width() - 1 - CALIB_INSET, bottom = height() - 1 - CALIB_INSET;
+  switch (index) {
+    case 0:
+      return {CALIB_INSET, CALIB_INSET};
+    case 1:
+      return {right, CALIB_INSET};
+    case 2:
+      return {right, bottom};
+    case 3:
+      return {CALIB_INSET, bottom};
+    default:
+      return {width() / 2, height() / 2};
+  }
+}
+
+/// Fit where touches were aimed against where they were read, on one axis: aimed = read * scale + shift. False when
+/// the fit stretches too far or the touches sit too far from it to be trusted.
+static bool fit_axis(const float *read, const float *aimed, size_t count, float &scale, float &shift, float &scatter) {
+  float sum_read = 0, sum_aimed = 0, sum_squares = 0, sum_products = 0;
+  for (size_t i = 0; i < count; i++) {
+    sum_read += read[i];
+    sum_aimed += aimed[i];
+    sum_squares += read[i] * read[i];
+    sum_products += read[i] * aimed[i];
+  }
+  const float n = (float) count, spread = n * sum_squares - sum_read * sum_read;
+  if (spread <= 0)
+    return false;
+  scale = (n * sum_products - sum_read * sum_aimed) / spread;
+  shift = (sum_aimed - scale * sum_read) / n;
+  float off = 0;
+  for (size_t i = 0; i < count; i++) {
+    const float miss = aimed[i] - (read[i] * scale + shift);
+    off += miss * miss;
+  }
+  scatter = std::sqrt(off / n);
+  return scale >= CALIB_SCALE_MIN && scale <= CALIB_SCALE_MAX && scatter <= CALIB_SCATTER;
+}
+
+/// The navigator whose fit the panel's touches are moved by.
+static Navigator *touch_owner = nullptr;
 /// The player's room between its title and its transport, where the key pad's three lines of keys sit.
 static int32_t player_area() { return height() - HEADER - TRANSPORT - VOLUME_BAR - 3 * GAP; }
 static int32_t key_line() { return (player_area() - 2 * KEY_GAP) / 3; }
@@ -568,6 +640,10 @@ lv_obj_t *Navigator::named_obj_(const std::string &name) {
 
 void Navigator::setup() {
   this->rotation_pref_ = global_preferences->make_preference<int32_t>(fnv1_hash("control4_navigator.rotation"));
+  this->touch_pref_ = global_preferences->make_preference<TouchFit>(fnv1_hash("control4_navigator.touch"));
+  if (!this->touch_pref_.load(&this->touch_fit_))
+    this->touch_fit_ = TouchFit{};
+  this->hook_touch_();
   int32_t rotation = 0;
   if (this->lvgl_ != nullptr && this->rotation_pref_.load(&rotation) && rotation != 0)
     this->lvgl_->set_rotation((int) rotation);
@@ -770,6 +846,7 @@ void Navigator::paint_backdrop_() {
 /// Every view is built again in the new theme's palette. What pointed into the old ones is let go first; the page
 /// draws itself again once it is shown.
 void Navigator::rebuild_ui_() {
+  this->calibrate_(false);
   const bool offline = this->offline_ != nullptr && shown(this->offline_);
   const bool saving = this->saver_ != nullptr && shown(this->saver_);
   this->named_.clear();
@@ -799,6 +876,10 @@ void Navigator::dump_config() {
   ESP_LOGCONFIG(TAG, "  Entity: %s", this->entity_.c_str());
   if (this->lvgl_ != nullptr)
     ESP_LOGCONFIG(TAG, "  Rotation: %d", (int) this->lvgl_->get_rotation());
+  const TouchFit &fit = this->touch_fit_;
+  if (fit.rotation >= 0)
+    ESP_LOGCONFIG(TAG, "  Touch fit at %d: x * %.3f %+.1f, y * %.3f %+.1f", (int) fit.rotation, fit.scale_x,
+                  fit.shift_x, fit.scale_y, fit.shift_y);
 }
 
 void Navigator::loop() {
@@ -847,7 +928,8 @@ void Navigator::loop() {
 
   // Left alone long enough, the panel shows the screen saver until it is touched.
   const uint32_t after = this->page_.saver.after;
-  if (!connected || !this->has_page_ || after == 0) {
+  this->tick_calibration_(now);
+  if (!connected || !this->has_page_ || after == 0 || this->calib_ != nullptr) {
     this->show_saver_(false);
   } else if (shown(this->saver_)) {
     this->update_saver_();
@@ -1331,6 +1413,223 @@ bool Navigator::rotate_(int rotation) {
   return width() != was_width;
 }
 
+// ---------------------------------------------------------------------------
+// Touch calibration
+// ---------------------------------------------------------------------------
+
+void Navigator::hook_touch_() {
+  for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev)) {
+    if (lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER || lv_indev_get_read_cb(indev) == Navigator::read_touch_)
+      continue;
+    this->touch_next_ = lv_indev_get_read_cb(indev);
+    touch_owner = this;
+    lv_indev_set_read_cb(indev, Navigator::read_touch_);
+    return;
+  }
+}
+
+void Navigator::read_touch_(lv_indev_t *indev, lv_indev_data_t *data) {
+  touch_owner->touch_next_(indev, data);
+  touch_owner->correct_touch_(data);
+}
+
+/// A touch as the screen read it, turned as the screen is. While the targets are up, a touch that is not on the
+/// calibration's own buttons is a reading of where a target was aimed at, and nothing under it takes it. Otherwise it
+/// is moved by the fit for the screen's turn: a point the fit moves past an edge stops at it. A released touch is left
+/// where LVGL last put it, which is already moved.
+void Navigator::correct_touch_(lv_indev_data_t *data) {
+  const bool pressed = data->state == LV_INDEV_STATE_PRESSED;
+  if (pressed && !this->touch_down_) {
+    this->touch_down_ = true;
+    this->touch_first_ = data->point;
+    this->touch_aimed_ = this->calibration_ == Calibration::TARGETS && !on_obj(this->calib_cancel_, data->point) &&
+                         !on_obj(this->calib_reset_, data->point);
+  } else if (!pressed && this->touch_down_) {
+    this->touch_down_ = false;
+    if (this->touch_aimed_) {
+      this->touch_aimed_ = false;
+      if (this->calibration_ == Calibration::TARGETS)
+        this->take_reading_(this->touch_first_);
+      return;
+    }
+  }
+  if (this->touch_aimed_) {
+    data->state = LV_INDEV_STATE_RELEASED;
+    return;
+  }
+  const TouchFit &fit = this->calibration_ == Calibration::TRYING ? this->touch_trial_ : this->touch_fit_;
+  const int32_t rotation = this->lvgl_ == nullptr ? 0 : (int32_t) this->lvgl_->get_rotation();
+  if (!pressed || fit.rotation != rotation)
+    return;
+  const int32_t x = (int32_t) std::lround(data->point.x * fit.scale_x + fit.shift_x);
+  const int32_t y = (int32_t) std::lround(data->point.y * fit.scale_y + fit.shift_y);
+  data->point.x = std::clamp(x, (int32_t) 0, width() - 1);
+  data->point.y = std::clamp(y, (int32_t) 0, height() - 1);
+}
+
+/// The calibration covers every view: a target at a time, the words that say what to do, and its buttons.
+void Navigator::calibrate_(bool on) {
+  if (on == (this->calib_ != nullptr))
+    return;
+  if (!on) {
+    // A button of its own may be what closes it, so it goes once that button's touch is over.
+    lv_obj_delete_async(this->calib_);
+    this->calib_ = nullptr;
+    this->calibration_ = Calibration::OFF;
+    this->touch_aimed_ = false;
+    return;
+  }
+  this->calib_ = this->box_(lv_layer_top());
+  lv_obj_set_size(this->calib_, lv_pct(100), lv_pct(100));
+  lv_obj_add_flag(this->calib_, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_color(this->calib_, lv_color_hex(this->palette_->background), 0);
+  lv_obj_set_style_bg_opa(this->calib_, LV_OPA_COVER, 0);
+
+  // The target: a cross, with a dot where it is aimed at.
+  this->calib_target_ = this->box_(this->calib_);
+  lv_obj_set_size(this->calib_target_, CALIB_CROSS, CALIB_CROSS);
+  auto mark = [this](int32_t w, int32_t h, uint32_t color, int32_t radius) {
+    lv_obj_t *obj = this->box_(this->calib_target_);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0);
+    lv_obj_set_style_radius(obj, radius, 0);
+    lv_obj_center(obj);
+  };
+  mark(CALIB_CROSS, 3, this->palette_->text, 0);
+  mark(3, CALIB_CROSS, this->palette_->text, 0);
+  mark(11, 11, this->accent_, LV_RADIUS_CIRCLE);
+
+  this->calib_words_ = this->label_(this->calib_, this->medium_(), this->palette_->text, "");
+  lv_obj_set_width(this->calib_words_, width() - 2 * CALIB_INSET - CALIB_CROSS);
+  lv_label_set_long_mode(this->calib_words_, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(this->calib_words_, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(this->calib_words_, LV_ALIGN_CENTER, 0, -90);
+  this->calib_count_ = this->label_(this->calib_, this->small_(), this->palette_->text_soft, "");
+  lv_obj_align(this->calib_count_, LV_ALIGN_CENTER, 0, 70);
+
+  auto choice = [this](intptr_t control, const char *name, const char *words) {
+    lv_obj_t *button = this->button_(this->calib_, control, name);
+    lv_obj_set_size(button, CALIB_BUTTON, 52);
+    lv_obj_t *label = this->label_(button, this->medium_(), this->palette_->text, words);
+    lv_obj_center(label);
+    return button;
+  };
+  this->calib_keep_ = choice(CTL_CALIB_KEEP, "calibrate_keep", "Keep");
+  lv_obj_set_style_bg_color(this->calib_keep_, lv_color_hex(this->accent_), 0);
+  lv_obj_set_style_bg_opa(this->calib_keep_, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(this->calib_keep_, lv_color_hex(this->palette_->text), LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(lv_obj_get_child(this->calib_keep_, 0), lv_color_hex(this->palette_->background), 0);
+  lv_obj_align(this->calib_keep_, LV_ALIGN_CENTER, -(CALIB_BUTTON + GAP) / 2, 0);
+  this->calib_again_ = choice(CTL_CALIB_AGAIN, "calibrate_again", "Try Again");
+  lv_obj_align(this->calib_again_, LV_ALIGN_CENTER, (CALIB_BUTTON + GAP) / 2, 0);
+  this->calib_cancel_ = choice(CTL_CALIB_CANCEL, "calibrate_cancel", "Cancel");
+  this->calib_reset_ = choice(CTL_CALIB_RESET, "calibrate_reset", "Reset");
+  this->start_targets_("Touch the center of each target.");
+}
+
+/// The targets from the first. Cancel sits along the bottom between the lower corners' targets, with Reset beside it
+/// while touches are moved by a fit kept for this turn of the screen.
+void Navigator::start_targets_(const char *words) {
+  this->calibration_ = Calibration::TARGETS;
+  this->calib_readings_.clear();
+  this->calib_at_ = millis();
+  lv_label_set_text(this->calib_words_, words);
+  const int32_t rotation = this->lvgl_ == nullptr ? 0 : (int32_t) this->lvgl_->get_rotation();
+  const bool fitted = this->touch_fit_.rotation == rotation;
+  set_hidden(this->calib_target_, false);
+  set_hidden(this->calib_keep_, true);
+  set_hidden(this->calib_again_, true);
+  set_hidden(this->calib_cancel_, false);
+  set_hidden(this->calib_reset_, !fitted);
+  const int32_t apart = fitted ? (CALIB_BUTTON + GAP) / 2 : 0;
+  lv_obj_align(this->calib_cancel_, LV_ALIGN_BOTTOM_MID, -apart, -GAP);
+  lv_obj_align(this->calib_reset_, LV_ALIGN_BOTTOM_MID, apart, -GAP);
+  this->show_target_();
+}
+
+void Navigator::show_target_() {
+  const size_t index = this->calib_readings_.size();
+  const lv_point_t aim = calibration_target(index);
+  lv_obj_set_pos(this->calib_target_, aim.x - CALIB_CROSS / 2, aim.y - CALIB_CROSS / 2);
+  lv_label_set_text_fmt(this->calib_count_, "%u of %u", (unsigned) index + 1, (unsigned) CALIB_TARGETS);
+}
+
+/// Where a touch came down, taken as where the target shown was aimed at.
+void Navigator::take_reading_(lv_point_t point) {
+  this->calib_readings_.push_back(point);
+  this->calib_at_ = millis();
+  lv_display_trigger_activity(nullptr);
+  if (this->calib_readings_.size() < CALIB_TARGETS) {
+    this->show_target_();
+  } else {
+    this->fit_readings_();
+  }
+}
+
+/// The fit the readings give is tried at once, and must be kept with a touch on Keep, which it moves, before it is
+/// undone. One that does not hold together asks for the targets again.
+void Navigator::fit_readings_() {
+  float read_x[CALIB_TARGETS], read_y[CALIB_TARGETS], aimed_x[CALIB_TARGETS], aimed_y[CALIB_TARGETS];
+  for (size_t i = 0; i < CALIB_TARGETS; i++) {
+    const lv_point_t aim = calibration_target(i);
+    read_x[i] = (float) this->calib_readings_[i].x;
+    read_y[i] = (float) this->calib_readings_[i].y;
+    aimed_x[i] = (float) aim.x;
+    aimed_y[i] = (float) aim.y;
+  }
+  TouchFit fit;
+  fit.rotation = this->lvgl_ == nullptr ? 0 : (int32_t) this->lvgl_->get_rotation();
+  float scatter_x = 0, scatter_y = 0;
+  const bool fits_x = fit_axis(read_x, aimed_x, CALIB_TARGETS, fit.scale_x, fit.shift_x, scatter_x);
+  const bool fits_y = fit_axis(read_y, aimed_y, CALIB_TARGETS, fit.scale_y, fit.shift_y, scatter_y);
+  ESP_LOGI(TAG, "Touch fit: x * %.3f %+.1f (%.1f px off), y * %.3f %+.1f (%.1f px off)", fit.scale_x, fit.shift_x,
+           scatter_x, fit.scale_y, fit.shift_y, scatter_y);
+  if (!fits_x || !fits_y) {
+    this->start_targets_("Those touches were too far apart. Touch each target again.");
+    return;
+  }
+  this->touch_trial_ = fit;
+  this->calibration_ = Calibration::TRYING;
+  this->calib_at_ = millis();
+  lv_label_set_text(this->calib_words_, "Touch Keep to use the new calibration.");
+  set_hidden(this->calib_target_, true);
+  set_hidden(this->calib_cancel_, true);
+  set_hidden(this->calib_reset_, true);
+  set_hidden(this->calib_keep_, false);
+  set_hidden(this->calib_again_, false);
+  this->tick_calibration_(this->calib_at_);
+}
+
+/// A fit kept is saved at once, so that a panel turned off right after keeps it.
+void Navigator::end_calibration_(bool keep) {
+  if (keep) {
+    this->touch_fit_ = this->touch_trial_;
+    this->touch_pref_.save(&this->touch_fit_);
+    global_preferences->sync();
+    ESP_LOGI(TAG, "Touch fit %s", this->touch_fit_.rotation >= 0 ? "kept" : "reset");
+  }
+  this->calibrate_(false);
+  this->send_("back");
+}
+
+/// Targets left alone give up, and a fit tried but not kept is undone, with the time left to keep it counted down.
+void Navigator::tick_calibration_(uint32_t now) {
+  if (this->calibration_ == Calibration::TARGETS && now - this->calib_at_ > CALIB_IDLE) {
+    this->end_calibration_(false);
+  } else if (this->calibration_ == Calibration::TRYING) {
+    const uint32_t gone = now - this->calib_at_;
+    if (gone >= CALIB_TRY) {
+      this->end_calibration_(false);
+      return;
+    }
+    char left[32];
+    snprintf(left, sizeof(left), "Undone in %u s", (unsigned) ((CALIB_TRY - gone + 999) / 1000));
+    if (strcmp(lv_label_get_text(this->calib_count_), left) != 0)
+      lv_label_set_text(this->calib_count_, left);
+  }
+}
+
 void Navigator::restyle_accent_() {
   lv_obj_set_style_text_color(this->nav_now_icon_, lv_color_hex(this->accent_), 0);
   lv_obj_set_style_bg_color(this->player_toggle_, lv_color_hex(this->accent_), 0);
@@ -1345,7 +1644,10 @@ void Navigator::show_(View view) {
 }
 
 /// Show the page: the player, or its grid or list.
-void Navigator::render_() { this->show_(this->has_page_ && this->page_.kind == "player" ? View::PLAYER : View::NAV); }
+void Navigator::render_() {
+  this->show_(this->has_page_ && this->page_.kind == "player" ? View::PLAYER : View::NAV);
+  this->calibrate_(this->has_page_ && this->page_.kind == "calibrate");
+}
 
 void Navigator::rebuild_nav_(bool keep_scroll) {
   const Page &page = this->nav_page_;
@@ -2009,9 +2311,9 @@ void Navigator::draw_cover_() {
   if (this->player_layout_ < 1)
     return;
   const Page &page = this->page_;
-  this->draw_song_cover_(this->player_cover_place_, page.media_title + "\n" + page.media_artist + "\n" + page.media_album,
-                         this->player_cover_picture_, this->player_cover_icon_, page.media_art, page.media_icon,
-                         this->cover_, true);
+  const std::string song = page.media_title + "\n" + page.media_artist + "\n" + page.media_album;
+  this->draw_song_cover_(this->player_cover_place_, song, this->player_cover_picture_, this->player_cover_icon_,
+                         page.media_art, page.media_icon, this->cover_, true);
   this->frame_cover_();
 }
 
@@ -2424,6 +2726,19 @@ void Navigator::handle_(lv_event_code_t code, lv_obj_t *target) {
       break;
     case CTL_SAVER:
       this->show_saver_(false);
+      break;
+    case CTL_CALIB_KEEP:
+      this->end_calibration_(true);
+      break;
+    case CTL_CALIB_AGAIN:
+      this->start_targets_("Touch the center of each target.");
+      break;
+    case CTL_CALIB_CANCEL:
+      this->end_calibration_(false);
+      break;
+    case CTL_CALIB_RESET:
+      this->touch_trial_ = TouchFit{};
+      this->end_calibration_(true);
       break;
     case CTL_VOLUME: {
       const int value = lv_slider_get_value(target);

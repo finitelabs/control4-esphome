@@ -1339,9 +1339,9 @@ T.section("The panel's settings")
 act("select", { id = "settings" })
 T.eq("are a list", page().id .. " " .. page().kind, "settings list")
 T.eq(
-  "of tile status, theme, accent, the screen saver and when it shows, and the screen's rotation",
+  "of tile status, theme, accent, the screen saver and when it shows, the screen's rotation and touch calibration",
   labels(),
-  "Tile Status,Theme,Accent Color,Screen Saver,Screen Saver After,Rotation"
+  "Tile Status,Theme,Accent Color,Screen Saver,Screen Saver After,Rotation,Calibrate Touch"
 )
 T.eq("tile status starts on", row("setting:tiles").text, "On")
 T.eq("and lit", row("setting:tiles").on, true)
@@ -1429,6 +1429,16 @@ T.eq("the settings name it", row("rotation").text, "180°")
 act("select", { id = "rotation" })
 act("select", { id = "rotation:0" })
 T.eq("picking 0° turns it back", page().rotation, 0)
+
+T.section("Calibrate Touch")
+act("back")
+T.eq("the settings offer a touch calibration", row("calibrate").label, "Calibrate Touch")
+act("select", { id = "calibrate" })
+T.eq("which the panel draws itself", page().id .. " " .. page().kind, "calibrate calibrate")
+T.eq("under its title", page().title, "Calibrate Touch")
+T.eq("and the driver keeps nothing of it", kept.calibrate, nil)
+act("back")
+T.eq("the panel closes it by going back to the settings", page().id, "settings")
 
 T.section("Security")
 act("select", { id = "security" })

@@ -386,6 +386,18 @@ How far the screen is turned clockwise, for a panel mounted on its side or
 upside down. Touches turn with the screen. The panel starts up turned, before it
 reaches the controller.
 
+#### Calibrate Touch
+
+Lines up the panel's touches with its screen, for a panel whose touches land
+beside what was aimed at. Touch the center of each of the five targets in turn.
+The panel then takes touches the new way, and Keep must be touched within 10
+seconds to use it. Otherwise the panel goes back to taking touches as before.
+Cancel leaves without a change. Reset, shown once a calibration is kept, goes
+back to touches as the touch screen reads them.
+
+The panel keeps its calibration itself, through restarts, for the rotation it
+was made at. Calibrate again after changing Rotation.
+
 ## Lighting and Shades
 
 Lighting has a tab for the room's lights and one for its scenes. In a room with

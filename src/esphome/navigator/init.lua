@@ -63,7 +63,7 @@ local Shades = require("esphome.navigator.shades")
 
 --- @class NavigatorPage
 --- @field id string
---- @field kind "grid"|"list"|"player"
+--- @field kind "grid"|"list"|"player"|"calibrate" A calibration is drawn by the panel itself.
 --- @field title string
 --- @field rows? NavigatorRow[]
 --- @field now? NavigatorNow
@@ -656,6 +656,9 @@ function Navigator:build(id)
     return self:saverAfterPage()
   elseif id == "rotation" then
     return self:rotationPage()
+  elseif id == "calibrate" then
+    -- The panel shows its own targets and keeps what it learns from them: a touch screen is off by its own amount.
+    return { id = "calibrate", kind = "calibrate", title = "Calibrate Touch" }
   elseif id == "rooms" then
     return self:roomsPage()
   elseif id == "security" then
@@ -1472,6 +1475,7 @@ function Navigator:settingsPage()
     rows,
     { id = "rotation", kind = "nav", icon = "rotate", label = "Rotation", text = self:rotation() .. "°" }
   )
+  table.insert(rows, { id = "calibrate", kind = "nav", icon = "touch", label = "Calibrate Touch" })
   return { id = "settings", kind = "list", title = "Settings", rows = rows }
 end
 
@@ -2368,6 +2372,7 @@ function Navigator:select(id)
     or id == "screensaver"
     or id == "saverafter"
     or id == "rotation"
+    or id == "calibrate"
   then
     self:show(id)
   elseif id:match("^theme:") then

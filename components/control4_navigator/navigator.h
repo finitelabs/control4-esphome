@@ -132,6 +132,13 @@ struct CoverPlace {
   bool waiting{false};
 };
 
+/// How a touch is moved to where it was aimed: each axis scaled and shifted, as measured at one turn of the screen. At
+/// any other turn touches are taken as they come.
+struct TouchFit {
+  int32_t rotation{-1};
+  float scale_x{1.0f}, shift_x{0.0f}, scale_y{1.0f}, shift_y{0.0f};
+};
+
 /// What an item of the strip is drawn with.
 struct StripWidgets {
   lv_obj_t *root{nullptr}, *label{nullptr};
@@ -170,6 +177,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
 
  protected:
   enum class View : uint8_t { NAV, PLAYER };
+  /// Calibrating touch: the targets touched one at a time, then the fit they give tried until it is kept.
+  enum class Calibration : uint8_t { OFF, TARGETS, TRYING };
 
   void on_page_(StringRef state);
   void on_cue_(StringRef state);
@@ -183,6 +192,20 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void rebuild_ui_();
   /// Turn the screen as the page says, and keep the turn for the next start. Whether the screen changed shape.
   bool rotate_(int rotation);
+  /// Take the panel's touches through `read_touch_`, which moves each one by the fit kept.
+  void hook_touch_();
+  static void read_touch_(lv_indev_t *indev, lv_indev_data_t *data);
+  void correct_touch_(lv_indev_data_t *data);
+  /// Show the calibration over everything while its page is up, and close it when the page goes.
+  void calibrate_(bool on);
+  /// Show the targets from the first, with words over them.
+  void start_targets_(const char *words);
+  void show_target_();
+  void take_reading_(lv_point_t point);
+  void fit_readings_();
+  /// Close the calibration and go back, keeping the fit tried or the one kept before.
+  void end_calibration_(bool keep);
+  void tick_calibration_(uint32_t now);
   void paint_backdrop_();
   void rebuild_nav_(bool keep_scroll);
   void update_nav_();
@@ -269,6 +292,20 @@ class Navigator : public Component, public api::CustomAPIDevice {
   lvgl::LvglComponent *lvgl_{nullptr};
   /// The screen's last turn, so that it starts turned before the controller answers.
   ESPPreferenceObject rotation_pref_;
+  ESPPreferenceObject touch_pref_;
+  /// The fit touches are moved by, and the one being tried while calibrating.
+  TouchFit touch_fit_, touch_trial_;
+  /// What the touch screen read before the panel moved it.
+  lv_indev_read_cb_t touch_next_{nullptr};
+  Calibration calibration_{Calibration::OFF};
+  lv_obj_t *calib_{nullptr}, *calib_target_{nullptr}, *calib_words_{nullptr}, *calib_count_{nullptr};
+  lv_obj_t *calib_keep_{nullptr}, *calib_again_{nullptr}, *calib_cancel_{nullptr}, *calib_reset_{nullptr};
+  std::vector<lv_point_t> calib_readings_;
+  /// When the calibration last moved on: it gives up when left alone, and a fit tried goes back.
+  uint32_t calib_at_{0};
+  /// A touch is down, where it came down, and whether a target takes it rather than what is under it.
+  bool touch_down_{false}, touch_aimed_{false};
+  lv_point_t touch_first_{};
   font::Font *icons_{nullptr};
   font::Font *icons_large_{nullptr};
   font::Font *text_small_{nullptr};
