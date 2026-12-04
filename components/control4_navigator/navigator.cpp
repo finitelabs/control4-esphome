@@ -1442,17 +1442,27 @@ void Navigator::read_touch_(lv_indev_t *indev, lv_indev_data_t *data) {
   touch_owner->correct_touch_(data);
 }
 
-/// A touch as the screen read it, turned as the screen is. While the targets are up, a touch that is not on the
-/// calibration's own buttons is a reading of where a target was aimed at, and nothing under it takes it. Otherwise it
-/// is moved by the fit for the screen's turn: a point the fit moves past an edge stops at it. A released touch is left
-/// where LVGL last put it, which is already moved.
+/// A touch as the screen read it, turned as the screen is. It is moved by the fit for the screen's turn: a point the
+/// fit moves past an edge stops at it. While the targets are up, a touch whose moved point is not on the calibration's
+/// own buttons is a reading of where a target was aimed at, taken unmoved, and nothing under it takes it. A released
+/// touch is left where LVGL last put it, which is already moved.
 void Navigator::correct_touch_(lv_indev_data_t *data) {
   const bool pressed = data->state == LV_INDEV_STATE_PRESSED;
+  const TouchFit &fit = this->calibration_ == Calibration::TRYING ? this->touch_trial_ : this->touch_fit_;
+  const int32_t rotation = this->lvgl_ == nullptr ? 0 : (int32_t) this->lvgl_->get_rotation();
+  lv_point_t moved = data->point;
+  if (fit.rotation == rotation) {
+    const int32_t x = (int32_t) std::lround(data->point.x * fit.scale_x + fit.shift_x);
+    const int32_t y = (int32_t) std::lround(data->point.y * fit.scale_y + fit.shift_y);
+    moved.x = std::clamp(x, (int32_t) 0, width() - 1);
+    moved.y = std::clamp(y, (int32_t) 0, height() - 1);
+  }
   if (pressed && !this->touch_down_) {
     this->touch_down_ = true;
     this->touch_first_ = data->point;
-    this->touch_aimed_ = this->calibration_ == Calibration::TARGETS && !on_obj(this->calib_cancel_, data->point) &&
-                         !on_obj(this->calib_reset_, data->point);
+    // I look for the buttons where LVGL will: at the moved point.
+    this->touch_aimed_ = this->calibration_ == Calibration::TARGETS && !on_obj(this->calib_cancel_, moved) &&
+                         !on_obj(this->calib_reset_, moved);
   } else if (!pressed && this->touch_down_) {
     this->touch_down_ = false;
     if (this->touch_aimed_) {
@@ -1466,14 +1476,8 @@ void Navigator::correct_touch_(lv_indev_data_t *data) {
     data->state = LV_INDEV_STATE_RELEASED;
     return;
   }
-  const TouchFit &fit = this->calibration_ == Calibration::TRYING ? this->touch_trial_ : this->touch_fit_;
-  const int32_t rotation = this->lvgl_ == nullptr ? 0 : (int32_t) this->lvgl_->get_rotation();
-  if (!pressed || fit.rotation != rotation)
-    return;
-  const int32_t x = (int32_t) std::lround(data->point.x * fit.scale_x + fit.shift_x);
-  const int32_t y = (int32_t) std::lround(data->point.y * fit.scale_y + fit.shift_y);
-  data->point.x = std::clamp(x, (int32_t) 0, width() - 1);
-  data->point.y = std::clamp(y, (int32_t) 0, height() - 1);
+  if (pressed)
+    data->point = moved;
 }
 
 /// The calibration covers every view: a target at a time, the words that say what to do, and its buttons.
