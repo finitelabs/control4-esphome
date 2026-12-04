@@ -24,9 +24,16 @@
 --   8. The class is named WebSocket (upstream: wsObject) and carries LuaDoc; string.unpack
 --      is aliased as sunpack for the type checker, and the unused rsv flags are _-prefixed.
 --
--- test/test_websocket.lua covers 1 to 4, and the upstream fixes the fork once carried
--- as its own: the zero-padded 64-bit length (v17), the pong echo and the split frame
--- header (v18, snap-one/drivers-common-public#11).
+-- Temporary, until upstream takes them; drop each at the re-vendor that includes it:
+--   9. ConnectionChanged resets missedPongs (snap-one/drivers-common-public#12, v19).
+--  10. ConnectionChanged clears buf and fragment, so bytes from a dropped connection are
+--      not read as part of the next one's handshake (proposed on #12).
+--  11. Ping() leaves an unanswered ping's PongResponse deadline in place rather than
+--      setting it again, which never let it expire when pongResponseTimeout >= pingInterval.
+--
+-- test/test_websocket.lua covers 1 to 4 and 9 to 11, and the upstream fixes the fork once
+-- carried as its own: the zero-padded 64-bit length (v17), the pong echo and the split
+-- frame header (v18, snap-one/drivers-common-public#11).
 
 COMMON_WEBSOCKET_VER = 18
 
@@ -694,7 +701,11 @@ function WebSocket:Ping()
         self:Close()
       end
     end
-    SetTimer(self.timerPrefix .. "PongResponse", self.pongResponseTimeout * ONE_SECOND, _timer)
+    -- an unanswered PING keeps its deadline: re-arming it on every PING never lets it
+    -- expire when pongResponseTimeout is at least pingInterval
+    if Timer[self.timerPrefix .. "PongResponse"] == nil then
+      SetTimer(self.timerPrefix .. "PongResponse", self.pongResponseTimeout * ONE_SECOND, _timer)
+    end
 
     self:sendToNetwork(pkt)
   end
@@ -733,6 +744,13 @@ function WebSocket:ConnectionChanged(strStatus)
 
   CancelTimer(self.timerPrefix .. "Ping")
   CancelTimer(self.timerPrefix .. "PongResponse")
+
+  -- missed PONGs from a previous connection must not count towards closing this one
+  self.missedPongs = 0
+
+  -- bytes left over from a dropped connection are not part of the new one
+  self.buf = ""
+  self.fragment = nil
 
   if self.connected then
     local pkt = self:MakeHeaders()

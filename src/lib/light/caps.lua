@@ -61,7 +61,8 @@ local DEVICE_FIELDS = {
   feedback = true,
 }
 
-local FADE_FIELDS = { kind = true, curve = true, preOn = true, retimes = true, maxMs = true, own = true, stepMs = true }
+local FADE_FIELDS =
+  { kind = true, curve = true, preOn = true, retimes = true, maxMs = true, minMs = true, own = true, stepMs = true }
 local FEEDBACK_FIELDS = { shows = true, waitMs = true, refresh = true }
 local FADE_KINDS = { device = true, own = true, walk = true }
 local CURVES = { linear = true, smootherstep = true }
@@ -503,6 +504,17 @@ local function fade(errors, f, profile, dims)
         errors[#errors + 1] = "fade.retimes must be true or false; ignored"
       end
     end
+    if f.minMs ~= nil then
+      if whole(f.minMs) and f.minMs > 0 and f.minMs <= out.maxMs then
+        out.minMs = f.minMs
+        if out.preOn then
+          out.preOn = false
+          errors[#errors + 1] = "fade.preOn needs 0-time commands, which fade.minMs rules out; ignored"
+        end
+      else
+        errors[#errors + 1] = "fade.minMs must be a whole number of ms from 1 to fade.maxMs; ignored"
+      end
+    end
   else
     if f.curve ~= nil then
       errors[#errors + 1] = 'fade.curve is for a "device" fade; ignored'
@@ -512,6 +524,9 @@ local function fade(errors, f, profile, dims)
     end
     if f.retimes ~= nil then
       errors[#errors + 1] = 'fade.retimes is for a "device" fade; ignored'
+    end
+    if f.minMs ~= nil then
+      errors[#errors + 1] = 'fade.minMs is for a "device" fade; ignored'
     end
   end
   if kind == "own" then

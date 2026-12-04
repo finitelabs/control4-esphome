@@ -86,6 +86,8 @@ Types.API = 2
 ---   named or not, so a command for one aspect re-times the other's running ramp. False: each aspect keeps its own.
 --- @field maxMs integer|nil The longest rate the proxy may offer; past 999999, the most Composer reads, it is taken as
 ---   999999. Default 65535.
+--- @field minMs integer|nil "device" only. The shortest time the device takes a change: a command that asks less,
+---   0 included, asks this. It rules out preOn. Nil: a command asks the time it is given.
 --- @field own LightOwnFade|nil Required for "own", nil otherwise.
 --- @field stepMs integer|nil "walk" only: the time between steps. Default 100.
 
@@ -138,8 +140,8 @@ Types.API = 2
 --- @field setsColor boolean This command changes the color. With fromOff, only when a held color or an on mode's
 ---   color goes with the on; otherwise the light comes on in the color it kept, and `color` is carried. An off
 ---   with it fades to that color as it goes dark (Dim-To-Warm's Dim color).
---- @field transitionMs integer "device" fades only, else 0. 0 on a preOn. On a stop, the other aspect's time left
----   when a ramp of its own continues.
+--- @field transitionMs integer "device" fades only, else 0. Never below the fade's minMs, else 0 on a preOn. On a
+---   stop, the other aspect's time left when a ramp of its own continues.
 --- @field from LightFrom
 --- @field colorUnchosen boolean The color only follows an on mode (Previous On's, the proxy's follow-up of it,
 ---   Dim-To-Warm's). A device that shows its own list of colors keeps them.

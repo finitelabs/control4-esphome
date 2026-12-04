@@ -6,12 +6,15 @@ declared build secrets.
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
+import preprocess  # noqa: E402
 from preprocess import (  # noqa: E402
     ENCRYPTED_MARKER,
     add_shared_doc_images,
@@ -19,6 +22,7 @@ from preprocess import (  # noqa: E402
     finish_build,
     packaged_driver_names,
     process_file,
+    resolve_build_secrets,
 )
 
 
@@ -272,6 +276,40 @@ class FinishBuildTest(unittest.TestCase):
             '"value"',
             (d / "drivers" / "probe" / "driver.lua").read_text(encoding="utf-8"),
         )
+
+
+class ResolveBuildSecretsTest(unittest.TestCase):
+    def _repo(self, lua):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / ".env.default").write_text(
+            "RBS_PROBE_DC=\nRBS_PROBE_OWN=\n", encoding="utf-8"
+        )
+        build = root / "build" / "oss"
+        (build / "drivers" / "probe").mkdir(parents=True)
+        (build / "drivers" / "probe" / "driver.lua").write_text(lua, encoding="utf-8")
+        return root, build
+
+    def _resolve(self, root, build):
+        env = {"REQUIRE_SECRETS": "1"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+            preprocess, "build_secret", return_value=""
+        ), contextlib.redirect_stdout(io.StringIO()):
+            return resolve_build_secrets(root, build)
+
+    def test_a_tag_build_needs_no_secret_its_files_do_not_hold(self):
+        root, build = self._repo('print("oss")\n')
+        self.assertEqual(
+            self._resolve(root, build), {"RBS_PROBE_DC": "", "RBS_PROBE_OWN": ""}
+        )
+
+    def test_a_tag_build_needs_each_secret_its_files_hold(self):
+        root, build = self._repo('KEY = "__RBS_PROBE_OWN__"\n')
+        with self.assertRaises(SystemExit) as raised:
+            self._resolve(root, build)
+        self.assertIn("RBS_PROBE_OWN", str(raised.exception))
+        self.assertNotIn("RBS_PROBE_DC", str(raised.exception))
 
 
 class CheckBuildSecretsTest(unittest.TestCase):

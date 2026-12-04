@@ -1,8 +1,11 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.10.1
+_commit: v0.10.5
 _src_path: git@github.com:finitelabs/control4-driver-template.git
 cloud_diagnostics: true
 dc_pid: 819
+distributions:
+- oss
+- drivercentral
 embedded_drivers: ''
 extra_build_secrets: ''
 extra_required_checks: proto-schema

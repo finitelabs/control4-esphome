@@ -329,6 +329,10 @@ local static_bindings = {}
 --- @type table<integer, table>
 local static_manifest = {}
 
+--- Other devices' bindings, keyed by device id then binding id, so a driver can read a peer.
+--- @type table<integer, table<integer, table>>
+local peer_bindings = {}
+
 --- @type { provider: integer, providerBinding: integer, consumer: integer, consumerBinding: integer, class: string }[]
 local connections = {}
 
@@ -389,6 +393,10 @@ function C4:Bind(idDeviceProvider, idBindingProvider, idDeviceConsumer, idBindin
       return
     end
   end
+  -- A consumer binding has one provider: Director moves it off any other, as on 4.3.0.
+  dropConnections(function(c)
+    return c.consumer == consumer and c.consumerBinding == idBindingConsumer
+  end)
   connections[#connections + 1] = {
     provider = provider,
     providerBinding = idBindingProvider,
@@ -445,16 +453,18 @@ end
 --- current device here, a controller returns nothing for it.
 function C4:GetBindingsByDevice(deviceId)
   local bindings = {}
+  local sources = { peer_bindings[tonumber(deviceId)] }
   if tonumber(deviceId) == tonumber(C4:GetDeviceID()) then
-    for _, source in ipairs({ static_bindings, dynamic_bindings }) do
-      for _, binding in pairs(source) do
-        bindings[#bindings + 1] = bindingRecord(tonumber(deviceId), binding)
-      end
-    end
-    table.sort(bindings, function(a, b)
-      return a.bindingid < b.bindingid
-    end)
+    sources = { static_bindings, dynamic_bindings }
   end
+  for _, source in ipairs(sources) do
+    for _, binding in pairs(source) do
+      bindings[#bindings + 1] = bindingRecord(tonumber(deviceId), binding)
+    end
+  end
+  table.sort(bindings, function(a, b)
+    return a.bindingid < b.bindingid
+  end)
   return { bindings = bindings }
 end
 
@@ -555,6 +565,17 @@ end
 function ShimResetDynamicBindings()
   clear(dynamic_bindings)
   clear(connections)
+  clear(peer_bindings)
+end
+
+--- Seed another device's bindings, as { id, type, provider, name, class } records.
+--- @param deviceId integer
+--- @param bindings table[]
+function ShimSetDeviceBindings(deviceId, bindings)
+  peer_bindings[deviceId] = {}
+  for _, binding in pairs(bindings or {}) do
+    peer_bindings[deviceId][binding.id] = binding
+  end
 end
 
 --- @type (fun(id: any, request: string, params: table): string|nil)|nil

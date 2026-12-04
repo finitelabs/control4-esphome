@@ -49,7 +49,7 @@ local function update(filenames)
   root[RUNNING] = INSTALLED
   local tcp = F.captureTcpClient()
   local result = {}
-  updater:updateAll("finitelabs/example", filenames, false, false):next(function(updated)
+  updater:updateAll("example-org/example", filenames, false, false):next(function(updated)
     result.updated = updated
   end, function(err)
     result.err = err
