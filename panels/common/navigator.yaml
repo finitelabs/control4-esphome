@@ -1,0 +1,164 @@
+# The Control4 Navigator for an LVGL touch panel: one room's remote on a small wall screen.
+#
+# The screens are not written here. The ESPHome Navigator driver on the controller builds each one from the room
+# (what it watches and listens to, its lights, scenes and thermostats), and the control4_navigator component draws
+# what it is given and sends back what is touched. A panel's own file adds its display and touchscreen.
+#
+# Add the ESPHome Navigator driver to the room and connect it to this device's ESPHome driver.
+
+substitutions:
+  # The name the ESPHome Navigator driver's Panel Name property holds.
+  navigator_name: room
+  timezone: America/Chicago
+  # Where the control4_navigator component is fetched from.
+  navigator_source: github://finitelabs/control4-esphome@main
+
+external_components:
+  - source: ${navigator_source}
+    components: [control4_navigator]
+
+time:
+  - platform: homeassistant
+    id: controller_time
+    timezone: ${timezone}
+
+# A page may name pictures by their addresses: an experience button's icon on the controller, the cover of what is
+# playing on the web. The navigator fetches them with this. A fetch waits no longer than the timeout for a server
+# that does not answer, and the screen waits with it.
+http_request:
+  timeout: 3s
+
+# The words are set in Montserrat with every letter of the Latin core set: accented letters, curly quotes and
+# dashes among them. A letter outside it is swapped for a plain one or left out. For another alphabet, extend
+# these three fonts with its glyph set, where the font has it.
+#
+# The icons the pages use are from Material Design Icons (pictogrammers.com, Apache 2.0). The component names the
+# same glyphs: a new icon is added in both places.
+font:
+  - file: gfonts://Montserrat@500
+    id: navigator_text_small
+    size: 16
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: gfonts://Montserrat@500
+    id: navigator_text
+    size: 20
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: gfonts://Montserrat@500
+    id: navigator_text_large
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: navigator_icons
+    size: 30
+    bpp: 4
+    glyphs: &navigator_glyphs
+      - "\U000F0502" # television
+      - "\U000F075A" # music
+      - "\U000F0335" # lightbulb
+      - "\U000F03D8" # palette
+      - "\U000F0393" # thermostat
+      - "\U000F0425" # power
+      - "\U000F040A" # play
+      - "\U000F03E4" # pause
+      - "\U000F040E" # play-pause
+      - "\U000F04AD" # skip-next
+      - "\U000F04AE" # skip-previous
+      - "\U000F057E" # volume-high
+      - "\U000F0581" # volume-off
+      - "\U000F075E" # volume-minus
+      - "\U000F075D" # volume-plus
+      - "\U000F0141" # chevron-left
+      - "\U000F0142" # chevron-right
+      - "\U000F0143" # chevron-up
+      - "\U000F0140" # chevron-down
+      - "\U000F02DC" # home
+      - "\U000F035C" # menu
+      - "\U000F02FD" # information-outline
+      - "\U000F054D" # undo-variant
+      - "\U000F0503" # television-guide
+      - "\U000F062E" # tune
+      - "\U000F0415" # plus
+      - "\U000F0374" # minus
+      - "\U000F012C" # check
+      - "\U000F12A8" # gesture-tap-button
+      - "\U000F0238" # fire
+      - "\U000F0717" # snowflake
+      - "\U000F0210" # fan
+      - "\U000F00AC" # blinds
+      - "\U000F033E" # lock
+      - "\U000F004D" # arrow-left
+      - "\U000F09DE" # circle-medium
+      - "\U000F01D8" # dots-horizontal
+      - "\U000F01D9" # dots-vertical
+      - "\U000F04DB" # stop
+      - "\U000F068A" # shield-home
+      - "\U000F081A" # door
+      - "\U000F0521" # toggle-switch
+      - "\U000F0236" # filter-variant
+      - "\U000F045F" # rewind
+      - "\U000F0211" # fast-forward
+      - "\U000F0266" # format-color-fill
+      - "\U000F0150" # clock-outline
+      - "\U000F051B" # timer-outline
+      - "\U000F0765" # checkbox-blank-circle
+      - "\U000F0475" # screen-rotation
+  - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: navigator_icons_large
+    size: 46
+    bpp: 4
+    glyphs: *navigator_glyphs
+  # The screen saver's clock, temperature and weather icons, large and holding only what they draw.
+  - file: gfonts://Montserrat@400
+    id: navigator_clock
+    size: 112
+    bpp: 4
+    glyphs: "0123456789:"
+  - file: gfonts://Montserrat@400
+    id: navigator_temperature
+    size: 64
+    bpp: 4
+    glyphs: "0123456789-\u00B0"
+  # The temperature in a thermostat's dial where the dial is small.
+  - file: gfonts://Montserrat@500
+    id: navigator_dial
+    size: 12
+    bpp: 4
+    glyphs: "0123456789-"
+  - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: navigator_weather
+    size: 72
+    bpp: 4
+    glyphs:
+      - "\U000F0599" # weather-sunny
+      - "\U000F0594" # weather-night
+      - "\U000F0595" # weather-partly-cloudy
+      - "\U000F0F31" # weather-night-partly-cloudy
+      - "\U000F0590" # weather-cloudy
+      - "\U000F0591" # weather-fog
+      - "\U000F0597" # weather-rainy
+      - "\U000F0596" # weather-pouring
+      - "\U000F0593" # weather-lightning
+      - "\U000F0598" # weather-snowy
+      - "\U000F067F" # weather-snowy-rainy
+
+# The navigator draws every screen itself: no widgets here keeps ESPHome's placeholder page away.
+lvgl:
+  bg_color: 0x000000
+  widgets: []
+
+control4_navigator:
+  id: navigator
+  name: ${navigator_name}
+  time_id: controller_time
+  icon_font: navigator_icons
+  icon_font_large: navigator_icons_large
+  text_font_small: navigator_text_small
+  text_font: navigator_text
+  text_font_large: navigator_text_large
+  clock_font: navigator_clock
+  temperature_font: navigator_temperature
+  dial_font: navigator_dial
+  weather_font: navigator_weather
