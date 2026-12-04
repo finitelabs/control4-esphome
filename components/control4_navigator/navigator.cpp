@@ -1125,7 +1125,10 @@ void Navigator::draw_saver_pictures_() {
     this->draw_picture_(this->saver_playing_picture_, this->saver_playing_icon_, saver.playing_image, SAVER_PICTURE,
                         false);
   if (shown(this->saver_cover_))
-    this->draw_picture_(this->saver_cover_picture_, this->saver_cover_icon_, saver.playing_art, SAVER_COVER, false);
+    this->draw_song_cover_(this->saver_cover_place_,
+                           saver.playing_title + "\n" + saver.playing_artist + "\n" + saver.playing_album,
+                           this->saver_cover_picture_, this->saver_cover_icon_, saver.playing_art, saver.playing_image,
+                           SAVER_COVER, false);
 }
 
 void Navigator::show_saver_(bool shown_now) {
@@ -1237,6 +1240,9 @@ bool Navigator::parse_(const std::string &json, Page &page) {
     page.media_art = media["art"] | "";
     if (!Pictures::fetchable(page.media_art))
       page.media_art.clear();
+    page.media_icon = media["icon"] | "";
+    if (!Pictures::fetchable(page.media_icon))
+      page.media_icon.clear();
     page.volume = root["volume"] | 0;
     page.muted = root["muted"] | false;
     for (JsonVariant control : can)
@@ -1458,8 +1464,7 @@ void Navigator::update_nav_() {
     this->words_(this->nav_now_under_, under);
     set_hidden(this->nav_now_under_, under.empty());
     lv_label_set_text(this->nav_now_icon_, glyph(page.now_state == "paused" ? "pause" : "play"));
-    this->draw_picture_(this->nav_now_picture_, this->nav_now_icon_,
-                        page.now_art.empty() ? page.now_image : page.now_art, NOW_PICTURE, false);
+    this->draw_now_cover_(page);
   }
   for (size_t i = 0; i < page.rows.size() && i < this->rows_.size(); i++)
     this->update_row_(i);
@@ -1937,7 +1942,8 @@ void Navigator::settle_slider_() {
   }
 }
 
-void Navigator::draw_picture_(lv_obj_t *picture, lv_obj_t *icon, const std::string &url, int32_t box, bool cover) {
+bool Navigator::draw_picture_(lv_obj_t *picture, lv_obj_t *icon, const std::string &url, int32_t box, bool cover,
+                              bool keep) {
   const Picture *held = this->pictures_.want(url, box, cover);
   const void *drawn = lv_image_get_src(picture);
   if (held != nullptr && held->state == Picture::State::READY) {
@@ -1945,13 +1951,41 @@ void Navigator::draw_picture_(lv_obj_t *picture, lv_obj_t *icon, const std::stri
       lv_image_set_src(picture, &held->image);
     set_hidden(picture, false);
     set_hidden(icon, true);
-  } else if (drawn == nullptr || held == nullptr || held->state == Picture::State::FAILED) {
+    return true;
+  }
+  if (!keep || drawn == nullptr || held == nullptr || held->state == Picture::State::FAILED) {
     // There is nothing to draw, so the icon stands. A picture on its way leaves the last one up until it is here.
     if (drawn != nullptr)
       lv_image_set_src(picture, nullptr);
     set_hidden(picture, true);
     set_hidden(icon, false);
   }
+  return false;
+}
+
+/// A cover of what is playing. A new song's cover takes a moment to come, and the last song's is not left up meanwhile:
+/// the source's own picture stands in for it until it is here, and when there is none. A new address for the same
+/// song, as a source that names its cover afresh on each change gives, leaves the cover up until the new one is here.
+void Navigator::draw_song_cover_(CoverPlace &place, const std::string &song, lv_obj_t *picture, lv_obj_t *icon,
+                                 const std::string &art, const std::string &stand_in, int32_t box, bool cover) {
+  if (song != place.song) {
+    place.song = song;
+    place.waiting = true;
+  }
+  const Picture *held = this->pictures_.want(art, box, cover);
+  const bool lacking = held == nullptr || held->state == Picture::State::FAILED;
+  const bool ready = !lacking && held->state == Picture::State::READY;
+  // The source's picture is a small one even where it stands in for a cover: only one cover is held at a time.
+  const bool stand = lacking || (place.waiting && !ready && art != stand_in);
+  if (this->draw_picture_(picture, icon, stand ? stand_in : art, box, stand ? false : cover, !place.waiting))
+    place.waiting = false;
+}
+
+/// The cover in the bar for what is playing, or the source's picture where it has none.
+void Navigator::draw_now_cover_(const Page &page) {
+  this->draw_song_cover_(this->now_cover_place_, page.now_title + "\n" + page.now_artist + "\n" + page.now_source,
+                         this->nav_now_picture_, this->nav_now_icon_, page.now_art, page.now_image, NOW_PICTURE,
+                         false);
 }
 
 /// A row's text, unless its picture is up with a badge that says it already.
@@ -1978,9 +2012,7 @@ void Navigator::draw_pictures_() {
     return;
   }
   if (this->nav_page_.has_now)
-    this->draw_picture_(this->nav_now_picture_, this->nav_now_icon_,
-                        this->nav_page_.now_art.empty() ? this->nav_page_.now_image : this->nav_page_.now_art,
-                        NOW_PICTURE, false);
+    this->draw_now_cover_(this->nav_page_);
   for (size_t i = 0; i < this->rows_.size() && i < this->nav_page_.rows.size(); i++) {
     const RowWidgets &widgets = this->rows_[i];
     if (widgets.picture == nullptr)
@@ -1994,7 +2026,10 @@ void Navigator::draw_pictures_() {
 void Navigator::draw_cover_() {
   if (this->player_layout_ < 1)
     return;
-  this->draw_picture_(this->player_cover_picture_, this->player_cover_icon_, this->page_.media_art, this->cover_, true);
+  const Page &page = this->page_;
+  this->draw_song_cover_(this->player_cover_place_, page.media_title + "\n" + page.media_artist + "\n" + page.media_album,
+                         this->player_cover_picture_, this->player_cover_icon_, page.media_art, page.media_icon,
+                         this->cover_, true);
   this->frame_cover_();
 }
 

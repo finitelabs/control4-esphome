@@ -71,7 +71,7 @@ local Shades = require("esphome.navigator.shades")
 --- @field rooms? boolean Whether the title can be touched to move the panel to another room.
 --- @field strip? NavigatorStripItem[] What sits in a strip under the page's title: tabs, a scope, a filter.
 --- @field state? string
---- @field media? { title: string, artist: string, album: string, art?: string }
+--- @field media? { title: string, artist: string, album: string, art?: string, icon?: string }
 --- @field volume? integer
 --- @field muted? boolean
 --- @field can? string[]
@@ -1779,6 +1779,7 @@ function Navigator:playerPage()
       artist = media:state("media_artist") or "",
       album = media:state("media_album_name") or "",
       art = Pictures.address(media:state("entity_picture"), true) or self:sourcePicture(),
+      icon = self:sourcePicture(),
     },
     volume = volume,
     muted = muted,

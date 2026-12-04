@@ -1053,6 +1053,11 @@ T.eq(
   page().media.art,
   "https://art.example/cover.jpg"
 )
+T.eq(
+  "with the source's picture beside it, to stand in while a new song's cover comes",
+  page().media.icon,
+  "http://192.0.2.10/driver/my-music/icons/device_300.png"
+)
 act("home")
 T.eq("home shows the song along its bottom", page().now.title, "Song")
 T.eq("with its artist", page().now.artist, "Singer")

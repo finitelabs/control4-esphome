@@ -99,8 +99,8 @@ struct Page {
   /// The address of the picture of the source that is on, and of the cover of what it plays.
   std::string now_image, now_art;
   std::string state, media_title, media_artist, media_album;
-  /// The address of the cover of what is playing.
-  std::string media_art;
+  /// The address of the cover of what is playing, and of the source's own picture, which stands in for it.
+  std::string media_art, media_icon;
   int volume{0};
   bool muted{false};
   std::vector<std::string> can;
@@ -123,6 +123,13 @@ struct RowWidgets {
   lv_obj_t *badge{nullptr};
   /// The knob of a row's slider that carries its level, and the level in it.
   lv_obj_t *knob{nullptr}, *knob_label{nullptr};
+};
+
+/// Where a cover of what is playing is drawn, and the song it is drawn for.
+struct CoverPlace {
+  std::string song;
+  /// Nothing has been drawn for the song yet, so the last song's picture may not stay up.
+  bool waiting{false};
 };
 
 /// What an item of the strip is drawn with.
@@ -218,8 +225,13 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void draw_saver_pictures_();
   void show_saver_(bool shown);
   void pending_(lv_obj_t *spinner, uint32_t duration);
-  /// Draw the picture at an address where a row's icon is, or the cover on the player, once it is held.
-  void draw_picture_(lv_obj_t *picture, lv_obj_t *icon, const std::string &url, int32_t box, bool cover);
+  /// Draw the picture at an address where a row's icon is, or the cover on the player, once it is held: true when it
+  /// is up. Until it is, the last picture drawn stays up when `keep` is set.
+  bool draw_picture_(lv_obj_t *picture, lv_obj_t *icon, const std::string &url, int32_t box, bool cover,
+                     bool keep = true);
+  void draw_now_cover_(const Page &page);
+  void draw_song_cover_(CoverPlace &place, const std::string &song, lv_obj_t *picture, lv_obj_t *icon,
+                        const std::string &art, const std::string &stand_in, int32_t box, bool cover);
   void draw_pictures_();
   void show_text_(size_t index);
   void draw_cover_();
@@ -277,6 +289,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   bool was_connected_{false};
   uint32_t last_tick_{0};
   uint32_t last_repeat_{0};
+  CoverPlace player_cover_place_, now_cover_place_, saver_cover_place_;
   uint32_t connection_changed_at_{0};
   uint32_t idle_home_at_{0};
   /// The slider last let go, and when. It keeps the value it was dragged to while the controller catches up, and then

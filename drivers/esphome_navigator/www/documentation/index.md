@@ -296,10 +296,11 @@ project's rooms under their floors, and picking one moves the panel there. See
 
 While the room has something on, a bar along the bottom of the room's page,
 Watch and Listen shows what is playing: the title with the artist under it, and
-its cover. When a source does not say what it plays, the bar shows the source's
-name and picture. A touch on it opens the player, which has the room's power
-button. Lighting, Shades, Comfort and Security leave the bar out to keep the
-screen for their devices.
+its cover. A new song shows the source's picture until its cover arrives. When a
+source does not say what it plays, the bar shows the source's name and picture.
+A touch on it opens the player, which has the room's power button. Lighting,
+Shades, Comfort and Security leave the bar out to keep the screen for their
+devices.
 
 ## The Menu
 
