@@ -151,7 +151,7 @@
     <has_single_setpoint>False</has_single_setpoint>
     <hvac_modes>Off,Heat,Cool,Auto,Fan Only,Dry</hvac_modes>
     <hvac_states>Off,Heating,Cooling,Idle,Drying,Fan Only</hvac_states>
-    <fan_modes>Auto,On,Off,Low,Medium,Middle,High,Focus,Diffuse,Quiet</fan_modes>
+    <fan_modes/>
     <fan_states/>
     <hold_modes>Off,Until Next,Permanent</hold_modes>
     <humidity_modes/>
