@@ -930,6 +930,11 @@ void Navigator::loop() {
   // Left alone long enough, the panel shows the screen saver until it is touched.
   const uint32_t after = this->page_.saver.after;
   this->tick_calibration_(now);
+  // A player that does not come in time is not waited for.
+  if (this->saver_waits_ && now - this->saver_waits_at_ > PAGE_WAIT) {
+    this->saver_waits_ = false;
+    this->show_saver_(false);
+  }
   if (!connected || !this->has_page_ || after == 0 || this->calib_ != nullptr) {
     this->show_saver_(false);
   } else if (shown(this->saver_)) {
@@ -1657,8 +1662,13 @@ void Navigator::show_(View view) {
 
 /// Show the page: the player, or its grid or list.
 void Navigator::render_() {
-  this->show_(this->has_page_ && this->page_.kind == "player" ? View::PLAYER : View::NAV);
+  const bool player = this->has_page_ && this->page_.kind == "player";
+  this->show_(player ? View::PLAYER : View::NAV);
   this->calibrate_(this->has_page_ && this->page_.kind == "calibrate");
+  if (player && this->saver_waits_) {
+    this->saver_waits_ = false;
+    this->show_saver_(false);
+  }
 }
 
 void Navigator::rebuild_nav_(bool keep_scroll) {
@@ -2741,8 +2751,12 @@ void Navigator::handle_(lv_event_code_t code, lv_obj_t *target) {
       this->show_saver_(false);
       break;
     case CTL_SAVER_MEDIA:
-      if (shown(this->saver_)) {
+      // The saver stays up until the player comes, so the page under it never shows in between.
+      if (shown(this->saver_) && this->page_.kind == "player") {
         this->show_saver_(false);
+      } else if (shown(this->saver_) && !this->saver_waits_) {
+        this->saver_waits_ = true;
+        this->saver_waits_at_ = millis();
         this->send_("select", {{"id", "player"}});
       }
       break;

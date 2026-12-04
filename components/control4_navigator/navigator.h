@@ -392,6 +392,9 @@ class Navigator : public Component, public api::CustomAPIDevice {
       *saver_cover_title_{nullptr}, *saver_cover_artist_{nullptr}, *saver_cover_album_{nullptr};
   lv_obj_t *saver_weather_line_{nullptr};
   std::string saver_sky_text_, saver_playing_text_, saver_weather_text_;
+  /// Whether a touch on what is playing asked for the player, which the saver stays up for, and since when.
+  bool saver_waits_{false};
+  uint32_t saver_waits_at_{0};
   /// Whether the saver's column was last placed over a cover, or -1 before it is placed.
   int8_t saver_column_covered_{-1};
 };
