@@ -1,4 +1,4 @@
-<!-- Copyright 2026 Finite Labs, LLC. All rights reserved. -->
+<!-- Copyright 2026 Finite Labs, LLC. Licensed under the GNU AGPL-3.0. -->
 
 <style>
 @media print {

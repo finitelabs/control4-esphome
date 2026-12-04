@@ -349,6 +349,15 @@ ships or uploads readable. Only `driver.lua` is encrypted, so any other file a
 driver loads from its `.c4z` stays readable. An `oss` build is encrypted only
 when it substitutes a build secret.
 
+The repo is under the GNU AGPL-3.0, and its copyright notices say so: each
+`driver.xml`'s `<copyright>` and the first line of each driver's documentation
+read `Copyright <year> <holder>. Licensed under the GNU AGPL-3.0.` The `oss`
+build keeps them and ships `LICENSE` at the root of every `.c4z`. The
+DriverCentral edition is licensed separately, so its build ends each notice
+`All rights reserved.` in place of the AGPL and ships no `LICENSE`.
+`make package` fails an `oss` package without the license or a `<copyright>`
+that names it, and a DriverCentral package with any file that names the AGPL.
+
 ## Writing Tests
 
 A test is a plain Lua script in `test/`, named `test_*.lua`, run by `make test`
