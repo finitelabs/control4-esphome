@@ -271,6 +271,14 @@ function C.run(T, rig)
   local device = probe.device
   local setpointKinds = kinds(device)
 
+  T.section(name .. ": the proxy offers the device's own fan and humidity modes, and none it lacks")
+  C.case(T, name, function()
+    local h = fresh(rig)
+    T.eq(name .. ": its fan modes", h.proxy:shownModes("fan"), device.fanModes)
+    T.eq(name .. ": its humidity modes", h.proxy:shownModes("humidity"), device.humidityModes)
+    finish(h)
+  end)
+
   T.section(name .. ": every resolution told is one the proxy takes, and no finer than it shows")
   C.case(T, name, function()
     local h = fresh(rig)

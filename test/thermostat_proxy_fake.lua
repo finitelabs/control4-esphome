@@ -9,6 +9,8 @@
 ---   KELVIN.
 --- - Each CONNECTION true is answered with SET_PRESETS (the presets it holds) and an empty SET_EVENTS.
 --- - It takes no hold mode beyond Off until ALLOWED_HOLD_MODES_CHANGED.
+--- - Its fan and humidity mode lists are driver.xml's fan_modes and humidity_modes until a non-empty
+---   ALLOWED_FAN_MODES_CHANGED or ALLOWED_HUMIDITY_MODES_CHANGED replaces them. An empty one changes nothing.
 ---
 --- It is the driver's library-independent view of the proxy: it knows no lib.thermostat internals.
 
@@ -28,6 +30,7 @@ P.SCALE_VARIABLE = 1100
 --- @field scale "C"|"F"|nil The scale last told.
 --- @field caps table<string, string> The dynamic capabilities, merged.
 --- @field holdModes string[]|nil
+--- @field modes table<"fan"|"humidity", string[]> The fan and humidity mode lists told, once told.
 --- @field presets string What SET_PRESETS carries at each connection.
 --- @field unreadableUntil integer|nil
 --- @field prior { send: function, bound: function, variable: function } The C4 methods it replaced.
@@ -41,7 +44,8 @@ Proxy.__index = Proxy
 --- @return ThermostatFakeProxy
 function P.install(clock, opts)
   opts = opts or {}
-  local p = setmetatable({ clock = clock, notes = {}, vars = {}, caps = {}, presets = opts.presets or "" }, Proxy)
+  local p =
+    setmetatable({ clock = clock, notes = {}, vars = {}, caps = {}, modes = {}, presets = opts.presets or "" }, Proxy)
   for id, value in pairs(opts.variables or {}) do
     p.vars[tostring(id)] = value
   end
@@ -108,6 +112,23 @@ function Proxy:_setVar(id, value)
   end)
 end
 
+--- @param csv string|nil
+--- @return string[]
+local function split(csv)
+  local out = {}
+  for item in tostring(csv or ""):gmatch("[^,]+") do
+    out[#out + 1] = item
+  end
+  return out
+end
+
+--- The fan or humidity modes the proxy offers.
+--- @param kind "fan"|"humidity"
+--- @return string[]
+function Proxy:shownModes(kind)
+  return self.modes[kind] or split(C4:GetCapabilityById(P.PROXY_DEVICE, kind .. "_modes"))
+end
+
 --- @private
 --- @param cmd string
 --- @param params any
@@ -136,9 +157,11 @@ function Proxy:_heard(cmd, params)
       self.caps[k] = v
     end
   elseif cmd == "ALLOWED_HOLD_MODES_CHANGED" then
-    self.holdModes = {}
-    for mode in tostring(copy.MODES or ""):gmatch("[^,]+") do
-      self.holdModes[#self.holdModes + 1] = mode
+    self.holdModes = split(copy.MODES)
+  elseif cmd == "ALLOWED_FAN_MODES_CHANGED" or cmd == "ALLOWED_HUMIDITY_MODES_CHANGED" then
+    local list = split(copy.MODES)
+    if #list > 0 then
+      self.modes[cmd == "ALLOWED_FAN_MODES_CHANGED" and "fan" or "humidity"] = list
     end
   end
 end
