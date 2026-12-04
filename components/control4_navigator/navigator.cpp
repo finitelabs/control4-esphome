@@ -2504,9 +2504,10 @@ void Navigator::build_player_() {
   lv_obj_align(this->player_volume_, LV_ALIGN_LEFT_MID, GAP + 68 + 56 + 22, 0);
   lv_slider_set_range(this->player_volume_, 0, 100);
   this->player_volume_label_ = this->label_(volume, this->medium_(), this->palette_->text_soft, "");
-  lv_obj_set_width(this->player_volume_label_, 44);
-  lv_obj_set_style_text_align(this->player_volume_label_, LV_TEXT_ALIGN_RIGHT, 0);
-  lv_obj_align(this->player_volume_label_, LV_ALIGN_RIGHT_MID, -GAP, 0);
+  // The level sits in the middle of the space right of the plus.
+  lv_obj_set_width(this->player_volume_label_, GAP + 50);
+  lv_obj_set_style_text_align(this->player_volume_label_, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(this->player_volume_label_, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_flag(this->player_, LV_OBJ_FLAG_HIDDEN);
 }
 
