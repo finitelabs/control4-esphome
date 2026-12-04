@@ -1,6 +1,7 @@
 --- The light library's contract: what a Light V2 driver gives the library and what it gets back.
 ---
---- A driver states its proxy surface once (LightProfile), writes an adapter for its transport
+--- A driver states its proxy surface once, in driver.xml's capabilities and what they can't hold
+--- (LightProfile), writes an adapter for its transport
 --- (LightAdapter), declares the facts of each device it connects to (LightDevice) and hands the light
 --- every device state (LightReport). The library owns everything the proxy and the links are told.
 ---
@@ -15,7 +16,7 @@ local Types = {}
 
 --- The contract's version. A profile names it, and Light.new raises on any other.
 --- @type integer
-Types.API = 1
+Types.API = 2
 
 -----------------------------------------------------------------------------------------------------
 -- Values
@@ -43,7 +44,7 @@ Types.API = 1
 --- @field maxK integer
 
 -----------------------------------------------------------------------------------------------------
--- The profile: the driver's proxy surface, static
+-- The profile: what driver.xml's capabilities can't hold, static
 -----------------------------------------------------------------------------------------------------
 
 --- The three Button Link bindings, by id.
@@ -52,27 +53,16 @@ Types.API = 1
 --- @field toggle integer
 --- @field bottom integer
 
---- What the driver offers the proxy, the same for every device it connects to. Light.new checks it once,
---- and the build writes driver.xml's light capabilities from it. Every boolean defaults to false.
+--- What the driver gives Light.new: what driver.xml's capabilities can't hold. Every other fact of the proxy
+--- surface is driver.xml's, and the library reads it from there (LightCaps).
 --- @class LightProfile
 --- @field api integer Must equal Types.API.
 --- @field proxy integer|nil The light_v2 proxy binding. Default 5001.
---- @field links LightLinks|nil The Button Link bindings (has_button_events); nil: none.
---- @field dims boolean|nil
---- @field color boolean|nil
---- @field cct LightCctRange|boolean|nil A range: every device has it. true: each device names its own.
---- @field known boolean|nil Every device is as the profile says: its capabilities never change at runtime.
---- @field fades boolean|nil Some device can fade: stops, click and hold rates, color_rate_behavior 1.
---- @field maxMs integer|nil The longest rate the static capabilities offer, for every device: 1 to 999999, the most
----   Composer reads. Default 65535.
---- @field defaultOn boolean|nil supports_default_on. Without it an ON with no on mode resumes at the device's level.
---- @field scenes boolean|nil Advanced Lighting Scenes.
---- @field onModes boolean|nil The brightness and color on modes.
---- @field flash boolean|nil Scene flash elements (disable_flash false).
---- @field extras boolean|nil has_extras. The driver sends EXTRAS_* and handles EXTRA_SET itself.
---- @field loadGroups boolean|nil load_group_support: the light joins Control4 load groups, takes their commands, and
----   hands its own on, off, level and button commands to a group that keeps it in sync. It is also a member of
----   group drivers built on lib.light.group: it takes their decided commands and tells them what it shows.
+--- @field links LightLinks|nil The Button Link bindings; has_button_events and has_leds are True with them. nil: none.
+--- @field known boolean|nil Every device is as driver.xml says: its capabilities never change at runtime.
+--- @field color boolean|nil Not known only: some device has color. A known light's is driver.xml's supports_color.
+--- @field cct LightCctRange|boolean|nil Not known only: a range every device has, or true: each device names its
+---   own. A known light's is driver.xml's supports_color_correlated_temperature and its range.
 
 -----------------------------------------------------------------------------------------------------
 -- The device: the facts of one connection
@@ -108,7 +98,8 @@ Types.API = 1
 ---   is out (false only where a refresh re-enumerates the device).
 
 --- The facts of one connection, given to light:declare before its first report and again on any change.
---- A device offers no more than the profile: a capability beyond it is dropped and an error logged.
+--- A device offers no more than the proxy surface (LightCaps): a capability beyond it is dropped and an error
+--- logged.
 --- @class LightDevice
 --- @field dims boolean
 --- @field color boolean
@@ -117,7 +108,7 @@ Types.API = 1
 ---   with an off, so such a color is told, not sent, and the next on carries it.
 --- @field levelSteps integer|nil The device's brightness steps from off to full. Default 255.
 --- @field fade LightFade|nil Default: a "device" fade with every default, or an "own" fade of 0/0/0 under a
----   profile without fades, where any other fade is dropped with an error.
+---   surface without fades, where any other fade is dropped with an error.
 --- @field feedback LightFeedback|nil Default: every default.
 
 -----------------------------------------------------------------------------------------------------
@@ -213,12 +204,11 @@ Types.API = 1
 -----------------------------------------------------------------------------------------------------
 --
 -- Light.new(adapter, profile): Light
---   Once, at the driver chunk's top level, where the build finds it: the build loads the chunk and writes
---   driver.xml's light capabilities from the profile, beside any capability the driver keeps. driver.xml
---   carries none of the light's capability keys itself. Just above its capabilities element it carries
---   "<!-- The light's capabilities are the build's, written from the profile the driver gives Light.new. -->",
---   and the build stops without it. Raises on a profile.api other than Types.API, a
---   profile field of the wrong type, or an adapter without send, refresh and show.
+--   Once, at the driver chunk's top level. Raises on a profile.api other than Types.API, a profile field
+--   driver.xml holds, a profile that fails its checks, or an adapter without send, refresh and show.
+--   driver.xml declares every light capability itself. The library reads them from its proxy with
+--   C4:GetCapabilityById the first time it needs them, from OnDriverInit on, and holds them to its checks: an
+--   error is logged, and capabilities that leave no light to run leave it taking nothing.
 --
 -- values:restoreValues()
 --   From OnDriverInit, as for any driver with variables: the library writes the Connected variable, and only
@@ -278,6 +268,24 @@ Types.API = 1
 -----------------------------------------------------------------------------------------------------
 -- The library's own shapes
 -----------------------------------------------------------------------------------------------------
+
+--- The whole proxy surface: the driver's profile and what driver.xml's capabilities hold, checked, with its
+--- defaults filled. Every boolean defaults to false.
+--- @class LightCaps : LightProfile
+--- @field dims boolean dimmer.
+--- @field color boolean supports_color for a known light, else the profile's.
+--- @field cct LightCctRange|boolean|nil supports_color_correlated_temperature and its range for a known light, else
+---   the profile's.
+--- @field fades boolean color_rate_behavior 1: some device can fade, with stops and click and hold rates.
+--- @field maxMs integer brightness_rate_max: the longest rate offered, 1 to 999999, the most Composer reads.
+--- @field defaultOn boolean supports_default_on. Without it an ON with no on mode resumes at the device's level.
+--- @field scenes boolean advanced_scene_support: Advanced Lighting Scenes.
+--- @field onModes boolean brightness_on_mode_preset or color_on_mode_preset: the brightness and color on modes.
+--- @field flash boolean disable_flash False: scene flash elements.
+--- @field extras boolean has_extras. The driver sends EXTRAS_* and handles EXTRA_SET itself.
+--- @field loadGroups boolean load_group_support: the light joins Control4 load groups, takes their commands, and
+---   hands its own on, off, level and button commands to a group that keeps it in sync. It is also a member of
+---   group drivers built on lib.light.group: it takes their decided commands and tells them what it shows.
 
 --- @alias LightIntentKind "on"|"off"|"toggle"|"level"|"color"|"stopLevel"|"stopColor"|"stop"
 --- @alias LightSource "proxy"|"button"|"scene"

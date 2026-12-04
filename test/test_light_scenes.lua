@@ -265,24 +265,20 @@ local function rewriteCapabilities()
     end
   end
 end
--- The light capabilities the build writes into driver.xml, from the profile the driver's chunk makes its light with.
+-- The light capabilities the driver's driver.xml declares.
 local built
 local function builtCapabilities()
   if not built then
-    local made = require("lib.light").made
-    if #made == 0 then
-      dofile(DRIVER)
-    end
-    built = {}
-    for _, cap in ipairs(require("lib.light.caps").static(made[#made].profile)) do
-      local value = cap.value
-      built[cap.key] = type(value) == "boolean" and (value and "True" or "False") or tostring(value)
-    end
+    local file = assert(io.open(HERE .. "/../drivers/esphome_light/driver.xml", "r"))
+    built = require("c4_fixtures").capabilities(file:read("*a"))
+    file:close()
   end
   return built
 end
 
---- Tell the modeled proxy capabilities, or put it on the built driver.xml's with none.
+ShimSetCapabilities(builtCapabilities())
+
+--- Tell the modeled proxy capabilities, or put it on driver.xml's with none.
 local function showCapabilities(caps)
   if caps == nil then
     for _, key in ipairs(CAPABILITY_KEYS) do

@@ -37,15 +37,8 @@ local light = Light.new(adapter, {
   api = Types.API,
   proxy = PROXY_BINDING,
   links = { top = 300, toggle = 301, bottom = 302 },
-  dims = true,
   color = true,
   cct = true,
-  fades = true,
-  defaultOn = true,
-  scenes = true,
-  onModes = true,
-  flash = true,
-  loadGroups = true,
 })
 
 -- The entity the light last listed; nil until its first report since a load, bind or disconnect.

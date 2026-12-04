@@ -1759,6 +1759,29 @@ function C4:GetDevicesByC4iName(c4iName)
   return found
 end
 
+-- C4:GetCapabilityById answers a proxy's static capabilities, each as driver.xml declares it: the element's text, a
+-- nested element's inner XML, and "" for one driver.xml lacks. A notify's dynamic capabilities never change it.
+
+--- @type table<string, string>
+local shim_capabilities = {}
+
+--- @param capabilities table<string, string>|nil The driver.xml capabilities C4:GetCapabilityById answers, by name.
+function ShimSetCapabilities(capabilities)
+  shim_capabilities = capabilities or {}
+end
+
+--- @return table<string, string>
+function ShimCapabilities()
+  return shim_capabilities
+end
+
+function C4:GetCapabilityById(deviceId, name)
+  if deviceId == nil or name == nil then
+    error("Not enough arguments passed (expected 2: devId, name)", 2)
+  end
+  return shim_capabilities[tostring(name)] or ""
+end
+
 local shim_room = 1
 --- The room this driver is in, for C4:RoomGetId.
 function ShimSetRoom(roomId)

@@ -22,6 +22,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Fixed an ESPHome thermostat set to Celsius in a Fahrenheit project switching
+  back to Fahrenheit after a driver update or a controller restart. The
+  thermostat now keeps the scale chosen in Navigator.
+- Fixed an ESPHome thermostat listing its HVAC and fan modes in a different
+  order each time it connected. They now follow the device's own order.
 - Fixed an ESPHome thermostat setting aside a remote ESPHome temperature sensor
   after its Remote Temperature Timeout when the room held steady. The sensor now
   sends its reading again each time the device reports, at most every two
