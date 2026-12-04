@@ -7,8 +7,7 @@
 #include <cstring>
 #include <iterator>
 
-// LVGL's own list of the pictures it has decoded, and what a hit test is asked, which lvgl.h leaves out.
-#include "core/lv_obj_event_private.h"
+// LVGL's own list of the pictures it has decoded, which lvgl.h leaves out.
 #include "misc/cache/instance/lv_image_cache.h"
 
 #include "esphome/components/api/api_server.h"
@@ -110,7 +109,6 @@ static const int32_t SAVER_COVER = 120;
 static const int32_t NOW_STRIP = NOW_BAR + 2 * GAP + 2;
 static const int32_t TRANSPORT = 76;
 static const int32_t VOLUME_BAR = 64;
-static const int32_t VOLUME_BUTTON = 52;
 /// The transport's buttons at their widest, and its play and pause button.
 static const int32_t TRANSPORT_BUTTON = 84;
 static const int32_t TOGGLE_WIDTH = 110;
@@ -311,22 +309,6 @@ static const char *key_name(intptr_t control) {
 static bool repeats(intptr_t control) {
   return control == CTL_VOLUME_DOWN || control == CTL_VOLUME_UP || (control >= CTL_KEY_UP && control <= CTL_KEY_RIGHT) ||
          control == CTL_KEY_CHANNEL_UP || control == CTL_KEY_CHANNEL_DOWN || (control >= CTL_MINUS && control < CTL_SLIDER);
-}
-
-/// Let a button take a touch anywhere below it, down `below` pixels, but none beside or above it, where a neighbor of
-/// its own or a row above it is.
-static void reach_down(lv_obj_t *button, int32_t below) {
-  lv_obj_set_ext_click_area(button, below);
-  lv_obj_add_flag(button, LV_OBJ_FLAG_ADV_HITTEST);
-  lv_obj_add_event_cb(
-      button,
-      [](lv_event_t *event) {
-        lv_hit_test_info_t *info = lv_event_get_hit_test_info(event);
-        lv_area_t area;
-        lv_obj_get_coords(lv_event_get_target_obj(event), &area);
-        info->res = info->point->x >= area.x1 && info->point->x <= area.x2 && info->point->y >= area.y1;
-      },
-      LV_EVENT_HIT_TEST, nullptr);
 }
 
 /// Show or hide an object. LVGL redraws an object shown again even when it was never hidden, so one already as asked
@@ -2191,35 +2173,29 @@ void Navigator::build_player_() {
   this->player_next_ = this->icon_button_(transport, CTL_NEXT, "next", "next");
   lv_obj_set_size(this->player_toggle_, TOGGLE_WIDTH, TRANSPORT);
 
-  // The volume: steps always, and a slider where the room can be set to a level. Its row runs on to the screen's edge,
-  // and its buttons take a touch anywhere below them: a quick tap at the foot of the screen lands under them.
+  // The volume: steps always, and a slider where the room can be set to a level.
   lv_obj_t *volume = this->box_(this->player_);
-  lv_obj_set_size(volume, w, VOLUME_BAR + GAP);
-  lv_obj_align(volume, LV_ALIGN_BOTTOM_MID, 0, 0);
-  const int32_t middle = -GAP / 2;
-  const int32_t below = GAP + (VOLUME_BAR - VOLUME_BUTTON) / 2;
+  lv_obj_set_size(volume, w, VOLUME_BAR);
+  lv_obj_align(volume, LV_ALIGN_BOTTOM_MID, 0, -GAP);
   lv_obj_t *mute = this->button_(volume, CTL_MUTE, "mute");
-  lv_obj_set_size(mute, 60, VOLUME_BUTTON);
-  lv_obj_align(mute, LV_ALIGN_LEFT_MID, GAP, middle);
-  reach_down(mute, below);
+  lv_obj_set_size(mute, 60, 52);
+  lv_obj_align(mute, LV_ALIGN_LEFT_MID, GAP, 0);
   this->player_mute_icon_ = this->icon_(mute, "volume", this->palette_->text);
   lv_obj_center(this->player_mute_icon_);
   lv_obj_t *down = this->icon_button_(volume, CTL_VOLUME_DOWN, "volume_down", "minus");
-  lv_obj_set_size(down, 56, VOLUME_BUTTON);
-  lv_obj_align(down, LV_ALIGN_LEFT_MID, GAP + 68, middle);
-  reach_down(down, below);
+  lv_obj_set_size(down, 56, 52);
+  lv_obj_align(down, LV_ALIGN_LEFT_MID, GAP + 68, 0);
   lv_obj_t *up = this->icon_button_(volume, CTL_VOLUME_UP, "volume_up", "plus");
-  lv_obj_set_size(up, 56, VOLUME_BUTTON);
-  lv_obj_align(up, LV_ALIGN_RIGHT_MID, -(GAP + 50), middle);
-  reach_down(up, below);
+  lv_obj_set_size(up, 56, 52);
+  lv_obj_align(up, LV_ALIGN_RIGHT_MID, -(GAP + 50), 0);
   this->player_volume_ = this->slider_(volume, CTL_VOLUME, "volume");
   lv_obj_set_width(this->player_volume_, w - (GAP + 68 + 56 + 22) - (GAP + 50 + 56 + 22));
-  lv_obj_align(this->player_volume_, LV_ALIGN_LEFT_MID, GAP + 68 + 56 + 22, middle);
+  lv_obj_align(this->player_volume_, LV_ALIGN_LEFT_MID, GAP + 68 + 56 + 22, 0);
   lv_slider_set_range(this->player_volume_, 0, 100);
   this->player_volume_label_ = this->label_(volume, this->medium_(), this->palette_->text_soft, "");
   lv_obj_set_width(this->player_volume_label_, 44);
   lv_obj_set_style_text_align(this->player_volume_label_, LV_TEXT_ALIGN_RIGHT, 0);
-  lv_obj_align(this->player_volume_label_, LV_ALIGN_RIGHT_MID, -GAP, middle);
+  lv_obj_align(this->player_volume_label_, LV_ALIGN_RIGHT_MID, -GAP, 0);
   lv_obj_add_flag(this->player_, LV_OBJ_FLAG_HIDDEN);
 }
 
