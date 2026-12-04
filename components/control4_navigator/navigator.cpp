@@ -729,6 +729,9 @@ void Navigator::build_ui_() {
   this->nav_body_ = this->box_(this->nav_);
   lv_obj_set_width(this->nav_body_, lv_pct(100));
   lv_obj_align(this->nav_body_, LV_ALIGN_TOP_MID, 0, HEADER);
+  // LVGL scrolls only what a press lands on or one of its parents. The body takes the presses its rows let through,
+  // or a drag on rows that take no touch would land on the screen behind and scroll nothing.
+  lv_obj_add_flag(this->nav_body_, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(this->nav_body_, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(this->nav_body_, LV_DIR_VER);
   lv_obj_set_style_bg_opa(this->nav_body_, LV_OPA_50, LV_PART_SCROLLBAR);
@@ -1929,6 +1932,7 @@ void Navigator::build_pill_(size_t index) {
     // The pills run across the top of the page, and scroll across where there are more than fit.
     this->pill_bar_ = this->box_(this->nav_body_);
     lv_obj_set_size(this->pill_bar_, width() - 2 * GAP, PILL);
+    lv_obj_add_flag(this->pill_bar_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(this->pill_bar_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(this->pill_bar_, LV_DIR_HOR);
     lv_obj_set_scrollbar_mode(this->pill_bar_, LV_SCROLLBAR_MODE_OFF);
