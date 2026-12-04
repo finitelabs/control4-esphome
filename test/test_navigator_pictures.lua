@@ -11,8 +11,8 @@ require("drivers-common-public.global.lib")
 require("c4_shim")
 
 local T = require("testlib")
-local Pictures = require("esphome.navigator_pictures")
-local Sensors = require("esphome.navigator_sensors")
+local Pictures = require("esphome.navigator.pictures")
+local Sensors = require("esphome.navigator.sensors")
 
 --- The driver's X4 pictures, found from this file, as the suite and a single test run from different folders.
 local WWW = debug.getinfo(1, "S").source:match("^@(.-)[^/]*$") .. "../drivers/esphome_navigator/www/x4/"

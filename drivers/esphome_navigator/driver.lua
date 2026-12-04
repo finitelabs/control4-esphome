@@ -18,8 +18,8 @@ local supportCode = require("lib.support-code")
 local diagnostics = require("lib.diagnostics")
 --#endif
 local Navigator = require("esphome.navigator")
-local RoomMedia = require("esphome.room_media")
-local Weather = require("esphome.navigator_weather")
+local RoomMedia = require("esphome.navigator.room_media")
+local Weather = require("esphome.navigator.weather")
 
 ---------------------------------------------------------------------------
 -- Bindings

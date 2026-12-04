@@ -42,7 +42,7 @@ package.loaded["lib.http"] = {
   end,
 }
 
-local Weather = require("esphome.navigator_weather")
+local Weather = require("esphome.navigator.weather")
 
 local project = { Latitude = "35.927506", Longitude = "-86.9040407", TemperatureScale = "FAHRENHEIT", ZipCode = "" }
 function C4:GetProjectProperty(name)

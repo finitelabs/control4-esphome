@@ -27,12 +27,12 @@ require("drivers-common-public.global.timer")
 require("drivers-common-public.global.url")
 local JSON = require("JSON")
 local log = require("lib.logging")
-local Comfort = require("esphome.navigator_comfort")
-local Favorites = require("esphome.navigator_favorites")
-local MediaBrowser = require("esphome.media_browser")
-local Pictures = require("esphome.navigator_pictures")
-local Sensors = require("esphome.navigator_sensors")
-local Shades = require("esphome.navigator_shades")
+local Comfort = require("esphome.navigator.comfort")
+local Favorites = require("esphome.navigator.favorites")
+local MediaBrowser = require("esphome.navigator.media_browser")
+local Pictures = require("esphome.navigator.pictures")
+local Sensors = require("esphome.navigator.sensors")
+local Shades = require("esphome.navigator.shades")
 
 --- @class NavigatorRow
 --- @field id? string

@@ -14,7 +14,7 @@ require("c4_shim")
 
 local T = require("testlib")
 local JSON = require("JSON")
-local RoomMedia = require("esphome.room_media")
+local RoomMedia = require("esphome.navigator.room_media")
 local Navigator = require("esphome.navigator")
 
 local ROOM, APPLE_MUSIC, TUNES, AIRPLAY, TURNTABLE = 256, 1980, 1500, 2903, 2120

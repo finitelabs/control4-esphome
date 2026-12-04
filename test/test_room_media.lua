@@ -11,7 +11,7 @@ require("c4_shim")
 
 local T = require("testlib")
 local log = require("lib.logging")
-local RoomMedia = require("esphome.room_media")
+local RoomMedia = require("esphome.navigator.room_media")
 
 local ROOM, DIGITAL_MEDIA, APPLE_MUSIC, APPLE_TV, TURNTABLE = 256, 100002, 1980, 944, 2120
 local SECRET = "drm+applemusic://eyJhdXRoIjoiQmVhcmVy"

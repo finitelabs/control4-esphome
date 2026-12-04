@@ -13,7 +13,7 @@ require("c4_shim")
 
 local T = require("testlib")
 local JSON = require("JSON")
-local RoomMedia = require("esphome.room_media")
+local RoomMedia = require("esphome.navigator.room_media")
 local Navigator = require("esphome.navigator")
 
 local ROOM, DIGITAL_MEDIA, AGENT = 19, 100002, 3
@@ -837,7 +837,7 @@ variables[HALLWAY][1112] = "0"
 thermostats = { MOCK }
 
 T.section("A thermostat's dial")
-local Pictures = require("esphome.navigator_pictures")
+local Pictures = require("esphome.navigator.pictures")
 for _, case in ipairs({
   { false, "Heat", "Heat", "off-inactive", "is dark while the thermostat is offline" },
   { true, "Off", "", "off-inactive", "and while it is off" },
