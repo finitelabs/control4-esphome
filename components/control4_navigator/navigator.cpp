@@ -153,8 +153,11 @@ static const uint32_t SLIDER_HOLD = 1500;
 static const uint32_t REPEAT = 200;
 /// How long the connection may be gone before the screen says so (ms).
 static const uint32_t OFFLINE_AFTER = 3000;
-/// How long a controller that just connected gets to send the page before the screen shows without one (ms).
-static const uint32_t PAGE_WAIT = 1500;
+/// How long a controller that just connected gets to send the first page before the screen says the room has no
+/// ESPHome Navigator (ms). The first page takes about 3 s, while the controller sets up its connection.
+static const uint32_t NAVIGATOR_WAIT = 10000;
+/// How long the screen saver waits for the player a touch on it asked for (ms).
+static const uint32_t PLAYER_WAIT = 1500;
 /// A list left untouched this long gives way to the home page (ms). The player stays.
 static const uint32_t IDLE_HOME = 90000;
 /// Calibrating touch: how many targets are touched, how far in from the edges the corners' sit, and how wide each is.
@@ -904,7 +907,7 @@ void Navigator::loop() {
   const char *cover = nullptr;
   if (!connected && now - this->connection_changed_at_ > OFFLINE_AFTER) {
     cover = "Connecting to Control4";
-  } else if (connected && !this->has_page_ && now - this->connection_changed_at_ > PAGE_WAIT) {
+  } else if (connected && !this->has_page_ && now - this->connection_changed_at_ > NAVIGATOR_WAIT) {
     cover = "Add the ESPHome Navigator driver\nto this room.";
   }
   if (cover != nullptr) {
@@ -934,7 +937,7 @@ void Navigator::loop() {
   const uint32_t after = this->page_.saver.after;
   this->tick_calibration_(now);
   // A player that does not come in time is not waited for.
-  if (this->saver_waits_ && now - this->saver_waits_at_ > PAGE_WAIT) {
+  if (this->saver_waits_ && now - this->saver_waits_at_ > PLAYER_WAIT) {
     this->saver_waits_ = false;
     this->show_saver_(false);
   }
