@@ -27,6 +27,8 @@ local FAN, SHADE, SHUTTER = 760, 2543, 2544
 local IDENTITY, WINDOW, RELAY, MOTION, DOOR_LOCK, PUMP = 5, 1907, 2056, 1966, 1971, 1972
 local TURNTABLE = 2120
 local KITCHEN, CELLAR, COUNTER, CELLAR_LIGHT = 20, 21, 900, 901
+--- A room in another building of the project.
+local GUEST_HOUSE = 22
 
 local variables = {
   [ROOM] = {
@@ -87,6 +89,7 @@ local names = {
   [CELLAR] = "Cellar",
   [COUNTER] = "Counter Light",
   [CELLAR_LIGHT] = "Cellar Light",
+  [GUEST_HOUSE] = "Guest House",
 }
 --- The lights of the rooms beside the one the panel is in. The cellar is hidden from navigators.
 local otherLights = { [KITCHEN] = { COUNTER }, [CELLAR] = { CELLAR_LIGHT } }
@@ -192,11 +195,16 @@ end
 function C4:GetControllerNetworkAddress()
   return "192.0.2.10"
 end
---- The project's floors, each with its rooms; one unnamed floor when nil.
+--- The project's floors, each with its rooms and, where the project has buildings, the building it is in; one
+--- unnamed floor when nil.
 local floors = nil
 function C4:GetProjectItems()
-  local out = {}
+  local out, building = {}, nil
   for index, floor in ipairs(floors or { { rooms = { ROOM, KITCHEN, CELLAR } } }) do
+    if floor.building ~= nil and floor.building ~= building then
+      building = floor.building
+      out[#out + 1] = "<item><id>" .. (40 + index) .. "</id><name>" .. building .. "</name><type>3</type></item>"
+    end
     if floor.name ~= nil then
       out[#out + 1] = "<item><id>" .. (50 + index) .. "</id><name>" .. floor.name .. "</name><type>4</type></item>"
     end
@@ -384,7 +392,7 @@ local movedTo = nil
 navigator:onMove(function(room)
   movedTo = room
   media:watch(room)
-  navigator:watch(room)
+  navigator:watch(room, ROOM)
 end)
 local kept, keptName = nil, nil
 navigator:onSettings(function(settings, name)
@@ -1521,6 +1529,55 @@ floors = { { name = "Main", rooms = { ROOM } } }
 navigator:refresh()
 act("home")
 T.eq("a project with no other room offers no move", page().rooms, nil)
+floors = {
+  { building = "Main House", name = "Main", rooms = { ROOM } },
+  { building = "Main House", name = "Upstairs", rooms = { KITCHEN } },
+  { building = "Guest House", name = "Main", rooms = { GUEST_HOUSE } },
+}
+navigator:refresh()
+act("select", { id = "rooms" })
+T.eq("only the rooms of the panel's own building are listed", labels(), "Main,Living Room,Upstairs,Kitchen")
+act("select", { id = "room:" .. GUEST_HOUSE })
+T.eq("and another building's room is not moved to", movedTo, ROOM)
+act("select", { id = "room:" .. KITCHEN })
+act("select", { id = "rooms" })
+T.eq("moved, the panel still lists its own building's rooms", labels(), "Main,Living Room,Upstairs,Kitchen")
+act("select", { id = "room:" .. ROOM })
+T.eq("the rooms it can be moved to", table.concat(navigator:rooms(), ","), ROOM .. "," .. KITCHEN)
+navigator:watch(ROOM, GUEST_HOUSE)
+T.eq(
+  "given another room as its own, it lists that room's building at once",
+  table.concat(navigator:rooms(), ","),
+  ROOM .. "," .. GUEST_HOUSE
+)
+navigator:watch(ROOM, 99)
+T.eq(
+  "one whose own room is not in the project lists every building's rooms",
+  table.concat(navigator:rooms(), ","),
+  ROOM .. "," .. KITCHEN .. "," .. GUEST_HOUSE
+)
+navigator:watch(GUEST_HOUSE, 99)
+T.eq(
+  "and still does once it shows another building's room",
+  table.concat(navigator:rooms(), ","),
+  GUEST_HOUSE .. "," .. ROOM .. "," .. KITCHEN
+)
+navigator:watch(ROOM, ROOM)
+floors = {
+  { building = "Main House", name = "Main", rooms = { ROOM, KITCHEN } },
+  { building = "Guest House", name = "Cottage", rooms = { GUEST_HOUSE } },
+}
+navigator:refresh()
+act("select", { id = "rooms" })
+T.eq("a building on one floor lists its rooms with no floor heading", labels(), "Living Room,Kitchen")
+act("home")
+floors = {
+  { building = "Main House", name = "Main", rooms = { ROOM } },
+  { building = "Guest House", name = "Main", rooms = { KITCHEN, GUEST_HOUSE } },
+}
+navigator:refresh()
+act("home")
+T.eq("a building with no other room offers no move", page().rooms, nil)
 floors = nil
 navigator:refresh()
 act("home")

@@ -121,6 +121,7 @@ local Shades = require("esphome.navigator.shades")
 --- @field media RoomMedia The room's media, shared with the media player the driver also offers.
 --- @field browser MediaBrowser Browses the media service that is open, if one is.
 --- @field room integer|nil
+--- @field ownRoom integer|nil The panel's own room, whose building's rooms it lists.
 --- @field stack string[] The pages opened, the one shown last.
 --- @field shown boolean Whether the device imports the page.
 --- @field sent string|nil The page last given to the device.
@@ -135,7 +136,8 @@ local Shades = require("esphome.navigator.shades")
 --- @field pending table<string, number> Setpoints stepped on the panel and not yet reported by the thermostat.
 --- @field starting NavigatorStart|nil A source that was just picked and has not turned the room on yet.
 --- @field touched integer When the panel last sent anything, in seconds.
---- @field scope "room"|"all" Whether lights and shades are listed for this room or for every room.
+--- @field scope "room"|"all" Whether lights and shades are listed for this room or for every room of the panel's
+--- building.
 --- @field only boolean Whether lights and shades are listed only while they are on or open.
 --- @field offsets table<string, integer> How far into a long page the panel has paged, by page.
 --- @field locked boolean Whether the panel stays in its own room, with no list of rooms to move to.
@@ -397,6 +399,7 @@ function Navigator:new(publish, media)
   instance.publish = publish
   instance.media = media
   instance.room = nil
+  instance.ownRoom = nil
   instance.stack = { "home" }
   instance.shown = false
   instance.sent = nil
@@ -434,7 +437,12 @@ end
 
 --- Show a room, starting again at its home page.
 --- @param room integer|nil
-function Navigator:watch(room)
+--- @param home? integer The panel's own room, whose building's rooms are listed; room when not given.
+function Navigator:watch(room, home)
+  home = home or room
+  if home ~= self.ownRoom then
+    self.ownRoom, self.lists = home, {}
+  end
   if room == self.room then
     return
   end
@@ -707,21 +715,36 @@ function Navigator:services()
   return self.lists.services
 end
 
---- The project's rooms a navigator lists, in the project's order, each with the floor it is on. Hidden rooms are
---- left out.
---- @return { rooms: { room: integer, floor: string }[], floors: integer }
+--- The rooms a navigator lists, in the project's order, each with the floor it is on: those of the panel's own
+--- building, where its room is in one. Hidden rooms are left out.
+--- @return { rooms: { room: integer, floor: string }[], floors: integer } places The rooms, and how many floor
+--- headings they are listed under.
 function Navigator:places()
   if self.lists.places == nil then
-    local places, floors, floor = {}, 0, ""
+    local all, building, floor, own = {}, nil, "", nil
     local project = tostring(C4:GetProjectItems("LOCATIONS", "LIMIT_DEVICE_DATA", "NO_ROOT_TAGS") or "")
     for id, name, kind in project:gmatch("<item><id>(%d+)</id><name>([^<]*)</name><type>(%d+)</type>") do
-      if kind == "4" then
-        floor, floors = XMLDecode(name), floors + 1
+      if kind == "3" then
+        building = id
+      elseif kind == "4" then
+        floor = XMLDecode(name)
       elseif kind == "8" then
         local room = tointeger(id)
+        if room == self.ownRoom then
+          own = building
+        end
         local hidden = tonumber(tostring(C4:SendUIRequest(room, "IS_ROOM_HIDDEN_V2", {}) or ""):match(">(%d+)<"))
         if (hidden or 0) == 0 then
-          table.insert(places, { room = room, floor = floor })
+          table.insert(all, { room = room, floor = floor, building = building })
+        end
+      end
+    end
+    local places, floors, seen = {}, 0, {}
+    for _, place in ipairs(all) do
+      if own == nil or place.building == own then
+        table.insert(places, { room = place.room, floor = place.floor })
+        if not seen[place.floor] then
+          seen[place.floor], floors = true, floors + 1
         end
       end
     end
@@ -876,7 +899,8 @@ function Navigator:onMove(moved)
   self.moved = moved
 end
 
---- The rooms a list of lights or shades covers: this one, or every room when the panel asked for all.
+--- The rooms a list of lights or shades covers: this one, or every room of the panel's building when the panel asked
+--- for all.
 --- @return integer[]
 function Navigator:scoped()
   return self.scope == "all" and self:rooms() or { self.room }

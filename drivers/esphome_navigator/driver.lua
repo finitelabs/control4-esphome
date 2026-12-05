@@ -56,17 +56,20 @@ end
 --- @type integer|nil
 local movedTo = nil
 
---- The room shown: one the panel was moved to, else the Room property's, else the driver's own.
---- @return integer|nil
-local function roomId()
-  if movedTo ~= nil then
-    return movedTo
-  end
+--- The panel's own room: the Room property's, else the driver's own.
+--- @return integer|nil room
+local function ownRoomId()
   local chosen = tointeger(Properties["Room"])
   if chosen ~= nil and chosen > 0 then
     return chosen
   end
   return tointeger(C4:RoomGetId())
+end
+
+--- The room shown: one the panel was moved to, else its own.
+--- @return integer|nil room
+local function roomId()
+  return movedTo or ownRoomId()
 end
 
 --- Give the device an entity's state through the ESPHome driver.
@@ -137,7 +140,7 @@ end
 --- Show the room chosen, in both.
 local function watchRoom()
   roomMedia:watch(roomId())
-  navigator:watch(roomId())
+  navigator:watch(roomId(), ownRoomId())
 end
 
 local function updateStatus(status)
