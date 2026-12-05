@@ -1584,6 +1584,7 @@ act("home")
 
 T.section("What it refuses")
 T.eq("an unknown action", act("explode"), false)
+T.eq("a return with nothing to take the panel back", act("return"), false)
 count = #pages
 act("select", { id = "nothing:1" })
 T.eq("an unknown row changes nothing", #pages, count)

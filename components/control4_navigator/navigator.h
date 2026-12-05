@@ -95,6 +95,8 @@ struct Page {
   std::string theme{"os3"};
   /// How far the screen is turned clockwise, in degrees: 0, 90, 180 or 270.
   int rotation{0};
+  /// How long, in seconds, the panel may be left untouched before it asks to go back to its own room; 0 while not.
+  uint32_t return_after{0};
   std::string now_state, now_title, now_source, now_artist;
   /// The address of the picture of the source that is on, and of the cover of what it plays.
   std::string now_image, now_art;
@@ -342,6 +344,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   CoverPlace player_cover_place_, now_cover_place_, saver_cover_place_;
   uint32_t connection_changed_at_{0};
   uint32_t idle_home_at_{0};
+  uint32_t return_at_{0};
   /// The slider last let go, and when. It keeps the value it was dragged to while the controller catches up, and then
   /// shows what was reported meanwhile.
   lv_obj_t *released_slider_{nullptr};

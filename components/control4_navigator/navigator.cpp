@@ -977,6 +977,14 @@ void Navigator::loop() {
     }
   }
 
+  // Left alone that long in another room, the panel asks the driver to take it back to its own.
+  const uint32_t return_after = this->page_.return_after * 1000;
+  if (connected && this->has_page_ && return_after > 0 && lv_display_get_inactive_time(nullptr) > return_after &&
+      now - this->return_at_ > return_after) {
+    this->return_at_ = now;
+    this->send_("return");
+  }
+
   // Left alone long enough, the panel shows the screen saver until it is touched.
   const uint32_t after = this->page_.saver.after;
   this->tick_calibration_(now);
@@ -1350,6 +1358,7 @@ bool Navigator::parse_(const std::string &json, Page &page) {
       page.accent = strtoul(accent + 1, nullptr, 16);
     page.theme = root["theme"] | "os3";
     page.rotation = root["rotation"] | 0;
+    page.return_after = root["return_after"] | 0;
     JsonObject now = root["now"];
     page.has_now = !now.isNull();
     page.now_state = now["state"] | "";

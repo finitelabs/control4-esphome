@@ -80,6 +80,7 @@ local Shades = require("esphome.navigator.shades")
 --- @field accent string The color the panel marks what is on with, as `#RRGGBB`.
 --- @field theme "os3"|"x4" The look the panel draws in: Control4's OS 3 remotes', or the X4 app's.
 --- @field rotation integer How far the panel turns its screen clockwise, in degrees: 0, 90, 180 or 270.
+--- @field return_after? integer Seconds the panel is left untouched before it asks to go back to its own room.
 --- @field saver? NavigatorSaver
 
 --- @class NavigatorButton
@@ -122,6 +123,9 @@ local Shades = require("esphome.navigator.shades")
 --- @field browser MediaBrowser Browses the media service that is open, if one is.
 --- @field room integer|nil
 --- @field ownRoom integer|nil The panel's own room, whose building's rooms it lists.
+--- @field returnAfter integer|nil How long, in seconds, the panel may be left untouched before it asks to go back to
+--- its own room; nil while it is not to.
+--- @field returned fun()|nil What takes the panel back to its own room when it asks.
 --- @field stack string[] The pages opened, the one shown last.
 --- @field shown boolean Whether the device imports the page.
 --- @field sent string|nil The page last given to the device.
@@ -400,6 +404,8 @@ function Navigator:new(publish, media)
   instance.media = media
   instance.room = nil
   instance.ownRoom = nil
+  instance.returnAfter = nil
+  instance.returned = nil
   instance.stack = { "home" }
   instance.shown = false
   instance.sent = nil
@@ -607,6 +613,7 @@ function Navigator:page()
   page.accent = self:accent()
   page.theme = Navigator.THEMES[self:theme()].id
   page.rotation = self:rotation()
+  page.return_after = self.returnAfter
   page.saver = self:saver()
   if page.kind == "grid" and not self:tileStatus() then
     for _, row in ipairs(page.rows) do
@@ -897,6 +904,19 @@ end
 --- @param moved fun(room: integer)
 function Navigator:onMove(moved)
   self.moved = moved
+end
+
+--- How long, in seconds, the panel may be left untouched before it asks to go back to its own room, or nil.
+--- @param seconds integer|nil
+function Navigator:setReturnAfter(seconds)
+  self.returnAfter = seconds
+  self:push()
+end
+
+--- What takes the panel back to its own room when it asks.
+--- @param returned fun()
+function Navigator:onReturn(returned)
+  self.returned = returned
 end
 
 --- The rooms a list of lights or shades covers: this one, or every room of the panel's building when the panel asked
@@ -2672,6 +2692,8 @@ function Navigator:action(name, data)
   elseif name == "home" then
     self:home()
     self:push()
+  elseif name == "return" and self.returned ~= nil then
+    self.returned()
   elseif name == "media" then
     return self.media:command(tostring(data.command or ""), data)
   elseif name == "key" or name == "button" then
