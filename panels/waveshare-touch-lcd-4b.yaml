@@ -7,6 +7,9 @@
 # EXIO5 resets the GT911 as well as the panel.
 
 substitutions:
+  screen_width: 480
+  screen_height: 480
+  screen_diagonal: 4
   # The backlight dims once the screen has not been touched for this long, and comes back at a touch. Below about 20%
   # this board's backlight shimmers, at any PWM frequency.
   dim_after: 60s

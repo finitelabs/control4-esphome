@@ -95,53 +95,61 @@ static const uint32_t KNOB_DARK = 0x181830;
 
 static const Palette *palette_for(const std::string &theme) { return theme == "x4" ? &X4 : &OS3; }
 
-static const int32_t HEADER = 60;
+/// The factor every size below is multiplied by; those sizes are at scale 1.
+static float SCALE = 1.0f;
+/// A size given at scale 1, in pixels at this panel's scale.
+static int32_t px(int32_t size) { return (int32_t) std::lround(size * SCALE); }
+/// The screen's diagonal in inches; 0 lays out a grid page's columns by the screen's shape alone.
+static float DIAGONAL_IN = 0.0f;
+/// A grid tile's pitch in inches.
+static float TILE_PITCH_IN = 1.48f;
+static int32_t HEADER = 60;
 /// The line under a title that can be touched, and how far below the words it sits.
-static const int32_t TITLE_LINE = 2;
-static const int32_t TITLE_LINE_GAP = 6;
-static const int32_t GAP = 12;
-static const int32_t NOW_BAR = 64;
+static int32_t TITLE_LINE = 2;
+static int32_t TITLE_LINE_GAP = 6;
+static int32_t GAP = 12;
+static int32_t NOW_BAR = 64;
 /// The square of what is playing's cover, or its source's picture: on the bottom bar, along the bottom of the screen
 /// saver, and under its clock.
-static const int32_t NOW_PICTURE = 44;
-static const int32_t SAVER_PICTURE = 56;
-static const int32_t SAVER_COVER = 120;
+static int32_t NOW_PICTURE = 44;
+static int32_t SAVER_PICTURE = 56;
+static int32_t SAVER_COVER = 120;
 /// The strip the now-playing bar sits on: the bar, a margin either side of it and the line above.
-static const int32_t NOW_STRIP = NOW_BAR + 2 * GAP + 2;
-static const int32_t TRANSPORT = 76;
-static const int32_t VOLUME_BAR = 64;
+static int32_t NOW_STRIP = NOW_BAR + 2 * GAP + 2;
+static int32_t TRANSPORT = 76;
+static int32_t VOLUME_BAR = 64;
 /// The transport's buttons at their widest, and its play and pause button.
-static const int32_t TRANSPORT_BUTTON = 84;
-static const int32_t TOGGLE_WIDTH = 110;
+static int32_t TRANSPORT_BUTTON = 84;
+static int32_t TOGGLE_WIDTH = 110;
 /// The key pad's keys: the direction pad's width, the sides' width, and the space between keys.
-static const int32_t KEY_PAD = 76;
-static const int32_t KEY_SIDE = 92;
-static const int32_t KEY_GAP = 8;
+static int32_t KEY_PAD = 76;
+static int32_t KEY_SIDE = 92;
+static int32_t KEY_GAP = 8;
 /// The strip under a page's title, where the page has one.
-static const int32_t STRIP = 36;
+static int32_t STRIP = 36;
 /// The square a row's picture is fitted into: on a tile, and in a list.
-static const int32_t TILE_PICTURE = 52;
-static const int32_t ROW_PICTURE = 36;
+static int32_t TILE_PICTURE = 52;
+static int32_t ROW_PICTURE = 36;
 /// The X4 home page's wide tiles and their pictures, and its pills and theirs.
-static const int32_t WIDE_TILE = 64;
-static const int32_t WIDE_PICTURE = 40;
-static const int32_t PILL = 48;
-static const int32_t PILL_PICTURE = 28;
+static int32_t WIDE_TILE = 64;
+static int32_t WIDE_PICTURE = 40;
+static int32_t PILL = 48;
+static int32_t PILL_PICTURE = 28;
 /// The X4 theme's bar along the bottom of a page, for its scope and filter, and its buttons: with room above and below
 /// them, off the screen's edge, and a touch anywhere in the bar's height reaching them.
-static const int32_t BOTTOM_BAR = 56;
-static const int32_t BOTTOM_BUTTON = 40;
+static int32_t BOTTOM_BAR = 56;
+static int32_t BOTTOM_BUTTON = 40;
 /// A row's slider in the X4 theme: its row's height, and the knob that carries its level.
-static const int32_t LEVEL_ROW = 80;
-static const int32_t LEVEL_TRACK = 6;
+static int32_t LEVEL_ROW = 80;
+static int32_t LEVEL_TRACK = 6;
 /// How far down its row the track's middle runs.
-static const int32_t LEVEL_TRACK_AT = 56;
-static const int32_t KNOB_WIDTH = 46;
-static const int32_t KNOB_HEIGHT = 26;
+static int32_t LEVEL_TRACK_AT = 56;
+static int32_t KNOB_WIDTH = 46;
+static int32_t KNOB_HEIGHT = 26;
 /// The most a cover's square measures, what it keeps from the screen's edge and what the words keep from it.
-static const int32_t COVER = 150;
-static const int32_t COVER_MARGIN = 24;
-static const int32_t COVER_GAP = 20;
+static int32_t COVER = 150;
+static int32_t COVER_MARGIN = 24;
+static int32_t COVER_GAP = 20;
 
 /// How long a touched row or tile shows that it was taken while its device answers (ms).
 static const uint32_t PENDING = 4000;
@@ -162,9 +170,9 @@ static const uint32_t PLAYER_WAIT = 1500;
 static const uint32_t IDLE_HOME = 90000;
 /// Calibrating touch: how many targets are touched, how far in from the edges the corners' sit, and how wide each is.
 static const size_t CALIB_TARGETS = 5;
-static const int32_t CALIB_INSET = 40;
-static const int32_t CALIB_CROSS = 41;
-static const int32_t CALIB_BUTTON = 130;
+static int32_t CALIB_INSET = 40;
+static int32_t CALIB_CROSS = 41;
+static int32_t CALIB_BUTTON = 130;
 /// How long the targets wait for a touch before the calibration gives up, and how long a new fit is tried before it
 /// is undone unless kept (ms).
 static const uint32_t CALIB_IDLE = 30000;
@@ -392,6 +400,41 @@ static bool on_obj(lv_obj_t *obj, const lv_point_t &point) {
 static int32_t width() { return lv_display_get_horizontal_resolution(nullptr); }
 static int32_t height() { return lv_display_get_vertical_resolution(nullptr); }
 
+/// A grid page's columns: the screen's width over TILE_PITCH_IN, rounded, but no fewer than its shape asks for (three on
+/// a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). navigator_columns in
+/// common/navigator.yaml works them out the same way for the scale and the fonts.
+static int32_t grid_columns() {
+  const float aspect = (float) width() / (float) std::max<int32_t>(height(), 1);
+  int32_t columns = std::max<int32_t>(2, (int32_t) std::lround(3.0f * std::sqrt(aspect)));
+  if (DIAGONAL_IN > 0.0f) {
+    const float width_in = width() * DIAGONAL_IN / std::hypot((float) width(), (float) height());
+    columns = std::max<int32_t>(columns, (int32_t) std::lround(width_in / TILE_PITCH_IN));
+  }
+  return columns;
+}
+static int32_t grid_tile_width() {
+  const int32_t columns = grid_columns();
+  return (width() - GAP * (columns + 1)) / columns;
+}
+/// A tile is 3:2, but never shorter than its picture and two lines of name need.
+static int32_t TILE_MIN_HEIGHT = 124;
+static int32_t grid_tile_height() { return std::max<int32_t>(TILE_MIN_HEIGHT, grid_tile_width() * 2 / 3); }
+
+/// Set the layout's scale, the screen's diagonal and the tile pitch, and multiply every size above by the scale.
+static void scale_layout(float scale, float diagonal_in, float tile_pitch_in) {
+  SCALE = scale;
+  DIAGONAL_IN = diagonal_in;
+  TILE_PITCH_IN = tile_pitch_in;
+  for (int32_t *size : {&HEADER,        &TITLE_LINE,   &TITLE_LINE_GAP, &GAP,          &NOW_BAR,         &NOW_PICTURE,
+                        &SAVER_PICTURE, &SAVER_COVER,  &TRANSPORT,      &VOLUME_BAR,   &TRANSPORT_BUTTON, &TOGGLE_WIDTH,
+                        &KEY_PAD,       &KEY_SIDE,     &KEY_GAP,        &STRIP,        &TILE_PICTURE,    &ROW_PICTURE,
+                        &WIDE_TILE,     &WIDE_PICTURE, &PILL,           &PILL_PICTURE, &BOTTOM_BAR,      &BOTTOM_BUTTON,
+                        &LEVEL_ROW,     &LEVEL_TRACK,  &LEVEL_TRACK_AT, &KNOB_WIDTH,   &KNOB_HEIGHT,     &COVER,
+                        &COVER_MARGIN,  &COVER_GAP,    &CALIB_INSET,    &CALIB_CROSS,  &CALIB_BUTTON,    &TILE_MIN_HEIGHT})
+    *size = px(*size);
+  NOW_STRIP = NOW_BAR + 2 * GAP + px(2);
+}
+
 /// Where a calibration target sits: the four corners, then the middle.
 static lv_point_t calibration_target(size_t index) {
   const int32_t right = width() - 1 - CALIB_INSET, bottom = height() - 1 - CALIB_INSET;
@@ -495,7 +538,7 @@ lv_obj_t *Navigator::box_(lv_obj_t *parent) {
 lv_obj_t *Navigator::button_(lv_obj_t *parent, intptr_t control, const std::string &name) {
   lv_obj_t *obj = this->box_(parent);
   lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_radius(obj, this->palette_->radius, 0);
+  lv_obj_set_style_radius(obj, px(this->palette_->radius), 0);
   lv_obj_set_style_bg_opa(obj, this->palette_->surface_opa, 0);
   lv_obj_set_style_bg_color(obj, lv_color_hex(this->palette_->surface), 0);
   lv_obj_set_style_bg_color(obj, lv_color_hex(this->palette_->pressed), LV_STATE_PRESSED);
@@ -545,7 +588,7 @@ lv_obj_t *Navigator::spinner_(lv_obj_t *parent, int32_t size) {
   lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_size(obj, size, size);
   lv_spinner_set_anim_params(obj, 1000, 100);
-  lv_obj_set_style_arc_width(obj, 2, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_width(obj, px(2), LV_PART_INDICATOR);
   lv_obj_set_style_arc_color(obj, lv_color_hex(this->palette_->waiting), LV_PART_INDICATOR);
   lv_obj_set_style_arc_opa(obj, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
@@ -555,8 +598,8 @@ lv_obj_t *Navigator::spinner_(lv_obj_t *parent, int32_t size) {
 lv_obj_t *Navigator::slider_(lv_obj_t *parent, intptr_t control, const std::string &name) {
   lv_obj_t *obj = lv_slider_create(parent);
   lv_obj_remove_style_all(obj);
-  lv_obj_set_height(obj, 16);
-  lv_obj_set_ext_click_area(obj, 16);
+  lv_obj_set_height(obj, px(16));
+  lv_obj_set_ext_click_area(obj, px(16));
   lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, LV_PART_MAIN);
   lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_bg_color(obj, lv_color_hex(this->palette_->track), LV_PART_MAIN);
@@ -566,7 +609,7 @@ lv_obj_t *Navigator::slider_(lv_obj_t *parent, intptr_t control, const std::stri
   lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, LV_PART_KNOB);
   lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_KNOB);
   lv_obj_set_style_bg_color(obj, lv_color_hex(this->palette_->text), LV_PART_KNOB);
-  lv_obj_set_style_pad_all(obj, 7, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(obj, px(7), LV_PART_KNOB);
   lv_obj_set_user_data(obj, (void *) control);
   lv_obj_add_event_cb(obj, Navigator::on_event_, LV_EVENT_RELEASED, this);
   lv_obj_add_event_cb(obj, Navigator::on_event_, LV_EVENT_VALUE_CHANGED, this);
@@ -579,9 +622,9 @@ lv_obj_t *Navigator::header_(lv_obj_t *parent, lv_obj_t **title) {
   lv_obj_set_size(header, lv_pct(100), HEADER);
   lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
   *title = this->label_(header, this->medium_(), this->palette_->text_soft, "");
-  one_line(*title, width() - 2 * (64 + 2 * GAP));
+  one_line(*title, width() - 2 * (px(64) + 2 * GAP));
   lv_obj_set_style_text_align(*title, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(*title, LV_ALIGN_CENTER, 0, 2);
+  lv_obj_align(*title, LV_ALIGN_CENTER, 0, px(2));
   return header;
 }
 
@@ -643,6 +686,7 @@ lv_obj_t *Navigator::named_obj_(const std::string &name) {
 // ---------------------------------------------------------------------------
 
 void Navigator::setup() {
+  scale_layout(this->scale_, this->diagonal_in_, this->tile_pitch_in_);
   this->rotation_pref_ = global_preferences->make_preference<int32_t>(fnv1_hash("control4_navigator.rotation"));
   this->touch_pref_ = global_preferences->make_preference<TouchFit>(fnv1_hash("control4_navigator.touch"));
   if (!this->touch_pref_.load(&this->touch_fit_))
@@ -675,14 +719,14 @@ void Navigator::build_ui_() {
   const bool x4 = this->x4_();
   lv_obj_t *header = this->header_(this->nav_, &this->nav_title_);
   this->nav_back_ = this->icon_button_(header, CTL_BACK, "back", x4 ? "left" : "back");
-  lv_obj_set_size(this->nav_back_, 64, 44);
+  lv_obj_set_size(this->nav_back_, px(64), px(44));
   lv_obj_align(this->nav_back_, LV_ALIGN_LEFT_MID, GAP, 0);
   this->nav_home_ = this->icon_button_(header, CTL_HOME, "home", "home");
-  lv_obj_set_size(this->nav_home_, 64, 44);
+  lv_obj_set_size(this->nav_home_, px(64), px(44));
   lv_obj_align(this->nav_home_, LV_ALIGN_RIGHT_MID, -GAP, 0);
   // The home page has the room's menu where the other pages have the way home.
   this->nav_menu_ = this->icon_button_(header, CTL_MENU, "menu", x4 ? "more_vertical" : "menu");
-  lv_obj_set_size(this->nav_menu_, 64, 44);
+  lv_obj_set_size(this->nav_menu_, px(64), px(44));
   lv_obj_align(this->nav_menu_, LV_ALIGN_RIGHT_MID, -GAP, 0);
   if (x4) {
     // The X4 app's header buttons are glyphs on the wallpaper, with a surface only under a finger.
@@ -694,7 +738,7 @@ void Navigator::build_ui_() {
   // The title takes a touch only where the page lets the panel move to another room.
   lv_obj_set_user_data(this->nav_title_, (void *) CTL_ROOMS);
   lv_obj_add_event_cb(this->nav_title_, Navigator::on_event_, LV_EVENT_CLICKED, this);
-  lv_obj_set_ext_click_area(this->nav_title_, 12);
+  lv_obj_set_ext_click_area(this->nav_title_, px(12));
   lv_obj_set_style_text_color(this->nav_title_, lv_color_hex(this->palette_->text), LV_STATE_PRESSED);
   this->name_("title", this->nav_title_);
   this->nav_title_line_ = this->box_(header);
@@ -704,13 +748,13 @@ void Navigator::build_ui_() {
   lv_obj_set_style_bg_color(this->nav_title_line_, lv_color_hex(this->palette_->text_soft), 0);
   lv_obj_add_flag(this->nav_title_line_, LV_OBJ_FLAG_HIDDEN);
   this->nav_clock_ = this->label_(header, this->medium_(), this->palette_->text_soft, "");
-  lv_obj_align(this->nav_clock_, LV_ALIGN_LEFT_MID, GAP + 6, 2);
+  lv_obj_align(this->nav_clock_, LV_ALIGN_LEFT_MID, GAP + px(6), px(2));
   // The X4 app has a room's name at the left of its page, with a chevron after it where the room can be changed.
   this->nav_title_more_ = this->icon_(header, "right", this->palette_->text);
   lv_obj_set_user_data(this->nav_title_more_, (void *) CTL_ROOMS);
   lv_obj_add_flag(this->nav_title_more_, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(this->nav_title_more_, Navigator::on_event_, LV_EVENT_CLICKED, this);
-  lv_obj_set_ext_click_area(this->nav_title_more_, 12);
+  lv_obj_set_ext_click_area(this->nav_title_more_, px(12));
   lv_obj_add_flag(this->nav_title_more_, LV_OBJ_FLAG_HIDDEN);
 
   this->nav_strip_ = this->box_(this->nav_);
@@ -719,9 +763,9 @@ void Navigator::build_ui_() {
   lv_obj_add_flag(this->nav_strip_, LV_OBJ_FLAG_HIDDEN);
   if (x4) {
     // The X4 app's tabs sit on a band of their own across the page.
-    lv_obj_set_size(this->nav_strip_, width() - 2 * GAP, STRIP - 4);
+    lv_obj_set_size(this->nav_strip_, width() - 2 * GAP, STRIP - px(4));
     lv_obj_align(this->nav_strip_, LV_ALIGN_TOP_MID, 0, HEADER);
-    lv_obj_set_style_radius(this->nav_strip_, this->palette_->radius, 0);
+    lv_obj_set_style_radius(this->nav_strip_, px(this->palette_->radius), 0);
     lv_obj_set_style_bg_opa(this->nav_strip_, this->palette_->surface_opa / 2, 0);
     lv_obj_set_style_bg_color(this->nav_strip_, lv_color_hex(this->palette_->surface), 0);
   }
@@ -739,9 +783,9 @@ void Navigator::build_ui_() {
   lv_obj_set_scroll_dir(this->nav_body_, LV_DIR_VER);
   lv_obj_set_style_bg_opa(this->nav_body_, LV_OPA_50, LV_PART_SCROLLBAR);
   lv_obj_set_style_bg_color(this->nav_body_, lv_color_hex(this->palette_->text_faint), LV_PART_SCROLLBAR);
-  lv_obj_set_style_width(this->nav_body_, 4, LV_PART_SCROLLBAR);
-  lv_obj_set_style_radius(this->nav_body_, 2, LV_PART_SCROLLBAR);
-  lv_obj_set_style_pad_right(this->nav_body_, 3, LV_PART_SCROLLBAR);
+  lv_obj_set_style_width(this->nav_body_, px(4), LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(this->nav_body_, px(2), LV_PART_SCROLLBAR);
+  lv_obj_set_style_pad_right(this->nav_body_, px(3), LV_PART_SCROLLBAR);
 
   // What is playing sits on its own strip: under a line in OS 3, so that it never reads as a row, and on the
   // wallpaper in X4, whose rows stop short of it.
@@ -752,7 +796,7 @@ void Navigator::build_ui_() {
     lv_obj_set_style_bg_opa(this->nav_now_strip_, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(this->nav_now_strip_, lv_color_hex(this->palette_->background), 0);
     lv_obj_set_style_border_side(this->nav_now_strip_, LV_BORDER_SIDE_TOP, 0);
-    lv_obj_set_style_border_width(this->nav_now_strip_, 2, 0);
+    lv_obj_set_style_border_width(this->nav_now_strip_, px(2), 0);
     lv_obj_set_style_border_color(this->nav_now_strip_, lv_color_hex(this->palette_->divider), 0);
   }
   this->nav_now_ = this->button_(this->nav_now_strip_, CTL_NOW, "now");
@@ -760,12 +804,12 @@ void Navigator::build_ui_() {
   lv_obj_align(this->nav_now_, LV_ALIGN_BOTTOM_MID, 0, -GAP);
   lv_obj_set_style_bg_color(this->nav_now_, lv_color_hex(this->palette_->now_surface), 0);
   this->nav_now_icon_ = this->icon_(this->nav_now_, "play", this->accent_);
-  lv_obj_align(this->nav_now_icon_, LV_ALIGN_LEFT_MID, 18, 0);
+  lv_obj_align(this->nav_now_icon_, LV_ALIGN_LEFT_MID, px(18), 0);
   // The cover, or else the source's picture, takes the symbol's place once it is here.
   this->nav_now_picture_ = this->picture_(this->nav_now_, NOW_PICTURE);
-  lv_obj_align(this->nav_now_picture_, LV_ALIGN_LEFT_MID, 10, 0);
+  lv_obj_align(this->nav_now_picture_, LV_ALIGN_LEFT_MID, px(10), 0);
   // The title, and its artist under it.
-  const int32_t now_left = 10 + NOW_PICTURE + GAP, now_width = width() - 2 * GAP - now_left - 44;
+  const int32_t now_left = px(10) + NOW_PICTURE + GAP, now_width = width() - 2 * GAP - now_left - px(44);
   lv_obj_t *now_words = this->box_(this->nav_now_);
   lv_obj_set_size(now_words, now_width, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(now_words, LV_FLEX_FLOW_COLUMN);
@@ -774,9 +818,9 @@ void Navigator::build_ui_() {
   one_line(this->nav_now_title_, now_width);
   this->nav_now_under_ = this->label_(now_words, this->small_(), this->palette_->text_soft, "");
   one_line(this->nav_now_under_, now_width);
-  lv_obj_set_style_pad_top(this->nav_now_under_, 2, 0);
-  lv_obj_set_height(this->nav_now_under_, lv_font_get_line_height(this->small_()) + 2);
-  lv_obj_align(this->icon_(this->nav_now_, "right", this->palette_->text_faint), LV_ALIGN_RIGHT_MID, -10, 0);
+  lv_obj_set_style_pad_top(this->nav_now_under_, px(2), 0);
+  lv_obj_set_height(this->nav_now_under_, lv_font_get_line_height(this->small_()) + px(2));
+  lv_obj_align(this->icon_(this->nav_now_, "right", this->palette_->text_faint), LV_ALIGN_RIGHT_MID, -px(10), 0);
 
   this->build_player_();
   this->build_saver_();
@@ -1029,16 +1073,16 @@ void Navigator::build_saver_() {
   lv_obj_set_size(this->saver_playing_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(this->saver_playing_, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(this->saver_playing_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(this->saver_playing_, 10, 0);
+  lv_obj_set_style_pad_column(this->saver_playing_, px(10), 0);
   lv_obj_align(this->saver_playing_, LV_ALIGN_BOTTOM_MID, 0, -2 * GAP);
   this->saver_playing_icon_ = this->icon_(this->saver_playing_, "music", this->accent_);
   this->saver_playing_picture_ = this->picture_(this->saver_playing_, SAVER_PICTURE);
   lv_obj_t *playing_words = this->box_(this->saver_playing_);
   lv_obj_set_size(playing_words, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(playing_words, LV_FLEX_FLOW_COLUMN);
-  const int32_t playing_most = width() - 4 * GAP - SAVER_PICTURE - 10;
+  const int32_t playing_most = width() - 4 * GAP - SAVER_PICTURE - px(10);
   this->saver_playing_title_ = line(playing_words, this->medium_(), this->palette_->text, playing_most);
-  this->saver_playing_under_ = line(playing_words, this->small_(), this->palette_->text_soft, playing_most, 2);
+  this->saver_playing_under_ = line(playing_words, this->small_(), this->palette_->text_soft, playing_most, px(2));
   lv_obj_add_flag(this->saver_playing_, LV_OBJ_FLAG_HIDDEN);
 
   // What has a cover shows it under the clock, beside its title, artist and album.
@@ -1059,8 +1103,8 @@ void Navigator::build_saver_() {
   lv_obj_set_flex_flow(cover_words, LV_FLEX_FLOW_COLUMN);
   const int32_t cover_most = width() - 6 * GAP - SAVER_COVER;
   this->saver_cover_title_ = line(cover_words, this->large_(), this->palette_->text, cover_most);
-  this->saver_cover_artist_ = line(cover_words, this->medium_(), this->palette_->text_soft, cover_most, 4);
-  this->saver_cover_album_ = line(cover_words, this->small_(), this->palette_->text_faint, cover_most, 4);
+  this->saver_cover_artist_ = line(cover_words, this->medium_(), this->palette_->text_soft, cover_most, px(4));
+  this->saver_cover_album_ = line(cover_words, this->small_(), this->palette_->text_faint, cover_most, px(4));
   lv_obj_add_flag(this->saver_cover_, LV_OBJ_FLAG_HIDDEN);
   for (lv_obj_t *media : {this->saver_playing_, this->saver_cover_}) {
     lv_obj_add_flag(media, LV_OBJ_FLAG_CLICKABLE);
@@ -1085,7 +1129,7 @@ void Navigator::build_saver_() {
   this->saver_clock_ = this->label_(clock, clock_font, this->palette_->text, "");
   // AM or PM sits on the clock's baseline, beside it.
   this->saver_ampm_ = this->label_(clock, this->large_(), this->palette_->text_soft, "");
-  lv_obj_set_style_pad_left(this->saver_ampm_, 10, 0);
+  lv_obj_set_style_pad_left(this->saver_ampm_, px(10), 0);
   lv_obj_set_style_pad_bottom(this->saver_ampm_, clock_font->base_line - this->large_()->base_line, 0);
   this->saver_date_ = this->label_(column, this->large_(), this->palette_->text_soft, "");
   this->saver_weather_line_ = line(column, this->large_(), this->palette_->text_soft, width() - 4 * GAP, GAP);
@@ -1108,7 +1152,7 @@ void Navigator::build_saver_() {
   one_line(this->saver_sky_, width() - 4 * GAP);
   lv_obj_set_style_text_align(this->saver_sky_, LV_TEXT_ALIGN_CENTER, 0);
   this->saver_range_ = this->label_(this->saver_weather_, this->medium_(), this->palette_->text_faint, "");
-  lv_obj_set_style_pad_top(this->saver_range_, 4, 0);
+  lv_obj_set_style_pad_top(this->saver_range_, px(4), 0);
   lv_obj_add_flag(this->saver_weather_, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1519,21 +1563,21 @@ void Navigator::calibrate_(bool on) {
     lv_obj_set_style_radius(obj, radius, 0);
     lv_obj_center(obj);
   };
-  mark(CALIB_CROSS, 3, this->palette_->text, 0);
-  mark(3, CALIB_CROSS, this->palette_->text, 0);
-  mark(11, 11, this->accent_, LV_RADIUS_CIRCLE);
+  mark(CALIB_CROSS, px(3), this->palette_->text, 0);
+  mark(px(3), CALIB_CROSS, this->palette_->text, 0);
+  mark(px(11), px(11), this->accent_, LV_RADIUS_CIRCLE);
 
   this->calib_words_ = this->label_(this->calib_, this->medium_(), this->palette_->text, "");
   lv_obj_set_width(this->calib_words_, width() - 2 * CALIB_INSET - CALIB_CROSS);
   lv_label_set_long_mode(this->calib_words_, LV_LABEL_LONG_MODE_WRAP);
   lv_obj_set_style_text_align(this->calib_words_, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(this->calib_words_, LV_ALIGN_CENTER, 0, -90);
+  lv_obj_align(this->calib_words_, LV_ALIGN_CENTER, 0, -px(90));
   this->calib_count_ = this->label_(this->calib_, this->small_(), this->palette_->text_soft, "");
-  lv_obj_align(this->calib_count_, LV_ALIGN_CENTER, 0, 70);
+  lv_obj_align(this->calib_count_, LV_ALIGN_CENTER, 0, px(70));
 
   auto choice = [this](intptr_t control, const char *name, const char *words) {
     lv_obj_t *button = this->button_(this->calib_, control, name);
-    lv_obj_set_size(button, CALIB_BUTTON, 52);
+    lv_obj_set_size(button, CALIB_BUTTON, px(52));
     lv_obj_t *label = this->label_(button, this->medium_(), this->palette_->text, words);
     lv_obj_center(label);
     return button;
@@ -1695,7 +1739,7 @@ void Navigator::rebuild_nav_(bool keep_scroll) {
   this->rows_.assign(page.rows.size(), RowWidgets());
 
   lv_obj_set_style_pad_all(this->nav_body_, GAP, 0);
-  lv_obj_set_style_pad_row(this->nav_body_, grid ? GAP : 8, 0);
+  lv_obj_set_style_pad_row(this->nav_body_, grid ? GAP : px(8), 0);
   lv_obj_set_style_pad_column(this->nav_body_, GAP, 0);
   lv_obj_set_flex_flow(this->nav_body_, grid ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(this->nav_body_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -1731,15 +1775,15 @@ void Navigator::update_nav_() {
     lv_point_t size;
     lv_text_get_size(&size, lv_label_get_text(this->nav_title_), this->large_(), 0, 0, LV_COORD_MAX,
                      LV_TEXT_FLAG_NONE);
-    const int32_t title_width = std::min<int32_t>(size.x + 2, width() - 2 * GAP - 64 - 52);
+    const int32_t title_width = std::min<int32_t>(size.x + px(2), width() - 2 * GAP - px(64) - px(52));
     one_line(this->nav_title_, title_width);
     lv_obj_set_style_text_align(this->nav_title_, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(this->nav_title_, LV_ALIGN_LEFT_MID, GAP + 6, 0);
-    lv_obj_align(this->nav_title_more_, LV_ALIGN_LEFT_MID, GAP + 6 + title_width + 2, 1);
+    lv_obj_align(this->nav_title_, LV_ALIGN_LEFT_MID, GAP + px(6), 0);
+    lv_obj_align(this->nav_title_more_, LV_ALIGN_LEFT_MID, GAP + px(6) + title_width + px(2), px(1));
   } else {
-    one_line(this->nav_title_, width() - 2 * (64 + 2 * GAP));
+    one_line(this->nav_title_, width() - 2 * (px(64) + 2 * GAP));
     lv_obj_set_style_text_align(this->nav_title_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(this->nav_title_, LV_ALIGN_CENTER, 0, 2);
+    lv_obj_align(this->nav_title_, LV_ALIGN_CENTER, 0, px(2));
   }
   set_hidden(this->nav_title_more_, !(named && page.rooms));
   // A title that moves the panel to another room has a line under it in OS 3, well clear of the words, as a
@@ -1750,7 +1794,7 @@ void Navigator::update_nav_() {
     lv_point_t size;
     lv_text_get_size(&size, lv_label_get_text(this->nav_title_), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_obj_set_width(this->nav_title_line_, std::min(size.x, lv_obj_get_width(this->nav_title_)));
-    lv_obj_align(this->nav_title_line_, LV_ALIGN_CENTER, 0, 2 + lv_font_get_line_height(font) / 2 + TITLE_LINE_GAP);
+    lv_obj_align(this->nav_title_line_, LV_ALIGN_CENTER, 0, px(2) + lv_font_get_line_height(font) / 2 + TITLE_LINE_GAP);
   } else {
     lv_obj_remove_flag(this->nav_title_, LV_OBJ_FLAG_CLICKABLE);
   }
@@ -1801,7 +1845,7 @@ void Navigator::rebuild_strip_() {
     lv_obj_set_size(sides[side], LV_SIZE_CONTENT, x4 && side == 1 ? BOTTOM_BAR : STRIP);
     lv_obj_set_flex_flow(sides[side], LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(sides[side], LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(sides[side], x4 ? 12 : 2, 0);
+    lv_obj_set_style_pad_column(sides[side], x4 ? px(12) : px(2), 0);
     if (x4) {
       lv_obj_center(sides[side]);
     } else {
@@ -1815,11 +1859,11 @@ void Navigator::rebuild_strip_() {
     // An item is words on the page, not a button: it has a surface only under a finger.
     lv_obj_set_style_bg_opa(widgets.root, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(widgets.root, LV_OPA_COVER, LV_STATE_PRESSED);
-    lv_obj_set_style_radius(widgets.root, 12, 0);
+    lv_obj_set_style_radius(widgets.root, px(12), 0);
     const bool bottom = x4 && item.right;
-    lv_obj_set_size(widgets.root, LV_SIZE_CONTENT, bottom ? BOTTOM_BUTTON : STRIP - 6);
-    lv_obj_set_ext_click_area(widgets.root, bottom ? (BOTTOM_BAR - BOTTOM_BUTTON) / 2 : 3);
-    lv_obj_set_style_pad_hor(widgets.root, 10, 0);
+    lv_obj_set_size(widgets.root, LV_SIZE_CONTENT, bottom ? BOTTOM_BUTTON : STRIP - px(6));
+    lv_obj_set_ext_click_area(widgets.root, bottom ? (BOTTOM_BAR - BOTTOM_BUTTON) / 2 : px(3));
+    lv_obj_set_style_pad_hor(widgets.root, px(10), 0);
     lv_obj_set_flex_flow(widgets.root, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(widgets.root, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     if (item.label.empty() && !item.icon.empty()) {
@@ -1873,10 +1917,9 @@ void Navigator::update_strip_() {
 void Navigator::build_tile_(size_t index) {
   const Row &row = this->nav_page_.rows[index];
   RowWidgets &widgets = this->rows_[index];
-  const int32_t columns = width() >= 700 ? 4 : 3;
-  const int32_t tile_width = (width() - GAP * (columns + 1)) / columns;
+  const int32_t tile_width = grid_tile_width();
   widgets.root = this->button_(this->nav_body_, CTL_ROW + (intptr_t) index, "row:" + row.id);
-  lv_obj_set_size(widgets.root, tile_width, 124);
+  lv_obj_set_size(widgets.root, tile_width, grid_tile_height());
   // The icon, the name and what the tile says of its state sit together in the middle of the tile, however many
   // lines there are of them.
   lv_obj_set_flex_flow(widgets.root, LV_FLEX_FLOW_COLUMN);
@@ -1897,7 +1940,7 @@ void Navigator::build_tile_(size_t index) {
   }
   widgets.label = this->label_(widgets.root, this->medium_(), this->palette_->text, "");
   lv_obj_set_style_text_align(widgets.label, LV_TEXT_ALIGN_CENTER, 0);
-  tile_name(widgets.label, tile_width - 8);
+  tile_name(widgets.label, tile_width - px(8));
   widgets.text = this->label_(widgets.root, this->small_(), this->palette_->text_faint, "");
 }
 
@@ -1909,7 +1952,7 @@ void Navigator::build_wide_tile_(size_t index) {
   lv_obj_set_size(widgets.root, tile_width, WIDE_TILE);
   lv_obj_t *frame = this->box_(widgets.root);
   lv_obj_set_size(frame, WIDE_PICTURE, WIDE_PICTURE);
-  lv_obj_align(frame, LV_ALIGN_LEFT_MID, 10, 0);
+  lv_obj_align(frame, LV_ALIGN_LEFT_MID, px(10), 0);
   widgets.icon = this->icon_(frame, row.icon.c_str(), this->palette_->text_soft);
   lv_obj_center(widgets.icon);
   if (!row.image.empty()) {
@@ -1920,12 +1963,12 @@ void Navigator::build_wide_tile_(size_t index) {
   }
   // The name, and what the tile says of its state under it, sit together off the middle of the tile.
   lv_obj_t *words = this->box_(widgets.root);
-  lv_obj_set_size(words, tile_width - 62 - 8, LV_SIZE_CONTENT);
+  lv_obj_set_size(words, tile_width - px(62) - px(8), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(words, LV_FLEX_FLOW_COLUMN);
-  lv_obj_align(words, LV_ALIGN_LEFT_MID, 62, 0);
+  lv_obj_align(words, LV_ALIGN_LEFT_MID, px(62), 0);
   widgets.label = this->label_(words, this->medium_(), this->palette_->text, "");
   widgets.text = this->label_(words, this->small_(), this->palette_->text_faint, "");
-  one_line(widgets.text, tile_width - 62 - 8);
+  one_line(widgets.text, tile_width - px(62) - px(8));
 }
 
 void Navigator::build_pill_(size_t index) {
@@ -1941,15 +1984,15 @@ void Navigator::build_pill_(size_t index) {
     lv_obj_set_scrollbar_mode(this->pill_bar_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(this->pill_bar_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(this->pill_bar_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(this->pill_bar_, 8, 0);
+    lv_obj_set_style_pad_column(this->pill_bar_, px(8), 0);
   }
   widgets.root = this->button_(this->pill_bar_, CTL_ROW + (intptr_t) index, "row:" + row.id);
   lv_obj_set_style_radius(widgets.root, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_color(widgets.root, lv_color_hex(this->palette_->pill), 0);
   lv_obj_set_size(widgets.root, LV_SIZE_CONTENT, PILL);
-  lv_obj_set_style_pad_left(widgets.root, 10, 0);
-  lv_obj_set_style_pad_right(widgets.root, 18, 0);
-  lv_obj_set_style_pad_column(widgets.root, 8, 0);
+  lv_obj_set_style_pad_left(widgets.root, px(10), 0);
+  lv_obj_set_style_pad_right(widgets.root, px(18), 0);
+  lv_obj_set_style_pad_column(widgets.root, px(8), 0);
   lv_obj_set_flex_flow(widgets.root, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(widgets.root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t *frame = this->box_(widgets.root);
@@ -1999,7 +2042,7 @@ void Navigator::build_level_(size_t index, int32_t left, int32_t right) {
   lv_obj_set_size(widgets.knob, KNOB_WIDTH, KNOB_HEIGHT);
   lv_obj_set_style_radius(widgets.knob, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(widgets.knob, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(widgets.knob, 2, 0);
+  lv_obj_set_style_border_width(widgets.knob, px(2), 0);
   lv_obj_set_style_border_color(widgets.knob, lv_color_hex(this->palette_->text), 0);
   widgets.knob_label = this->label_(widgets.knob, this->small_(), this->palette_->text, "");
   lv_obj_center(widgets.knob_label);
@@ -2038,15 +2081,15 @@ void Navigator::build_row_(size_t index) {
   const bool touchable = row.kind == "nav" || row.kind == "action" || row.kind == "toggle";
   const int32_t row_width = width() - 2 * GAP;
   const bool pictured = !row.image.empty();
-  const int32_t left = row.icon.empty() && !pictured ? 18 : 60;
+  const int32_t left = row.icon.empty() && !pictured ? px(18) : px(60);
 
   if (row.kind == "header") {
     // A heading between rows: words only.
     widgets.root = this->box_(this->nav_body_);
-    lv_obj_set_size(widgets.root, row_width, 20);
+    lv_obj_set_size(widgets.root, row_width, px(20));
     widgets.label = this->label_(widgets.root, this->small_(), this->palette_->text_faint, "");
-    one_line(widgets.label, row_width - 16);
-    lv_obj_align(widgets.label, LV_ALIGN_BOTTOM_LEFT, 8, 0);
+    one_line(widgets.label, row_width - px(16));
+    lv_obj_align(widgets.label, LV_ALIGN_BOTTOM_LEFT, px(8), 0);
     widgets.text = this->label_(widgets.root, this->small_(), this->palette_->text_faint, "");
     lv_obj_add_flag(widgets.text, LV_OBJ_FLAG_HIDDEN);
     return;
@@ -2055,7 +2098,7 @@ void Navigator::build_row_(size_t index) {
     widgets.root = this->button_(this->nav_body_, CTL_ROW + code, "row:" + row.id);
   } else {
     widgets.root = this->box_(this->nav_body_);
-    lv_obj_set_style_radius(widgets.root, this->palette_->radius, 0);
+    lv_obj_set_style_radius(widgets.root, px(this->palette_->radius), 0);
     lv_obj_set_style_bg_opa(widgets.root, this->palette_->surface_opa, 0);
     lv_obj_set_style_bg_color(widgets.root, lv_color_hex(this->palette_->surface), 0);
   }
@@ -2063,19 +2106,19 @@ void Navigator::build_row_(size_t index) {
   const bool level = this->x4_() && row.level >= 0 && (row.kind == "toggle" || row.kind == "nav");
   lv_obj_set_size(widgets.root, row_width,
                   level                     ? LEVEL_ROW
-                  : row.kind == "slider"    ? 104
-                  : row.kind == "stepper"   ? 76
-                                            : 64);
+                  : row.kind == "slider"    ? px(104)
+                  : row.kind == "stepper"   ? px(76)
+                                            : px(64));
   if (!row.icon.empty()) {
     widgets.icon = this->icon_(widgets.root, row.icon.c_str(), this->palette_->text_soft);
-    lv_obj_align(widgets.icon, row.kind == "slider" ? LV_ALIGN_TOP_LEFT : LV_ALIGN_LEFT_MID, 16,
-                 row.kind == "slider" ? 14 : 0);
+    lv_obj_align(widgets.icon, row.kind == "slider" ? LV_ALIGN_TOP_LEFT : LV_ALIGN_LEFT_MID, px(16),
+                 row.kind == "slider" ? px(14) : 0);
   }
   if (pictured) {
     // A picture is drawn where the icon is, around the same middle.
     widgets.picture = this->picture_(widgets.root, ROW_PICTURE);
-    lv_obj_align(widgets.picture, row.kind == "slider" ? LV_ALIGN_TOP_LEFT : LV_ALIGN_LEFT_MID, 13,
-                 row.kind == "slider" ? 11 : 0);
+    lv_obj_align(widgets.picture, row.kind == "slider" ? LV_ALIGN_TOP_LEFT : LV_ALIGN_LEFT_MID, px(13),
+                 row.kind == "slider" ? px(11) : 0);
     widgets.badge = this->label_(widgets.picture, this->dial_(), this->palette_->text, "");
     lv_obj_center(widgets.badge);
   }
@@ -2083,86 +2126,86 @@ void Navigator::build_row_(size_t index) {
   widgets.text = this->label_(widgets.root, this->medium_(), this->palette_->text_soft, "");
 
   if (row.kind == "slider") {
-    one_line(widgets.label, row_width - left - 90);
-    lv_obj_align(widgets.label, LV_ALIGN_TOP_LEFT, left, 16);
-    lv_obj_align(widgets.text, LV_ALIGN_TOP_RIGHT, -18, 16);
+    one_line(widgets.label, row_width - left - px(90));
+    lv_obj_align(widgets.label, LV_ALIGN_TOP_LEFT, left, px(16));
+    lv_obj_align(widgets.text, LV_ALIGN_TOP_RIGHT, -px(18), px(16));
     widgets.slider = this->slider_(widgets.root, CTL_SLIDER + code, "slider:" + row.id);
-    lv_obj_set_width(widgets.slider, row_width - 56);
-    lv_obj_align(widgets.slider, LV_ALIGN_BOTTOM_MID, 0, -22);
+    lv_obj_set_width(widgets.slider, row_width - px(56));
+    lv_obj_align(widgets.slider, LV_ALIGN_BOTTOM_MID, 0, -px(22));
     lv_slider_set_range(widgets.slider, row.min, row.max);
     // Only the knob is taken, so that a finger on the track scrolls the list.
     lv_obj_add_flag(widgets.slider, LV_OBJ_FLAG_ADV_HITTEST);
     return;
   }
   if (row.kind == "stepper") {
-    one_line(widgets.label, row_width - left - 220);
+    one_line(widgets.label, row_width - left - px(220));
     lv_obj_align(widgets.label, LV_ALIGN_LEFT_MID, left, 0);
     lv_obj_t *plus = this->icon_button_(widgets.root, CTL_PLUS + code, "plus:" + row.id, "plus");
-    lv_obj_set_size(plus, 60, 52);
+    lv_obj_set_size(plus, px(60), px(52));
     lv_obj_set_style_bg_color(plus, lv_color_hex(this->palette_->track), 0);
-    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, -12, 0);
+    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, -px(12), 0);
     lv_obj_t *minus = this->icon_button_(widgets.root, CTL_MINUS + code, "minus:" + row.id, "minus");
-    lv_obj_set_size(minus, 60, 52);
+    lv_obj_set_size(minus, px(60), px(52));
     lv_obj_set_style_bg_color(minus, lv_color_hex(this->palette_->track), 0);
-    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -148, 0);
-    lv_obj_set_width(widgets.text, 72);
+    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -px(148), 0);
+    lv_obj_set_width(widgets.text, px(72));
     lv_obj_set_style_text_align(widgets.text, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(widgets.text, lv_color_hex(this->palette_->text), 0);
-    lv_obj_align(widgets.text, LV_ALIGN_RIGHT_MID, -74, 0);
+    lv_obj_align(widgets.text, LV_ALIGN_RIGHT_MID, -px(74), 0);
     return;
   }
   if (level) {
-    const int32_t right = row.kind == "nav" ? 46 : 18;
+    const int32_t right = row.kind == "nav" ? px(46) : px(18);
     if (row.kind == "nav") {
       widgets.trailing = this->icon_(widgets.root, "right", this->palette_->text_faint);
-      lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -10, 0);
+      lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -px(10), 0);
     }
     one_line(widgets.label, row_width - left - right);
-    lv_obj_align(widgets.label, LV_ALIGN_TOP_LEFT, left, 12);
+    lv_obj_align(widgets.label, LV_ALIGN_TOP_LEFT, left, px(12));
     this->build_level_(index, left, right);
     if (row.kind == "toggle") {
-      widgets.spinner = this->spinner_(widgets.root, pictured ? 44 : 30);
-      lv_obj_align(widgets.spinner, LV_ALIGN_LEFT_MID, pictured ? 9 : 15, 0);
+      widgets.spinner = this->spinner_(widgets.root, pictured ? px(44) : px(30));
+      lv_obj_align(widgets.spinner, LV_ALIGN_LEFT_MID, pictured ? px(9) : px(15), 0);
     }
     return;
   }
 
-  int32_t right = 16;
+  int32_t right = px(16);
   if (touchable && row.more) {
     // A second button: a light's level page, or an item's menu.
     widgets.trailing = this->icon_button_(widgets.root, CTL_MORE + code, "more:" + row.id,
                                           row.kind == "toggle" ? "tune" : "more");
-    lv_obj_set_size(widgets.trailing, 64, 52);
+    lv_obj_set_size(widgets.trailing, px(64), px(52));
     lv_obj_set_style_bg_color(widgets.trailing, lv_color_hex(this->palette_->track), 0);
-    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -6, 0);
-    right = 78;
+    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -px(6), 0);
+    right = px(78);
   } else if (row.kind == "nav") {
     widgets.trailing = this->icon_(widgets.root, "right", this->palette_->text_faint);
-    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -10, 0);
-    right = 46;
+    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -px(10), 0);
+    right = px(46);
   } else if (row.kind == "action") {
     widgets.trailing = this->icon_(widgets.root, "check", this->accent_);
-    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -14, 0);
-    right = 50;
+    lv_obj_align(widgets.trailing, LV_ALIGN_RIGHT_MID, -px(14), 0);
+    right = px(50);
   }
   lv_obj_align(widgets.text, LV_ALIGN_RIGHT_MID, -right, 0);
   // A row with words at its right keeps room for them.
-  const int32_t label_width = row_width - left - right - (row.text.empty() ? 4 : 84);
+  const int32_t label_width = row_width - left - right - (row.text.empty() ? px(4) : px(84));
   // A second line sits under the label, both a little off the middle.
   one_line(widgets.label, label_width);
-  lv_obj_align(widgets.label, LV_ALIGN_LEFT_MID, left, row.sub.empty() ? 0 : -11);
+  lv_obj_align(widgets.label, LV_ALIGN_LEFT_MID, left, row.sub.empty() ? 0 : -px(11));
   if (!row.sub.empty()) {
     widgets.sub = this->label_(widgets.root, this->small_(), this->palette_->text_faint, "");
     one_line(widgets.sub, label_width);
-    lv_obj_align(widgets.sub, LV_ALIGN_LEFT_MID, left, 13);
+    lv_obj_align(widgets.sub, LV_ALIGN_LEFT_MID, left, px(13));
   }
   if (touchable && row.kind != "nav") {
     // The sign that a touch was taken turns around the icon, or at the row's right when it has none.
-    widgets.spinner = this->spinner_(widgets.root, pictured ? 44 : 30);
+    widgets.spinner = this->spinner_(widgets.root, pictured ? px(44) : px(30));
     if (row.icon.empty() && !pictured) {
-      lv_obj_align(widgets.spinner, LV_ALIGN_RIGHT_MID, -(right + 4), 0);
+      lv_obj_align(widgets.spinner, LV_ALIGN_RIGHT_MID, -(right + px(4)), 0);
     } else {
-      lv_obj_align(widgets.spinner, LV_ALIGN_LEFT_MID, pictured ? 9 : 15, 0);
+      lv_obj_align(widgets.spinner, LV_ALIGN_LEFT_MID, pictured ? px(9) : px(15), 0);
     }
   }
 }
@@ -2178,14 +2221,14 @@ void Navigator::update_row_(size_t index) {
     // A pill's words are as wide as they are.
   } else if (this->wide_tiles_()) {
     // A wide tile's name takes two lines where it says nothing of its state, and one over what it says.
-    const int32_t words = lv_obj_get_style_width(widgets.root, LV_PART_MAIN) - 62 - 8;
+    const int32_t words = lv_obj_get_style_width(widgets.root, LV_PART_MAIN) - px(62) - px(8);
     if (row.text.empty()) {
       tile_name(widgets.label, words);
     } else {
       one_line(widgets.label, words);
     }
   } else if (this->nav_page_.kind == "grid") {
-    tile_name(widgets.label, lv_obj_get_width(widgets.root) - 8);
+    tile_name(widgets.label, lv_obj_get_width(widgets.root) - px(8));
     // A tile with no name has its picture in the middle.
     set_hidden(widgets.label, row.label.empty());
   }
@@ -2394,10 +2437,10 @@ void Navigator::build_player_() {
   lv_obj_set_size(this->player_, lv_pct(100), lv_pct(100));
   lv_obj_t *header = this->header_(this->player_, &this->player_title_);
   lv_obj_t *back = this->icon_button_(header, CTL_BACK, "player_back", "back");
-  lv_obj_set_size(back, 64, 44);
+  lv_obj_set_size(back, px(64), px(44));
   lv_obj_align(back, LV_ALIGN_LEFT_MID, GAP, 0);
   lv_obj_t *power = this->button_(header, CTL_POWER, "power");
-  lv_obj_set_size(power, 64, 44);
+  lv_obj_set_size(power, px(64), px(44));
   lv_obj_align(power, LV_ALIGN_RIGHT_MID, -GAP, 0);
   lv_obj_center(this->icon_(power, "power", DANGER));
 
@@ -2412,7 +2455,7 @@ void Navigator::build_player_() {
   this->player_cover_ = this->box_(this->player_media_);
   lv_obj_set_size(this->player_cover_, this->cover_, this->cover_);
   lv_obj_align(this->player_cover_, LV_ALIGN_LEFT_MID, COVER_MARGIN, 0);
-  lv_obj_set_style_radius(this->player_cover_, 10, 0);
+  lv_obj_set_style_radius(this->player_cover_, px(10), 0);
   lv_obj_set_style_bg_opa(this->player_cover_, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(this->player_cover_, lv_color_hex(this->palette_->surface), 0);
   this->player_cover_icon_ = this->icon_(this->player_cover_, "music", this->palette_->text_faint, true);
@@ -2421,7 +2464,7 @@ void Navigator::build_player_() {
   lv_obj_center(this->player_cover_picture_);
   this->player_lines_ = this->box_(this->player_media_);
   lv_obj_set_flex_flow(this->player_lines_, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(this->player_lines_, 10, 0);
+  lv_obj_set_style_pad_row(this->player_lines_, px(10), 0);
   lv_obj_t **lines[] = {&this->player_song_, &this->player_artist_, &this->player_album_, &this->player_status_};
   const lv_font_t *fonts[] = {this->large_(), this->medium_(), this->small_(),
                               this->medium_()};
@@ -2509,23 +2552,23 @@ void Navigator::build_player_() {
   lv_obj_set_size(volume, w, VOLUME_BAR);
   lv_obj_align(volume, LV_ALIGN_BOTTOM_MID, 0, -GAP);
   lv_obj_t *mute = this->button_(volume, CTL_MUTE, "mute");
-  lv_obj_set_size(mute, 60, 52);
+  lv_obj_set_size(mute, px(60), px(52));
   lv_obj_align(mute, LV_ALIGN_LEFT_MID, GAP, 0);
   this->player_mute_icon_ = this->icon_(mute, "volume", this->palette_->text);
   lv_obj_center(this->player_mute_icon_);
   lv_obj_t *down = this->icon_button_(volume, CTL_VOLUME_DOWN, "volume_down", "minus");
-  lv_obj_set_size(down, 56, 52);
-  lv_obj_align(down, LV_ALIGN_LEFT_MID, GAP + 68, 0);
+  lv_obj_set_size(down, px(56), px(52));
+  lv_obj_align(down, LV_ALIGN_LEFT_MID, GAP + px(68), 0);
   lv_obj_t *up = this->icon_button_(volume, CTL_VOLUME_UP, "volume_up", "plus");
-  lv_obj_set_size(up, 56, 52);
-  lv_obj_align(up, LV_ALIGN_RIGHT_MID, -(GAP + 50), 0);
+  lv_obj_set_size(up, px(56), px(52));
+  lv_obj_align(up, LV_ALIGN_RIGHT_MID, -(GAP + px(50)), 0);
   this->player_volume_ = this->slider_(volume, CTL_VOLUME, "volume");
-  lv_obj_set_width(this->player_volume_, w - (GAP + 68 + 56 + 22) - (GAP + 50 + 56 + 22));
-  lv_obj_align(this->player_volume_, LV_ALIGN_LEFT_MID, GAP + 68 + 56 + 22, 0);
+  lv_obj_set_width(this->player_volume_, w - (GAP + px(68) + px(56) + px(22)) - (GAP + px(50) + px(56) + px(22)));
+  lv_obj_align(this->player_volume_, LV_ALIGN_LEFT_MID, GAP + px(68) + px(56) + px(22), 0);
   lv_slider_set_range(this->player_volume_, 0, 100);
   this->player_volume_label_ = this->label_(volume, this->medium_(), this->palette_->text_soft, "");
   // The level sits in the middle of the space right of the plus.
-  lv_obj_set_width(this->player_volume_label_, GAP + 50);
+  lv_obj_set_width(this->player_volume_label_, GAP + px(50));
   lv_obj_set_style_text_align(this->player_volume_label_, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(this->player_volume_label_, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_flag(this->player_, LV_OBJ_FLAG_HIDDEN);
@@ -2537,7 +2580,7 @@ void Navigator::update_player_() {
   const bool keys = page.offers("keys");
   // With a cover the words lie at its right, from the left, and a cover with no words sits in the middle. With no
   // cover the words sit in the middle of the screen.
-  const bool art = !page.media_art.empty() && this->cover_ >= 64;
+  const bool art = !page.media_art.empty() && this->cover_ >= px(64);
   const bool words = starting || !page.media_title.empty() || !page.media_artist.empty() || !page.media_album.empty();
   const int8_t layout = !art ? 0 : words ? 1 : 2;
   const int32_t lines_left = art ? COVER_MARGIN + this->cover_ + COVER_GAP : 0;
@@ -2636,7 +2679,7 @@ void Navigator::layout_keys_() {
     lv_obj_set_pos(obj, place < 3 ? GAP : width() - GAP - KEY_SIDE, (place % 3) * (key_height + KEY_GAP));
     lv_obj_t *label = this->player_own_label_[i];
     this->words_(label, page.buttons[i].label);
-    tile_name(label, KEY_SIDE - 12);
+    tile_name(label, KEY_SIDE - px(12));
     lv_obj_center(label);
     set_hidden(obj, false);
   }
@@ -2654,7 +2697,7 @@ bool Navigator::fit_transport_() {
   const int32_t room = width() - 2 * GAP - (toggle ? TOGGLE_WIDTH : 0) - count * KEY_GAP;
   const int32_t each = std::min<int32_t>(TRANSPORT_BUTTON, room / count);
   for (lv_obj_t *obj : buttons)
-    lv_obj_set_size(obj, each, TRANSPORT - 8);
+    lv_obj_set_size(obj, each, TRANSPORT - px(8));
   return true;
 }
 
