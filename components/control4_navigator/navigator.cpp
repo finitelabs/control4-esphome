@@ -402,7 +402,8 @@ static int32_t height() { return lv_display_get_vertical_resolution(nullptr); }
 
 /// A grid page's columns: the screen's width over TILE_PITCH_IN, rounded, but no fewer than its shape asks for (three on
 /// a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). navigator_columns in
-/// common/navigator.yaml works them out the same way for the scale and the fonts.
+/// common/navigator.yaml works them out the same way for the screen as mounted, which the scale and the fonts are built
+/// for; turned by the Rotation setting, the screen gets the columns of its new shape, at the same scale.
 static int32_t grid_columns() {
   const float aspect = (float) width() / (float) std::max<int32_t>(height(), 1);
   int32_t columns = std::max<int32_t>(2, (int32_t) std::lround(3.0f * std::sqrt(aspect)));

@@ -21,9 +21,10 @@ substitutions:
   # them. A screen too small for it keeps its columns, at smaller tiles.
   navigator_tile_pitch: 1.48
   # A grid page's columns: the screen's width over the pitch, rounded, but no fewer than its shape asks for (three on
-  # a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). The component works the columns
-  # out again from the screen it draws on, by grid_columns() in navigator.cpp, the two rounding halves up: they must
-  # agree, as the scale and the fonts are built for these.
+  # a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). The scale and the fonts are built
+  # for these, on the screen as mounted. grid_columns() in navigator.cpp works the columns out again from the screen it
+  # draws on, the two rounding halves up, so they agree as mounted; a screen the Rotation setting turns gets the
+  # columns of its new shape, at the same scale.
   navigator_columns: >-
     ${ [[2, (3 * ((screen_width | float) / (screen_height | float)) ** 0.5 + 0.5) | round(0, 'floor') | int] | max,
         ((screen_width | float) * (screen_diagonal | float)
