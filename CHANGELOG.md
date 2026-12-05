@@ -36,6 +36,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Navigator binds to.
 - Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B as a Navigator
   panel, with its side buttons as events for programming.
+- Added ESPHome firmware for the Elecrow CrowPanel Advance 7.0" as a Navigator
+  panel.
+- Added Return to Room to the ESPHome Navigator, which takes a panel moved to
+  another room back to its own after it is left untouched.
 
 ### Fixed
 
