@@ -8,6 +8,7 @@ panel draws it and sends back what is touched.
 | ------------------------------ | ------------------------------------------------------------- |
 | `common/navigator.yaml`        | The navigator itself. Every panel includes it.                |
 | `waveshare-touch-lcd-4b.yaml`  | Waveshare ESP32-S3-Touch-LCD-4B: display, touch and backlight |
+| `elecrow-crowpanel-advance-7.yaml` | Elecrow CrowPanel Advance 7.0" (V1.3 to V1.5): display, touch and backlight |
 | `../components`                | The `control4_navigator` component the navigator is built on  |
 
 ## Flashing a supported panel

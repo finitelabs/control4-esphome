@@ -1,0 +1,133 @@
+# Elecrow CrowPanel Advance 7.0" (V1.3 to V1.5) as a Control4 panel: 800x480 IPS RGB panel, GT911 touch,
+# ESP32-S3 N16R8.
+#
+# This file is the panel's hardware; what it shows is the navigator every panel shares (common/navigator.yaml). A
+# device's own file names it, gives it Wi-Fi and the API, and includes this one.
+#
+# Pins and commands from Elecrow's V1.5 hardware guide and V1.3 to V1.5 examples
+# (Elecrow-RD/CrowPanel-Advance-7-HMI-ESP32-S3-AI-Powered-IPS-Touch-Screen-800x480). An STC8H1K28 at 0x30 on the
+# board's I2C bus holds the backlight and the GT911's reset, each set by a one-byte command.
+
+substitutions:
+  screen_width: 800
+  screen_height: 480
+  screen_diagonal: 7
+  # The backlight dims once the screen has not been touched for this long, and comes back at a touch. This board's
+  # backlight holds steady down to 1%.
+  dim_after: 60s
+  dim_brightness: 1%
+
+packages:
+  navigator: !include common/navigator.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    advanced:
+      compiler_optimization: PERF
+      # Fetching a cover over TLS and decoding it takes more than the loop's default 8 KB stack.
+      loop_task_stack_size: 16384
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+      CONFIG_LCD_RGB_ISR_IRAM_SAFE: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+
+# The board's USB port is a CH340K on UART0.
+logger:
+  hardware_uart: UART0
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+i2c:
+  id: board_i2c
+  sda: GPIO15
+  scl: GPIO16
+  frequency: 400kHz
+  # A scan can upset the GT911.
+  scan: false
+
+i2c_device:
+  - id: board_mcu
+    i2c_id: board_i2c
+    address: 0x30
+
+esphome:
+  on_boot:
+    # After the I2C bus, before the touchscreen: releases the GT911 from reset (command 250), then holds INT (GPIO1)
+    # low for 120 ms while it starts, so that it answers at 0x5D.
+    priority: 800
+    then:
+      - lambda: |-
+          uint8_t cmd = 250;
+          id(board_mcu).write(&cmd, 1);
+          gpio_reset_pin(GPIO_NUM_1);
+          gpio_set_direction(GPIO_NUM_1, GPIO_MODE_OUTPUT);
+          gpio_set_level(GPIO_NUM_1, 0);
+          delay(120);
+          gpio_set_direction(GPIO_NUM_1, GPIO_MODE_INPUT);
+          delay(100);
+
+display:
+  - platform: mipi_rgb
+    id: panel
+    model: CROWPANEL-ADVANCE-7
+    # The pixel clock the board's support package drives this panel at.
+    pclk_frequency: 18MHz
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    display: panel
+    i2c_id: board_i2c
+    address: 0x5D
+    # Polled: GPIO1 picks the GT911's address at boot and is not used as its interrupt.
+    update_interval: 20ms
+    on_touch:
+      - light.turn_on:
+          id: backlight
+          brightness: 100%
+
+lvgl:
+  buffer_size: 12%
+  on_idle:
+    timeout: ${dim_after}
+    then:
+      - light.turn_on:
+          id: backlight
+          brightness: ${dim_brightness}
+          transition_length: 1s
+
+output:
+  # The board MCU's brightness byte runs backwards: 0 is brightest, 245 is off.
+  - platform: template
+    id: backlight_level
+    type: float
+    write_action:
+      - lambda: |-
+          uint8_t cmd = state <= 0.0f ? 245 : (uint8_t) lroundf(244.0f * (1.0f - state));
+          id(board_mcu).write(&cmd, 1);
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Backlight"
+    output: backlight_level
+    internal: true
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+    gamma_correct: 1.0
+
+control4_navigator:
+  on_wake:
+    - light.turn_on:
+        id: backlight
+        brightness: 100%
