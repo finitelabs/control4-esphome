@@ -95,6 +95,8 @@ struct Page {
   std::string theme{"os3"};
   /// How far the screen is turned clockwise, in degrees: 0, 90, 180 or 270.
   int rotation{0};
+  /// How long, in seconds, the panel may be left untouched before it asks to go back to its own room; 0 while not.
+  uint32_t return_after{0};
   std::string now_state, now_title, now_source, now_artist;
   /// The address of the picture of the source that is on, and of the cover of what it plays.
   std::string now_image, now_art;
@@ -148,6 +150,13 @@ class Navigator : public Component, public api::CustomAPIDevice {
  public:
   void set_name(const std::string &name) { this->entity_ = "navigator." + name; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
+  /// The layout's scale, from navigator_scale in common/navigator.yaml; the fonts are built at the same scale.
+  void set_scale(float scale) { this->scale_ = scale; }
+  /// The screen's diagonal in inches, which can give a grid page more columns than its shape; 0 leaves them to its
+  /// shape.
+  void set_diagonal(float diagonal_in) { this->diagonal_in_ = diagonal_in; }
+  /// A grid tile's pitch in inches.
+  void set_tile_pitch(float tile_pitch_in) { this->tile_pitch_in_ = tile_pitch_in; }
   void set_http(http_request::HttpRequestComponent *http) { this->pictures_.set_http(http); }
   void set_lvgl(lvgl::LvglComponent *lvgl) { this->lvgl_ = lvgl; }
   void set_icon_font(font::Font *font) { this->icons_ = font; }
@@ -228,8 +237,11 @@ class Navigator : public Component, public api::CustomAPIDevice {
   /// The square a row's picture is fitted into, as the page draws the row.
   int32_t picture_box_(const Row &row) const;
   bool x4_() const { return this->theme_ == "x4"; }
-  /// Whether the page's favorites are wide tiles, as the X4 app's room page has them.
-  bool wide_tiles_() const { return this->x4_() && this->nav_page_.kind == "grid" && this->nav_page_.id == "home"; }
+  /// Whether the page's favorites are wide tiles, as the X4 app's room page has them, on a square or upright screen.
+  bool wide_tiles_() const {
+    return this->x4_() && this->nav_page_.kind == "grid" && this->nav_page_.id == "home" &&
+           lv_display_get_horizontal_resolution(nullptr) <= lv_display_get_vertical_resolution(nullptr);
+  }
   /// Whether the strip under the title is shown, and the bar along the bottom: X4 puts a page's scope and filter
   /// there.
   bool strip_on_top_() const;
@@ -285,6 +297,9 @@ class Navigator : public Component, public api::CustomAPIDevice {
   lv_obj_t *named_obj_(const std::string &name);
 
   std::string entity_{"navigator.room"};
+  float scale_{1.0f};
+  float diagonal_in_{0.0f};
+  float tile_pitch_in_{1.48f};
   /// The last cue programming gave, so that one given again on a new connection is not carried out twice.
   std::string cue_;
   Trigger<> wake_trigger_;
@@ -329,6 +344,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   CoverPlace player_cover_place_, now_cover_place_, saver_cover_place_;
   uint32_t connection_changed_at_{0};
   uint32_t idle_home_at_{0};
+  uint32_t return_at_{0};
   /// The slider last let go, and when. It keeps the value it was dragged to while the controller catches up, and then
   /// shows what was reported meanwhile.
   lv_obj_t *released_slider_{nullptr};

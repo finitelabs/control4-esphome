@@ -52,21 +52,25 @@ local function mediaEntity()
   return "media_player." .. panelName()
 end
 
---- A room the panel was moved to from its title, until the Room property is changed or it is locked.
+--- A room the panel was moved to from its title, until the Room property is changed, it is locked or Return to Room
+--- takes it back.
 --- @type integer|nil
 local movedTo = nil
 
---- The room shown: one the panel was moved to, else the Room property's, else the driver's own.
---- @return integer|nil
-local function roomId()
-  if movedTo ~= nil then
-    return movedTo
-  end
+--- The panel's own room: the Room property's, else the driver's own.
+--- @return integer|nil room
+local function ownRoomId()
   local chosen = tointeger(Properties["Room"])
   if chosen ~= nil and chosen > 0 then
     return chosen
   end
   return tointeger(C4:RoomGetId())
+end
+
+--- The room shown: one the panel was moved to, else its own.
+--- @return integer|nil room
+local function roomId()
+  return movedTo or ownRoomId()
 end
 
 --- Give the device an entity's state through the ESPHome driver.
@@ -137,7 +141,7 @@ end
 --- Show the room chosen, in both.
 local function watchRoom()
   roomMedia:watch(roomId())
-  navigator:watch(roomId())
+  navigator:watch(roomId(), ownRoomId())
 end
 
 local function updateStatus(status)
@@ -152,10 +156,38 @@ local function requestImports()
   SendToProxy(ESPHOME_BINDING, "REQUEST_IMPORTS", {}, "COMMAND")
 end
 
+--- How long, in seconds, a panel moved to another room is left untouched before it goes back to its own, by Return
+--- to Room. Never has no entry.
+--- @type table<string, integer>
+local RETURN_AFTER_S = {
+  ["After 1 minute"] = 60,
+  ["After 5 minutes"] = 300,
+  ["After 15 minutes"] = 900,
+  ["After 1 hour"] = 3600,
+}
+
+--- Tell the panel how long it may be left untouched before it asks to go back to its own room: not at all while it
+--- shows its own, or for Never. The panel times it as it does its screen saver.
+local function updateReturn()
+  local moved = movedTo ~= nil and movedTo ~= ownRoomId()
+  navigator:setReturnAfter(moved and RETURN_AFTER_S[Properties["Return to Room"]] or nil)
+end
+
 navigator:onMove(function(room)
   movedTo = room
   watchRoom()
   requestImports()
+  updateReturn()
+end)
+
+navigator:onReturn(function()
+  if movedTo ~= nil then
+    log:info("Going back to the panel's own room: left untouched in room %s", movedTo)
+    movedTo = nil
+    watchRoom()
+    requestImports()
+  end
+  updateReturn()
 end)
 
 navigator:onSettings(function(settings, name)
@@ -288,6 +320,7 @@ function OPC.Room(propertyValue)
     watchRoom()
     requestImports()
   end
+  updateReturn()
 end
 
 function OPC.Lock_to_Room(propertyValue)
@@ -299,7 +332,13 @@ function OPC.Lock_to_Room(propertyValue)
     movedTo = nil
     watchRoom()
     requestImports()
+    updateReturn()
   end
+end
+
+function OPC.Return_to_Room(propertyValue)
+  log:trace("OPC.Return_to_Room('%s')", propertyValue)
+  updateReturn()
 end
 
 function OPC.Weather_Provider(propertyValue)

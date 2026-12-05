@@ -121,6 +121,19 @@
         <description>Yes: the panel stays in its room. No: touching the room's name moves it to another.</description>
       </property>
       <property>
+        <name>Return to Room</name>
+        <type>LIST</type>
+        <items>
+          <item>Never</item>
+          <item>After 1 minute</item>
+          <item>After 5 minutes</item>
+          <item>After 15 minutes</item>
+          <item>After 1 hour</item>
+        </items>
+        <default>Never</default>
+        <description>A moved panel goes back to its own room after this long untouched.</description>
+      </property>
+      <property>
         <name>Panel Name</name>
         <type>STRING</type>
         <default>room</default>
