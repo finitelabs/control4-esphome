@@ -152,11 +152,12 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
   /// The layout's scale, from navigator_scale in common/navigator.yaml; the fonts are built at the same scale.
   void set_scale(float scale) { this->scale_ = scale; }
-  /// The screen's diagonal in inches, which can give a grid page more columns than its shape; 0 leaves them to its
-  /// shape.
-  void set_diagonal(float diagonal_in) { this->diagonal_in_ = diagonal_in; }
-  /// A grid tile's pitch in inches.
-  void set_tile_pitch(float tile_pitch_in) { this->tile_pitch_in_ = tile_pitch_in; }
+  /// A grid page's columns on the screen as mounted, and turned a quarter by the Rotation setting, from
+  /// navigator_columns in common/navigator.yaml.
+  void set_columns(int32_t columns, int32_t columns_turned) {
+    this->columns_ = columns;
+    this->columns_turned_ = columns_turned;
+  }
   void set_http(http_request::HttpRequestComponent *http) { this->pictures_.set_http(http); }
   void set_lvgl(lvgl::LvglComponent *lvgl) { this->lvgl_ = lvgl; }
   void set_icon_font(font::Font *font) { this->icons_ = font; }
@@ -201,6 +202,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void rebuild_ui_();
   /// Turn the screen as the page says, and keep the turn for the next start. Whether the screen changed shape.
   bool rotate_(int rotation);
+  /// Give a grid page the columns for the screen as it is turned now.
+  void fit_columns_();
   /// Take the panel's touches through `read_touch_`, which moves each one by the fit kept.
   void hook_touch_();
   static void read_touch_(lv_indev_t *indev, lv_indev_data_t *data);
@@ -298,8 +301,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
 
   std::string entity_{"navigator.room"};
   float scale_{1.0f};
-  float diagonal_in_{0.0f};
-  float tile_pitch_in_{1.48f};
+  int32_t columns_{3};
+  int32_t columns_turned_{3};
   /// The last cue programming gave, so that one given again on a new connection is not carried out twice.
   std::string cue_;
   Trigger<> wake_trigger_;

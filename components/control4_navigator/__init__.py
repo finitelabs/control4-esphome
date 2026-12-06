@@ -24,9 +24,9 @@ CONF_DIAL_FONT = "dial_font"
 CONF_ICON_FONT = "icon_font"
 CONF_ICON_FONT_LARGE = "icon_font_large"
 CONF_ON_WAKE = "on_wake"
+CONF_COLUMNS = "columns"
+CONF_COLUMNS_TURNED = "columns_turned"
 CONF_SCALE = "scale"
-CONF_SCREEN_DIAGONAL = "screen_diagonal"
-CONF_TILE_PITCH = "tile_pitch"
 CONF_TEXT_FONT = "text_font"
 CONF_TEXT_FONT_LARGE = "text_font_large"
 CONF_TEMPERATURE_FONT = "temperature_font"
@@ -84,8 +84,8 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(): cv.declare_id(Navigator),
             cv.Optional(CONF_NAME, default="room"): _entity_name,
             cv.Optional(CONF_SCALE, default=1.0): cv.float_range(min=0.5, max=4.0),
-            cv.Optional(CONF_SCREEN_DIAGONAL, default=0.0): cv.float_range(min=0.0, max=40.0),
-            cv.Optional(CONF_TILE_PITCH, default=1.48): cv.float_range(min=0.5, max=10.0),
+            cv.Optional(CONF_COLUMNS, default=3): cv.int_range(min=1, max=12),
+            cv.Optional(CONF_COLUMNS_TURNED): cv.int_range(min=1, max=12),
             cv.Optional(CONF_TIME_ID): cv.use_id(time_.RealTimeClock),
             cv.GenerateID(CONF_HTTP_REQUEST_ID): cv.use_id(HttpRequestComponent),
             cv.GenerateID(lvgl_defines.CONF_LVGL_ID): cv.use_id(LvglComponent),
@@ -104,8 +104,7 @@ async def to_code(config):
     cg.add_define("USE_API_HOMEASSISTANT_SERVICES")
     cg.add(var.set_name(config[CONF_NAME]))
     cg.add(var.set_scale(config[CONF_SCALE]))
-    cg.add(var.set_diagonal(config[CONF_SCREEN_DIAGONAL]))
-    cg.add(var.set_tile_pitch(config[CONF_TILE_PITCH]))
+    cg.add(var.set_columns(config[CONF_COLUMNS], config.get(CONF_COLUMNS_TURNED, config[CONF_COLUMNS])))
     if CONF_TIME_ID in config:
         cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
     cg.add(var.set_http(await cg.get_variable(config[CONF_HTTP_REQUEST_ID])))

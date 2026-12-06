@@ -20,14 +20,17 @@ substitutions:
   # A grid tile's pitch, in inches from one tile to the next: tiles keep this size, and a wider screen gets more of
   # them. A screen too small for it keeps its columns, at smaller tiles.
   navigator_tile_pitch: 1.48
-  # A grid page's columns: the screen's width over the pitch, rounded, but no fewer than its shape asks for (three on
-  # a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). The scale and the fonts are built
-  # for these, on the screen as mounted. grid_columns() in navigator.cpp works the columns out again from the screen it
-  # draws on, the two rounding halves up, so they agree as mounted; a screen the Rotation setting turns gets the
-  # columns of its new shape, at the same scale.
+  # A grid page's columns, on the screen as mounted and turned a quarter by the Rotation setting: the screen's width
+  # over the pitch, rounded, but no fewer than its shape asks for (three on a square screen, four on 16:10 to 16:9,
+  # five at 21:9, two on a tall upright one). The scale and the fonts are built for the screen as mounted.
   navigator_columns: >-
     ${ [[2, (3 * ((screen_width | float) / (screen_height | float)) ** 0.5 + 0.5) | round(0, 'floor') | int] | max,
         ((screen_width | float) * (screen_diagonal | float)
+         / ((screen_width | float) ** 2 + (screen_height | float) ** 2) ** 0.5 / (navigator_tile_pitch | float) + 0.5)
+        | round(0, 'floor') | int] | max }
+  navigator_columns_turned: >-
+    ${ [[2, (3 * ((screen_height | float) / (screen_width | float)) ** 0.5 + 0.5) | round(0, 'floor') | int] | max,
+        ((screen_height | float) * (screen_diagonal | float)
          / ((screen_width | float) ** 2 + (screen_height | float) ** 2) ** 0.5 / (navigator_tile_pitch | float) + 0.5)
         | round(0, 'floor') | int] | max }
   # The scale the layout and its fonts are drawn at: 1 while a grid tile is at most 186 pixels wide (3:2 at its least
@@ -175,8 +178,8 @@ control4_navigator:
   id: navigator
   name: ${navigator_name}
   scale: ${navigator_scale}
-  screen_diagonal: ${screen_diagonal}
-  tile_pitch: ${navigator_tile_pitch}
+  columns: ${navigator_columns}
+  columns_turned: ${navigator_columns_turned}
   time_id: controller_time
   icon_font: navigator_icons
   icon_font_large: navigator_icons_large

@@ -99,10 +99,8 @@ static const Palette *palette_for(const std::string &theme) { return theme == "x
 static float SCALE = 1.0f;
 /// A size given at scale 1, in pixels at this panel's scale.
 static int32_t px(int32_t size) { return (int32_t) std::lround(size * SCALE); }
-/// The screen's diagonal in inches; 0 lays out a grid page's columns by the screen's shape alone.
-static float DIAGONAL_IN = 0.0f;
-/// A grid tile's pitch in inches.
-static float TILE_PITCH_IN = 1.48f;
+/// A grid page's columns, which common/navigator.yaml works out for the screen as mounted and turned a quarter.
+static int32_t GRID_COLUMNS = 3;
 static int32_t HEADER = 60;
 /// The line under a title that can be touched, and how far below the words it sits.
 static int32_t TITLE_LINE = 2;
@@ -400,32 +398,14 @@ static bool on_obj(lv_obj_t *obj, const lv_point_t &point) {
 static int32_t width() { return lv_display_get_horizontal_resolution(nullptr); }
 static int32_t height() { return lv_display_get_vertical_resolution(nullptr); }
 
-/// A grid page's columns: the screen's width over TILE_PITCH_IN, rounded, but no fewer than its shape asks for (three on
-/// a square screen, four on 16:10 to 16:9, five at 21:9, two on a tall upright one). navigator_columns in
-/// common/navigator.yaml works them out the same way for the screen as mounted, which the scale and the fonts are built
-/// for; turned by the Rotation setting, the screen gets the columns of its new shape, at the same scale.
-static int32_t grid_columns() {
-  const float aspect = (float) width() / (float) std::max<int32_t>(height(), 1);
-  int32_t columns = std::max<int32_t>(2, (int32_t) std::lround(3.0f * std::sqrt(aspect)));
-  if (DIAGONAL_IN > 0.0f) {
-    const float width_in = width() * DIAGONAL_IN / std::hypot((float) width(), (float) height());
-    columns = std::max<int32_t>(columns, (int32_t) std::lround(width_in / TILE_PITCH_IN));
-  }
-  return columns;
-}
-static int32_t grid_tile_width() {
-  const int32_t columns = grid_columns();
-  return (width() - GAP * (columns + 1)) / columns;
-}
+static int32_t grid_tile_width() { return (width() - GAP * (GRID_COLUMNS + 1)) / GRID_COLUMNS; }
 /// A tile is 3:2, but never shorter than its picture and two lines of name need.
 static int32_t TILE_MIN_HEIGHT = 124;
 static int32_t grid_tile_height() { return std::max<int32_t>(TILE_MIN_HEIGHT, grid_tile_width() * 2 / 3); }
 
-/// Set the layout's scale, the screen's diagonal and the tile pitch, and multiply every size above by the scale.
-static void scale_layout(float scale, float diagonal_in, float tile_pitch_in) {
+/// Set the layout's scale, and multiply every size above by it.
+static void scale_layout(float scale) {
   SCALE = scale;
-  DIAGONAL_IN = diagonal_in;
-  TILE_PITCH_IN = tile_pitch_in;
   for (int32_t *size : {&HEADER,        &TITLE_LINE,   &TITLE_LINE_GAP, &GAP,          &NOW_BAR,         &NOW_PICTURE,
                         &SAVER_PICTURE, &SAVER_COVER,  &TRANSPORT,      &VOLUME_BAR,   &TRANSPORT_BUTTON, &TOGGLE_WIDTH,
                         &KEY_PAD,       &KEY_SIDE,     &KEY_GAP,        &STRIP,        &TILE_PICTURE,    &ROW_PICTURE,
@@ -687,7 +667,7 @@ lv_obj_t *Navigator::named_obj_(const std::string &name) {
 // ---------------------------------------------------------------------------
 
 void Navigator::setup() {
-  scale_layout(this->scale_, this->diagonal_in_, this->tile_pitch_in_);
+  scale_layout(this->scale_);
   this->rotation_pref_ = global_preferences->make_preference<int32_t>(fnv1_hash("control4_navigator.rotation"));
   this->touch_pref_ = global_preferences->make_preference<TouchFit>(fnv1_hash("control4_navigator.touch"));
   if (!this->touch_pref_.load(&this->touch_fit_))
@@ -696,6 +676,7 @@ void Navigator::setup() {
   int32_t rotation = 0;
   if (this->lvgl_ != nullptr && this->rotation_pref_.load(&rotation) && rotation != 0)
     this->lvgl_->set_rotation((int) rotation);
+  this->fit_columns_();
   this->palette_ = palette_for(this->theme_);
   this->build_ui_();
   this->pictures_.on_release([this](const lv_image_dsc_t *image) { this->release_picture_(image); });
@@ -1481,10 +1462,16 @@ bool Navigator::rotate_(int rotation) {
   }
   const int32_t was_width = width();
   this->lvgl_->set_rotation(rotation);
+  this->fit_columns_();
   int32_t kept = rotation;
   this->rotation_pref_.save(&kept);
   ESP_LOGD(TAG, "Turned to %d degrees", rotation);
   return width() != was_width;
+}
+
+void Navigator::fit_columns_() {
+  const int rotation = this->lvgl_ == nullptr ? 0 : (int) this->lvgl_->get_rotation();
+  GRID_COLUMNS = rotation % 180 == 0 ? this->columns_ : this->columns_turned_;
 }
 
 // ---------------------------------------------------------------------------
