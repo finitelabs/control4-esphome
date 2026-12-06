@@ -392,7 +392,7 @@ local movedTo = nil
 navigator:onMove(function(room)
   movedTo = room
   media:watch(room)
-  navigator:watch(room, ROOM)
+  navigator:watch(room)
 end)
 local kept, keptName = nil, nil
 navigator:onSettings(function(settings, name)
@@ -1529,55 +1529,77 @@ floors = { { name = "Main", rooms = { ROOM } } }
 navigator:refresh()
 act("home")
 T.eq("a project with no other room offers no move", page().rooms, nil)
+-- The mock gives a building the id 40 and the index of its first floor: House 41, Cottage 43.
 floors = {
-  { building = "Main House", name = "Main", rooms = { ROOM } },
-  { building = "Main House", name = "Upstairs", rooms = { KITCHEN } },
-  { building = "Guest House", name = "Main", rooms = { GUEST_HOUSE } },
+  { building = "House", name = "Main", rooms = { ROOM } },
+  { building = "House", name = "Upstairs", rooms = { KITCHEN } },
+  { building = "Cottage", name = "Main", rooms = { GUEST_HOUSE } },
 }
 navigator:refresh()
+act("home")
 act("select", { id = "rooms" })
-T.eq("only the rooms of the panel's own building are listed", labels(), "Main,Living Room,Upstairs,Kitchen")
+T.eq("with buildings, the rooms of this room's building are listed", labels(), "Main,Living Room,Upstairs,Kitchen")
+T.eq("under the building's name", page().title, "House")
+act("back")
+T.eq("back from them lists the buildings", page().id, "buildings")
+T.eq("in the project's order", labels(), "House,Cottage")
+T.eq("this room's lit", row("building:41").on, true)
+T.eq("and no other", row("building:43").on, nil)
+act("select", { id = "building:43" })
+T.eq("picking one lists its rooms, with no floor heading for its one floor", labels(), "Guest House")
+T.eq("under its name", page().title, "Cottage")
+act("back")
+T.eq("back lists the buildings again", page().id, "buildings")
+act("back")
+T.eq("and back from the buildings goes to the page below", page().id, "home")
+act("select", { id = "rooms" })
+T.eq("touching the title lists this room's building again", page().title, "House")
+act("back")
+act("select", { id = "building:43" })
 act("select", { id = "room:" .. GUEST_HOUSE })
-T.eq("and another building's room is not moved to", movedTo, ROOM)
-act("select", { id = "room:" .. KITCHEN })
+T.eq("another building's room moves the panel", movedTo, GUEST_HOUSE)
+T.eq("and All lists only the rooms of its building", table.concat(navigator:rooms(), ","), tostring(GUEST_HOUSE))
 act("select", { id = "rooms" })
-T.eq("moved, the panel still lists its own building's rooms", labels(), "Main,Living Room,Upstairs,Kitchen")
+T.eq("touching its title lists its own building's rooms", labels(), "Guest House")
+act("back")
+act("select", { id = "building:41" })
 act("select", { id = "room:" .. ROOM })
-T.eq("the rooms it can be moved to", table.concat(navigator:rooms(), ","), ROOM .. "," .. KITCHEN)
-navigator:watch(ROOM, GUEST_HOUSE)
+T.eq("and a room of the first moves it back", movedTo, ROOM)
+T.eq("where All lists that building's rooms", table.concat(navigator:rooms(), ","), ROOM .. "," .. KITCHEN)
+navigator:watch(99)
 T.eq(
-  "given another room as its own, it lists that room's building at once",
+  "a room that is not in the project lists every building's rooms for All",
   table.concat(navigator:rooms(), ","),
-  ROOM .. "," .. GUEST_HOUSE
+  "99," .. ROOM .. "," .. KITCHEN .. "," .. GUEST_HOUSE
 )
-navigator:watch(ROOM, 99)
-T.eq(
-  "one whose own room is not in the project lists every building's rooms",
-  table.concat(navigator:rooms(), ","),
-  ROOM .. "," .. KITCHEN .. "," .. GUEST_HOUSE
-)
-navigator:watch(GUEST_HOUSE, 99)
-T.eq(
-  "and still does once it shows another building's room",
-  table.concat(navigator:rooms(), ","),
-  GUEST_HOUSE .. "," .. ROOM .. "," .. KITCHEN
-)
-navigator:watch(ROOM, ROOM)
+navigator:watch(ROOM)
 floors = {
-  { building = "Main House", name = "Main", rooms = { ROOM, KITCHEN } },
-  { building = "Guest House", name = "Cottage", rooms = { GUEST_HOUSE } },
+  { building = "House", name = "Main", rooms = { ROOM, KITCHEN } },
+  { building = "Cottage", name = "Cottage", rooms = { GUEST_HOUSE } },
 }
 navigator:refresh()
 act("select", { id = "rooms" })
 T.eq("a building on one floor lists its rooms with no floor heading", labels(), "Living Room,Kitchen")
 act("home")
 floors = {
-  { building = "Main House", name = "Main", rooms = { ROOM } },
-  { building = "Guest House", name = "Main", rooms = { KITCHEN, GUEST_HOUSE } },
+  { building = "House", name = "Main", rooms = { ROOM } },
+  { building = "Cottage", name = "Main", rooms = { KITCHEN, GUEST_HOUSE } },
 }
 navigator:refresh()
 act("home")
-T.eq("a building with no other room offers no move", page().rooms, nil)
+T.eq("a room alone in its building can still be moved from", page().rooms, true)
+act("select", { id = "rooms" })
+T.eq("its building's list holds only it", labels(), "Living Room")
+act("home")
+floors =
+  { { building = "House", name = "Main", rooms = { ROOM } }, { building = "House", name = "Up", rooms = { KITCHEN } } }
+navigator:refresh()
+act("select", { id = "rooms" })
+T.eq("a project with one building titles the list Rooms", page().title, "Rooms")
+act("back")
+T.eq("and back from it goes to the page below", page().id, "home")
+act("select", { id = "building:41" })
+T.eq("with no list of buildings to pick from", page().id, "home")
 floors = nil
 navigator:refresh()
 act("home")

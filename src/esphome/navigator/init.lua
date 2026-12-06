@@ -117,12 +117,27 @@ local Shades = require("esphome.navigator.shades")
 --- @field name string
 --- @field deadline integer
 
+--- @class NavigatorBuilding
+--- @field id integer
+--- @field name string
+--- @field floors integer How many of its floors have a room to list.
+
+--- @class NavigatorPlace
+--- @field room integer
+--- @field floor string The name of the floor it is on.
+--- @field building integer The building it is in, or 0 in a project with none.
+
+--- @class NavigatorPlaces
+--- @field rooms NavigatorPlace[] The rooms to list, in the project's order.
+--- @field buildings NavigatorBuilding[] The buildings with a room to list, in the project's order.
+--- @field of table<integer, integer> The building each of the project's rooms is in, hidden ones too.
+
 --- @class Navigator
 --- @field publish fun(attribute: string, state: string) Gives the device one attribute's state.
 --- @field media RoomMedia The room's media, shared with the media player the driver also offers.
 --- @field browser MediaBrowser Browses the media service that is open, if one is.
 --- @field room integer|nil
---- @field ownRoom integer|nil The panel's own room, whose building's rooms it lists.
+--- @field building integer|nil The building picked from the list of buildings, whose rooms the list of rooms shows.
 --- @field returnAfter integer|nil How long, in seconds, the panel may be left untouched before it asks to go back to
 --- its own room; nil while it is not to.
 --- @field returned fun()|nil What takes the panel back to its own room when it asks.
@@ -140,8 +155,7 @@ local Shades = require("esphome.navigator.shades")
 --- @field pending table<string, number> Setpoints stepped on the panel and not yet reported by the thermostat.
 --- @field starting NavigatorStart|nil A source that was just picked and has not turned the room on yet.
 --- @field touched integer When the panel last sent anything, in seconds.
---- @field scope "room"|"all" Whether lights and shades are listed for this room or for every room of the panel's
---- building.
+--- @field scope "room"|"all" Whether lights and shades are listed for this room or for every room of its building.
 --- @field only boolean Whether lights and shades are listed only while they are on or open.
 --- @field offsets table<string, integer> How far into a long page the panel has paged, by page.
 --- @field locked boolean Whether the panel stays in its own room, with no list of rooms to move to.
@@ -403,7 +417,7 @@ function Navigator:new(publish, media)
   instance.publish = publish
   instance.media = media
   instance.room = nil
-  instance.ownRoom = nil
+  instance.building = nil
   instance.returnAfter = nil
   instance.returned = nil
   instance.stack = { "home" }
@@ -443,17 +457,12 @@ end
 
 --- Show a room, starting again at its home page.
 --- @param room integer|nil
---- @param home? integer The panel's own room, whose building's rooms are listed; room when not given.
-function Navigator:watch(room, home)
-  home = home or room
-  if home ~= self.ownRoom then
-    self.ownRoom, self.lists = home, {}
-  end
+function Navigator:watch(room)
   if room == self.room then
     return
   end
   self:rest()
-  self.room = room
+  self.room, self.building = room, nil
   self.stack, self.lists, self.pending, self.starting = { "home" }, {}, {}, nil
   self.scope, self.only, self.offsets = "room", false, {}
 end
@@ -676,6 +685,8 @@ function Navigator:build(id)
     return { id = "calibrate", kind = "calibrate", title = "Calibrate Touch" }
   elseif id == "rooms" then
     return self:roomsPage()
+  elseif id == "buildings" then
+    return self:buildingsPage()
   elseif id == "security" then
     return self:securityPage()
   elseif id == "sensors" then
@@ -722,51 +733,52 @@ function Navigator:services()
   return self.lists.services
 end
 
---- The rooms a navigator lists, in the project's order, each with the floor it is on: those of the panel's own
---- building, where its room is in one. Hidden rooms are left out.
---- @return { rooms: { room: integer, floor: string }[], floors: integer } places The rooms, and how many floor
---- headings they are listed under.
+--- The rooms a navigator lists and the buildings they are in, in the project's order. Hidden rooms are left out, and
+--- buildings with no room to list.
+--- @return NavigatorPlaces
 function Navigator:places()
   if self.lists.places == nil then
-    local all, building, floor, own = {}, nil, "", nil
+    --- @type NavigatorPlaces
+    local places = { rooms = {}, buildings = {}, of = {} }
+    local building, floor, floorName, counted = nil, nil, "", {}
     local project = tostring(C4:GetProjectItems("LOCATIONS", "LIMIT_DEVICE_DATA", "NO_ROOT_TAGS") or "")
     for id, name, kind in project:gmatch("<item><id>(%d+)</id><name>([^<]*)</name><type>(%d+)</type>") do
       if kind == "3" then
-        building = id
+        building = { id = tointeger(id), name = XMLDecode(name), floors = 0 }
       elseif kind == "4" then
-        floor = XMLDecode(name)
+        floor, floorName = id, XMLDecode(name)
       elseif kind == "8" then
         local room = tointeger(id)
-        if room == self.ownRoom then
-          own = building
-        end
+        building = building or { id = 0, name = "", floors = 0 }
+        places.of[room] = building.id
         local hidden = tonumber(tostring(C4:SendUIRequest(room, "IS_ROOM_HIDDEN_V2", {}) or ""):match(">(%d+)<"))
         if (hidden or 0) == 0 then
-          table.insert(all, { room = room, floor = floor, building = building })
+          table.insert(places.rooms, { room = room, floor = floorName, building = building.id })
+          if places.buildings[#places.buildings] ~= building then
+            table.insert(places.buildings, building)
+          end
+          local key = building.id .. ":" .. (floor or "")
+          if not counted[key] then
+            counted[key], building.floors = true, building.floors + 1
+          end
         end
       end
     end
-    local places, floors, seen = {}, 0, {}
-    for _, place in ipairs(all) do
-      if own == nil or place.building == own then
-        table.insert(places, { room = place.room, floor = place.floor })
-        if not seen[place.floor] then
-          seen[place.floor], floors = true, floors + 1
-        end
-      end
-    end
-    self.lists.places = { rooms = places, floors = floors }
+    self.lists.places = places
   end
   return self.lists.places
 end
 
---- The rooms a navigator lists, this one first.
+--- The rooms whose lights and shades All lists: those of this room's building, this one first. Every room's, where
+--- this room is not in the project.
 --- @return integer[]
 function Navigator:rooms()
   if self.lists.rooms == nil then
+    local places = self:places()
+    local building = places.of[self.room]
     local rooms = { self.room }
-    for _, place in ipairs(self:places().rooms) do
-      if place.room ~= self.room then
+    for _, place in ipairs(places.rooms) do
+      if place.room ~= self.room and (building == nil or place.building == building) then
         table.insert(rooms, place.room)
       end
     end
@@ -787,11 +799,33 @@ function Navigator:placed(room)
   return false
 end
 
+--- The building whose rooms the list of rooms shows: the one picked from the list of buildings, else this room's,
+--- else the first.
+--- @return NavigatorBuilding|nil
+function Navigator:shownBuilding()
+  local places = self:places()
+  local wanted = self.building or places.of[self.room]
+  for _, building in ipairs(places.buildings) do
+    if building.id == wanted then
+      return building
+    end
+  end
+  return places.buildings[1]
+end
+
 --- Whether the panel can be moved to another room from its title: it is not locked to its own, and there is
---- another room to move to.
+--- another room to move to, in any building.
 --- @return boolean
 function Navigator:switchable()
-  return not self.locked and self.moved ~= nil and #self:rooms() > 1
+  if self.locked or self.moved == nil then
+    return false
+  end
+  for _, place in ipairs(self:places().rooms) do
+    if place.room ~= self.room then
+      return true
+    end
+  end
+  return false
 end
 
 --- Keep the panel in its own room, or let it be moved.
@@ -919,8 +953,7 @@ function Navigator:onReturn(returned)
   self.returned = returned
 end
 
---- The rooms a list of lights or shades covers: this one, or every room of the panel's building when the panel asked
---- for all.
+--- The rooms a list of lights or shades covers: this one, or every room of its building when the panel asked for all.
 --- @return integer[]
 function Navigator:scoped()
   return self.scope == "all" and self:rooms() or { self.room }
@@ -1442,29 +1475,56 @@ function Navigator:homePage()
   }
 end
 
---- The rooms the panel can be moved to, in the project's order, under their floors where there is more than one.
---- This one is lit. Nil when the panel stays in its own room.
+--- The rooms the panel can be moved to: those of one building, this room's until another is picked from the list of
+--- buildings, in the project's order, under their floors where it has more than one. This one is lit. Where the
+--- project has more than one building, the building's name is the title. Nil when the panel stays in its own room.
 --- @return NavigatorPage|nil
 function Navigator:roomsPage()
-  if not self:switchable() then
+  local building = self:shownBuilding()
+  if not self:switchable() or building == nil then
     return nil
   end
   local places, rows, floor = self:places(), {}, nil
   for _, place in ipairs(places.rooms) do
-    if places.floors > 1 and place.floor ~= floor then
-      floor = place.floor
-      table.insert(rows, { kind = "header", label = floor })
+    if place.building == building.id then
+      if building.floors > 1 and place.floor ~= floor then
+        floor = place.floor
+        table.insert(rows, { kind = "header", label = floor })
+      end
+      table.insert(rows, {
+        id = "room:" .. place.room,
+        kind = "action",
+        icon = "home",
+        image = Pictures.room(),
+        label = nameOf(place.room),
+        on = place.room == self.room or nil,
+      })
     end
+  end
+  local title = #places.buildings > 1 and building.name or "Rooms"
+  return { id = "rooms", kind = "list", title = title, rows = rows }
+end
+
+--- The project's buildings, where it has more than one, in the project's order. This room's is lit. Nil when the
+--- project has one, or the panel stays in its own room.
+--- @return NavigatorPage|nil
+function Navigator:buildingsPage()
+  local places = self:places()
+  if not self:switchable() or #places.buildings < 2 then
+    return nil
+  end
+  local rows = {}
+  for _, building in ipairs(places.buildings) do
     table.insert(rows, {
-      id = "room:" .. place.room,
+      id = "building:" .. building.id,
       kind = "action",
       icon = "home",
       image = Pictures.room(),
-      label = nameOf(place.room),
-      on = place.room == self.room or nil,
+      label = building.name,
+      on = building.id == places.of[self.room] or nil,
     })
   end
-  return { id = "rooms", kind = "list", title = "Rooms", rows = rows }
+  return { id = "buildings", kind = "list", title = "Buildings", rows = rows }
 end
 
 --- The menu: every group the room has, in the order a navigator lists them, then the panel's settings.
@@ -2359,10 +2419,17 @@ function Navigator:show(id)
   self:refresh()
 end
 
---- Go back one page. Inside a media service that is one step back in it, until there is none.
+--- Go back one page. Inside a media service that is one step back in it, until there is none, and from a building's
+--- rooms it is the list of buildings, where the project has more than one.
 function Navigator:back()
   local top = self.stack[#self.stack]
   if top:match("^browse:") and self.browser:back() then
+    return
+  end
+  if top == "rooms" and self:buildingsPage() ~= nil then
+    -- As on Control4's touchscreens, back from a building's rooms is the list of buildings.
+    self.stack[#self.stack], self.offsets = "buildings", {}
+    self:refresh()
     return
   end
   if #self.stack > 1 then
@@ -2408,7 +2475,11 @@ function Navigator:select(id)
     self.stack[#self.stack] = id
     self:refresh()
   elseif id == "rooms" and self:switchable() then
+    self.building = nil
     self:show("rooms")
+  elseif kind == "building" and top == "buildings" and self:switchable() then
+    self.building, self.stack[#self.stack], self.offsets = target, "rooms", {}
+    self:refresh()
   elseif
     id == "settings"
     or id == "theme"

@@ -141,7 +141,7 @@ end
 --- Show the room chosen, in both.
 local function watchRoom()
   roomMedia:watch(roomId())
-  navigator:watch(roomId(), ownRoomId())
+  navigator:watch(roomId())
 end
 
 local function updateStatus(status)

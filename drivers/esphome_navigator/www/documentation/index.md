@@ -82,11 +82,10 @@ shades, its thermostats, and its locks and sensors, and controls them.
 - What is playing, with play, pause, skip, volume, mute and room off
 - Direction keys for a source that is watched
 - Lights and fans with on, off and level, and the room's lighting scenes, for
-  the room or for every room of the panel's building, with a filter for what is
-  on
+  the room or for every room of its building, with a filter for what is on
 - Shades with open, close, stop and level, as each shade supports, for the room
-  or for every room of the panel's building, and the room's shades opened or
-  closed all at once
+  or for every room of its building, and the room's shades opened or closed all
+  at once
 - Thermostats with the modes and setpoints each one supports
 - Locks & Sensors, with contacts shown and relays switched
 - Experience buttons with their own pictures, which follow each button's state
@@ -200,7 +199,7 @@ in.
 #### Lock to Room \[ **_No_** | Yes \]
 
 - **No:** the room's name at the top of the home page is underlined. Touching it
-  lists the rooms of the panel's building, and picking one moves the panel to
+  lists the rooms of the room's building, and picking one moves the panel to
   that room until another is picked, Room is set, the driver restarts or
   [Return to Room](#return-to-room--never--after-1-minute--after-5-minutes--after-15-minutes--after-1-hour-)
   takes it back.
@@ -305,8 +304,10 @@ tiles.
 | An experience button               | Selects it.                                                         |
 
 The room's name is at the top. Where it is underlined, touching it lists the
-rooms of the panel's building under their floors, and picking one moves the
-panel there. See [Lock to Room](#lock-to-room--no--yes-) and
+rooms of the room's building under their floors, and picking one moves the panel
+there. Where the project has more than one building, Back from that list lists
+the buildings, and picking one lists its rooms. See
+[Lock to Room](#lock-to-room--no--yes-) and
 [Return to Room](#return-to-room--never--after-1-minute--after-5-minutes--after-15-minutes--after-1-hour-).
 
 While the room has something on, a bar along the bottom of the room's page,
@@ -425,8 +426,8 @@ rest of the row scrolls the list.
 In a room with more than one shade, All Open and All Closed, at the top of the
 shades, open or close every shade in the room.
 
-Lighting and Shades list the room's devices or those of every room in the
-panel's building:
+Lighting and Shades list the room's devices or those of every room in the room's
+building:
 
 | Control | What it does                                                    |
 | ------- | --------------------------------------------------------------- |
