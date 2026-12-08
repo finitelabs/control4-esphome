@@ -255,9 +255,11 @@ function WebSocket:Close()
         pcall(C4.SetBindingAddress, C4, self.netBinding, "")
       end
     end
-    if self.onDeleteComplete then
-      self.onDeleteComplete()
-      self.onDeleteComplete = nil
+    -- cleared before it runs, so a callback that raises does not run again on the next Close
+    local onComplete = self.onDeleteComplete
+    self.onDeleteComplete = nil
+    if onComplete then
+      onComplete()
     end
   end
 

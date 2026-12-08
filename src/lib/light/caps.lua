@@ -57,6 +57,7 @@ local DEVICE_FIELDS = {
   cct = true,
   colorWhileOff = true,
   levelSteps = true,
+  extras = true,
   fade = true,
   feedback = true,
 }
@@ -639,6 +640,16 @@ function Caps.device(d, profile)
       errors[#errors + 1] = "levelSteps must be a whole number of steps above 0; ignored"
     end
   end
+  out.extras = profile.extras == true
+  if d.extras ~= nil then
+    if type(d.extras) ~= "boolean" then
+      errors[#errors + 1] = "extras must be true or false; ignored"
+    elseif d.extras and not out.extras then
+      errors[#errors + 1] = "extras is beyond the profile; dropped"
+    else
+      out.extras = d.extras
+    end
+  end
   out.fade = fade(errors, d.fade, profile, out.dims)
   out.feedback = feedback(errors, d.feedback)
   return out, errors
@@ -788,7 +799,7 @@ function Caps.dynamic(device, profile)
     color_rate_behavior = stops and 1 or 0,
     color_rate_min = 0,
     color_rate_max = maxMs,
-    has_extras = profile.extras,
+    has_extras = device.extras,
     cold_start = false,
     color_trace_tolerance = 2,
   }

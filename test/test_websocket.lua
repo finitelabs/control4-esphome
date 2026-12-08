@@ -38,13 +38,6 @@ function C4:DebugLog() end
 --- ShimFireTimers ignores the clock, so this works with or without luasocket.
 local fireTimers = ShimFireTimers
 
--- C4 global: hex string -> packed bytes
-function tohex(s)
-  return (tostring(s):gsub("%x%x", function(cc)
-    return string.char(tonumber(cc, 16))
-  end))
-end
-
 ONE_SECOND = 1000
 OCS, RFN = {}, {}
 
@@ -272,6 +265,21 @@ do
   end)
   fireTimers()
   T.check("both run, in order", table.concat(order, ",") == "first,second", table.concat(order, ","))
+end
+
+T.section("A delete() callback that raises does not run again on the next Close")
+do
+  resetBindings()
+  local runs = 0
+  local ws = WebSocket:new("wss://raising.example.com/ws")
+  ws:delete(function()
+    runs = runs + 1
+    error("callback failed")
+  end)
+  T.capture(fireTimers)
+  ws:Close()
+  T.capture(fireTimers)
+  T.check("runs once", runs == 1, runs)
 end
 
 --------------------------------------------------------------------------------

@@ -20,8 +20,9 @@ then pull the change in with `copier update`.
 - `.github/workflows/build.yml`: CI build and packaging
 - `.github/workflows/release.yml`: tagged GitHub releases. The updater offers a
   release only when its tag's date is later than the installed driver's version,
-  so give each release a later date than the last. A suffixed tag such as
-  `v20260918-rc1` publishes as a pre-release, which only drivers on the
+  so give each release a later date than the last; `make next-tag` prints the
+  next one, and `make next-tag PRE=1` the next pre-release. A suffixed tag such
+  as `v20260918-rc1` publishes as a pre-release, which only drivers on the
   Prerelease update channel pick up. Title the pull request that dates the
   changelog `release: vYYYYMMDD` (case and the colon don't matter):
   `.github/workflows/label-release-pr.yml` then labels it `skip-release-notes`,
@@ -322,7 +323,7 @@ formatter changes.
 
 After the build CI runs `make verify`, which runs the same locally: every
 distribution made a PDF (`verify-pdfs`), every `.c4z` is at `DRIVER_VERSION`
-when one is given (`verify-version`; CI gives the tag's date on a tag build),
+when one is given (`verify-version`; CI gives the tag's version on a tag build),
 and the tree is clean (`verify-clean`).
 
 ### Distributions
@@ -962,12 +963,12 @@ UpdateProperty("Cloud Monitoring", "Enabled", true)
 --#endif
 ```
 
-While enabled, the library owns `ON_HANDLER_ERROR`, `ON_TIMER_ERROR` and
-`ON_UNHANDLED_REJECTION`, so a driver sets none of them. A callback no
-dispatcher runs, such as `OnZigbeePacketIn`, a TCP client's callbacks or a raw
-`C4:SetTimer` callback, goes through `diagnostics:wrap(fn, source)`. A `pcall`
-that catches an error itself reports it with
-`diagnostics:captureError(tostring(err), nil, source)`.
+While enabled, the library wraps the `ON_HANDLER_ERROR`, `ON_TIMER_ERROR` and
+`ON_UNHANDLED_REJECTION` that lib.logging sets, and puts them back when
+disabled, so a driver sets none of them. A callback no dispatcher runs, such as
+`OnZigbeePacketIn`, a TCP client's callbacks or a raw `C4:SetTimer` callback,
+goes through `diagnostics:wrap(fn, source)`. A `pcall` that catches an error
+itself reports it with `diagnostics:captureError(tostring(err), nil, source)`.
 
 A driver adds its own points to each report with `diagnostics:onReport`:
 

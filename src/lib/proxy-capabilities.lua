@@ -27,6 +27,13 @@ end
 --- @param marker string A capability only the wanted proxy declares.
 --- @return fun(key: string): string
 function ProxyCapabilities.reader(marker)
+  -- Some supported Directors (OS 3.4.3 among them) have no GetCapabilityById. GetCapability reads the same
+  -- capabilities from the driver's own driver.xml, which declares one block for all its proxies.
+  if C4.GetCapabilityById == nil then
+    return function(key)
+      return tostring(C4:GetCapability(key) or "")
+    end
+  end
   local ids = proxyIds()
   local id = ids[1] or 0
   if #ids > 1 then

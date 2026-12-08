@@ -7,7 +7,8 @@
 -- Deltas against upstream Handlers 37:
 --   1. Metrics are removed.
 --   2. Every dispatcher calls its handler through xpcall with debug.traceback and
---      reports a failure to ON_HANDLER_ERROR when a driver sets it.
+--      reports a failure to ON_HANDLER_ERROR when a driver sets it, printing it only
+--      when none is set. lib/logging.lua sets one in every driver.
 --   3. OnPropertyChanged turns each run of non-alphanumerics in the name into one "_"
 --      and trims the ends, before the debug line. Upstream only replaces whitespace;
 --      handlers such as OPC.Scan_Duration_seconds depend on this.
@@ -23,8 +24,7 @@
 --      Upstream indexes it unguarded, so such an update threw before any
 --      UpdatePropertyList call.
 --
--- test/test_dispatch.lua covers 2 and 3; test/test_watched_variable.lua covers 5;
--- test/test_update_property.lua covers 6 and 7.
+-- test/test_dispatch.lua covers 2, 3, 5, 6 and 7.
 
 require("drivers-common-public.global.lib")
 
@@ -340,9 +340,10 @@ function ExecuteCommand(strCommand, tParams)
   if success == true then
     return ret
   elseif success == false then
-    print("ExecuteCommand error: ", ret, strCommand)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("EC." .. strCommand, ret)
+    else
+      print("ExecuteCommand error: ", ret, strCommand)
     end
   elseif DEBUGPRINT then
     print("Unhandled ExecuteCommand")
@@ -378,9 +379,10 @@ function OnBindingChanged(idBinding, strClass, bIsBound, otherDeviceId, otherBin
   if success == true then
     return ret
   elseif success == false then
-    print("OnBindingChanged error: ", ret, idBinding, strClass, bIsBound, otherDeviceId, otherBindingId)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OBC." .. idBinding, ret)
+    else
+      print("OnBindingChanged error: ", ret, idBinding, strClass, bIsBound, otherDeviceId, otherBindingId)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnBindingChanged")
@@ -414,9 +416,10 @@ function OnConnectionStatusChanged(idBinding, nPort, strStatus)
   if success == true then
     return ret
   elseif success == false then
-    print("OnConnectionStatusChanged error: ", ret, idBinding, nPort, strStatus)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OCS." .. idBinding, ret)
+    else
+      print("OnConnectionStatusChanged error: ", ret, idBinding, nPort, strStatus)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnConnectionStatusChanged")
@@ -499,9 +502,10 @@ function OnDeviceEvent(firingDeviceId, eventId)
   if success == true then
     return ret
   elseif success == false then
-    print("OnDeviceEvent error: ", ret, firingDeviceId, eventId)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("ODE." .. firingDeviceId, ret)
+    else
+      print("OnDeviceEvent error: ", ret, firingDeviceId, eventId)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnDeviceEvent")
@@ -743,9 +747,10 @@ function OnPropertyChanged(strProperty)
   if success == true then
     return ret
   elseif success == false then
-    print("OnPropertyChanged error: ", ret, strProperty, value)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OPC." .. strProperty, ret)
+    else
+      print("OnPropertyChanged error: ", ret, strProperty, value)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnPropertyChanged")
@@ -787,9 +792,10 @@ function OnSystemEvent(event)
   if success == true then
     return ret
   elseif success == false then
-    print("OnSystemEvent error: ", ret, eventName, event)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OSE." .. eventName, ret)
+    else
+      print("OnSystemEvent error: ", ret, eventName, event)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnSystemEvent")
@@ -895,9 +901,10 @@ function OnVariableChanged(strVariable, variableId)
   if success == true then
     return ret
   elseif success == false then
-    print("OnVariableChanged error: ", ret, strVariable, value)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OVC." .. strVariable, ret)
+    else
+      print("OnVariableChanged error: ", ret, strVariable, value)
     end
   elseif DEBUGPRINT then
     print("Unhandled OnVariableChanged")
@@ -987,9 +994,10 @@ function OnWatchedVariableChanged(idDevice, idVariable, strValue)
   if success == true then
     return ret
   elseif success == false then
-    print("OnWatchedVariableChanged error: ", ret, idDevice, idVariable, strValue)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("OWVC." .. idDevice, ret)
+    else
+      print("OnWatchedVariableChanged error: ", ret, idDevice, idVariable, strValue)
     end
   end
 end
@@ -1026,9 +1034,10 @@ function ReceivedFromNetwork(idBinding, nPort, strData)
   if success == true then
     return ret
   elseif success == false then
-    print("ReceivedFromNetwork error: ", ret, idBinding, nPort, strData)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("RFN." .. idBinding, ret)
+    else
+      print("ReceivedFromNetwork error: ", ret, idBinding, nPort, strData)
     end
   elseif DEBUGPRINT then
     print("Unhandled ReceivedFromNetwork")
@@ -1075,9 +1084,10 @@ function ReceivedFromProxy(idBinding, strCommand, tParams)
   if success == true then
     return ret
   elseif success == false then
-    print("ReceivedFromProxy error: ", ret, idBinding, strCommand)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("RFP." .. strCommand, ret)
+    else
+      print("ReceivedFromProxy error: ", ret, idBinding, strCommand)
     end
   elseif DEBUGPRINT then
     print("Unhandled ReceivedFromProxy")
@@ -1110,9 +1120,10 @@ function TestCondition(strConditionName, tParams)
   if success == true then
     return ret
   elseif success == false then
-    print("TestCondition error: ", ret, strConditionName)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("TC." .. strConditionName, ret)
+    else
+      print("TestCondition error: ", ret, strConditionName)
     end
   elseif DEBUGPRINT then
     print("Unhandled TestCondition")
@@ -1152,9 +1163,10 @@ function UIRequest(strCommand, tParams)
       return XMLTag("result", "success")
     end
   elseif success == false then
-    print("UIRequest Lua error: ", strCommand, ret)
     if ON_HANDLER_ERROR then
       ON_HANDLER_ERROR("UIR." .. strCommand, ret)
+    else
+      print("UIRequest Lua error: ", strCommand, ret)
     end
   elseif DEBUGPRINT then
     print("Unhandled UIRequest")

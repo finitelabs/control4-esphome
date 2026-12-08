@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 75
 
     steps:
-      # Only the Build run this tag push started stamps the tag's date as the .c4z
+      # Only the Build run this tag push started stamps the tag's numeric version as the .c4z
       # version; a main-push run of the same commit stamps the day it ran.
       - name: Wait for build and download oss artifacts
         run: |
@@ -55,8 +55,8 @@ jobs:
         with:
           generate_release_notes: true
           # A suffixed tag (v20260918-rc1) publishes as a pre-release, which only
-          # drivers on the Prerelease update channel pick up. The updater orders by
-          # the date alone, so the final has to be dated after its pre-releases.
+          # drivers on the Prerelease update channel pick up. Give the final a higher
+          # numeric version than its pre-releases.
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/oss/c4z/*.c4z

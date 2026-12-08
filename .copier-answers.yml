@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.10.7
+_commit: v0.10.9
 _src_path: git@github.com:finitelabs/control4-driver-template.git
 cloud_diagnostics: true
 dc_pid: 819
@@ -11,6 +11,7 @@ extra_build_secrets: ''
 extra_required_checks: proto-schema
 github_org: finitelabs
 icon_style: shaped
+numbered_releases: false
 primary_color: '#17BCF2'
 project_description: Control4 drivers for ESPHome integration. Connect your Control4
     system directly to ESPHome devices via the native API to control lights, switches,

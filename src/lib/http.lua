@@ -18,7 +18,7 @@ local MAX_TIMEOUT = 300
 local DEFAULT_TIMEOUT = 30
 
 --- The options this library reads itself. Any other option is the controller's, passed to it.
-local OWN_OPTIONS = { maxBytes = true, onHeaders = true, privateUrl = true, maxRedirects = true }
+local OWN_OPTIONS = { maxBytes = true, onHeaders = true, privateUrl = true, maxRedirects = true, rawBody = true }
 
 --- The transfer error the controller reports when a transfer runs out of time (curl's).
 local TIMED_OUT = 28
@@ -49,6 +49,8 @@ end
 --- @field maxRedirects? integer The most redirects followed when the controller hands one back unfollowed, to an http or
 --- https address. Each is a transfer of its own with the same options. A 303, or a POST's 301 or 302, is followed with
 --- a GET, any other keeps the method and body, and credential headers aren't sent on to another site.
+--- @field rawBody? boolean Hands back a JSON answer's body as it came, a string, for a caller that decodes it itself:
+--- the decode here drops a null and doesn't tell an empty object from an empty array.
 
 --- @class HTTPResponse
 --- @field url? string The URL of the request, or the one a followed redirect led to; absent with `privateUrl`.
@@ -64,8 +66,8 @@ end
 --- @field body string|table<string, any> The body of the response.
 --- @field refused? any What `onHeaders` refused the answer with.
 --- @field tooLarge? boolean The body passed `maxBytes`.
---- @field timedOut? boolean The transfer ran out of time. Reported only with `maxBytes`, `onHeaders`, `privateUrl` or
---- `maxRedirects`.
+--- @field timedOut? boolean The transfer ran out of time. Reported only with `maxBytes`, `onHeaders`, `privateUrl`,
+--- `maxRedirects` or `rawBody`.
 
 --- @param code any
 --- @return boolean passing A response on the way to the answer: an interim response or a redirect.
@@ -253,7 +255,7 @@ local function stream(method, url, data, headers, settings, options, done, hops)
     end
     --- @type any
     local body = table.concat(parts)
-    if (header(final.headers, "Content-Type") or ""):find("application/json", 1, true) then
+    if not options.rawBody and (header(final.headers, "Content-Type") or ""):find("application/json", 1, true) then
       -- As urlDo decodes: JSON.lua raises on a body it can't parse.
       local ok, decoded = pcall(JSON.decode, JSON, body)
       if ok and decoded ~= nil then
@@ -381,7 +383,7 @@ function Http:request(method, url, data, headers, options)
   end
 
   local hops = tonumber(options.maxRedirects) or 0
-  if options.maxBytes ~= nil or options.onHeaders ~= nil or private or hops > 0 then
+  if options.maxBytes ~= nil or options.onHeaders ~= nil or options.rawBody or private or hops > 0 then
     stream(method, url, data, headers, settings, options, settle, hops)
   else
     urlDo(method, url, data, headers, function(strError, responseCode, responseHeaders, responseBody)

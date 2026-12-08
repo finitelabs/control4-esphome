@@ -115,7 +115,7 @@ Thermostat.API = Types.API
 Thermostat.made = {}
 
 --- Create the thermostat and own its bindings. Call it once, at the driver chunk's top level. The capabilities
---- driver.xml declares are read the first time the thermostat needs them, from OnDriverInit on.
+--- driver.xml declares are read the first time the thermostat needs them, from OnDriverLateInit on.
 --- @param adapter ThermostatAdapter
 --- @param profile ThermostatProfile What driver.xml can't hold.
 --- @return Thermostat

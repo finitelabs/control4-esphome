@@ -616,6 +616,11 @@ function LightProxy:_syncSettings()
     if not commanded[self.settings.P_BUTTON_COLORS] then
       for _, button in ipairs(Buttons.ALL) do
         local on, off = self.settings:buttonColors(button)
+        local told = self.buttons[button]
+        -- The proxy already holds the setup colors. Previously notified links may still show the old ones.
+        if on ~= told.on or off ~= told.off then
+          self:_tellLinkColors(button)
+        end
         self.buttons[button] = { on = on, off = off }
       end
     end
@@ -727,13 +732,13 @@ function LightProxy:shown()
     kelvin = Color.kelvin(color.x, color.y)
     kelvin = kelvin and math.floor(kelvin + 0.5) or nil
   end
-  local told = self.shownTold
-  if not self.shownDue and told and told.kelvin == kelvin and told.minOn == lo and told.maxOn == hi then
+  local shown = { kelvin = kelvin, minOn = lo, maxOn = hi, color = self.color.target or color }
+  if not self.shownDue and Caps.same(self.shownTold, shown) then
     return nil
   end
   self.shownDue = false
-  self.shownTold = { kelvin = kelvin, minOn = lo, maxOn = hi }
-  return { kelvin = kelvin, minOn = lo, maxOn = hi }
+  self.shownTold = TableDeepCopy(shown)
+  return TableDeepCopy(self.shownTold)
 end
 
 --- A read the proxy, or a keypad over a Button Link, asks.

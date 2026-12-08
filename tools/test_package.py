@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -23,6 +24,7 @@ from package import (  # noqa: E402
     check_size,
     check_sort_order,
     check_version,
+    next_tag,
     tag_version,
 )
 
@@ -268,6 +270,7 @@ class TagVersionTest(InTempDir):
             "20261101",
             "v2026110",
             "v202611011",
+            "v2026110102",
             "v20261301",
             "v20261100",
             "v20261132",
@@ -279,6 +282,46 @@ class TagVersionTest(InTempDir):
                 code, out, err = self._run(tag_version, tag)
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn("is not vYYYYMMDD", err)
+
+
+class NextTagTest(InTempDir):
+    TODAY = date(2026, 12, 7)
+
+    def test_the_first_release_on_a_date_is_the_date(self):
+        tags = ["v20261204", "v20261130-rc1", "not-a-tag"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261207\n"))
+
+    def test_a_second_release_on_the_date_takes_the_next_day(self):
+        tags = ["v20261207", "v20261204"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261208\n"))
+
+    def test_a_pre_release_counts(self):
+        tags = ["v20261207-rc1"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261208\n"))
+
+    def test_a_pre_release_takes_the_next_date_and_rc1(self):
+        tags = ["v20261204"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261207-rc1\n")
+        )
+
+    def test_each_pre_release_takes_a_new_date_and_the_next_rc(self):
+        tags = ["v20261204", "v20261207-rc1"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261208-rc2\n")
+        )
+
+    def test_a_final_starts_the_rc_count_again(self):
+        tags = ["v20261206-rc1", "v20261207"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261208-rc1\n")
+        )
+
+    def test_the_next_day_crosses_a_month(self):
+        tags = ["v20261231"]
+        self.assertEqual(
+            self._run(next_tag, tags, date(2026, 12, 31))[:2], (0, "v20270101\n")
+        )
 
 
 class CheckPdfsTest(InTempDir):
