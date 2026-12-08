@@ -378,7 +378,8 @@ verify-clean:
 # fail on a bare `luajit <file>` with "attempt to index global 'C4'". A test that
 # defines its own C4 still wins, since it assigns after the preload has run.
 # tools/test_*.py are stdlib unittest, run with python3 as preprocess.py is, so need no .venv.
-test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/test_*.py)
+# test/*.test.mjs are node:test suites, run only in a repo that has them; it pins .node-version.
+test: ## Run the Lua test suite (test/test_*.lua), the tools' tests (tools/test_*.py) and test/*.test.mjs
 	@found=0; \
 	for f in test/test_*.lua; do \
 		[ -e "$$f" ] || continue; \
@@ -393,6 +394,8 @@ test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/te
 		echo "==> $$f"; \
 		python3 "$$f" || exit 1; \
 	done
+	@set -- test/*.test.mjs; \
+	if [ -e "$$1" ]; then echo "==> node --test $$*"; node --test "$$@" || exit 1; fi
 
 .PHONY: support-code
 support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
