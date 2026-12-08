@@ -27,7 +27,8 @@ if _VERSION == "Lua 5.1" then
 end
 
 -- Minimal lpack-compatible string.pack/string.unpack for the format codes the ZCL
--- codec uses (all little-endian); the '<' endian marker is accepted and ignored.
+-- codec uses (little-endian by default). '<' and '=' select little-endian and '>' big-endian
+-- for the fields after it, ints and floats alike; a marker can change mid-format ("<H>H").
 -- Signature AND code semantics match Control4's lpack, verified on a controller
 -- (Lua 5.1): b unsigned8, c signed8 (NOT the 5.3 convention where b is signed),
 -- h/H signed/unsigned16, i/I signed/unsigned32, l/L signed/unsigned long (4 bytes on
@@ -124,17 +125,24 @@ if not string.pack then
     L = { 4, false },
   }
   function string.pack(fmt, ...)
-    local args, i, out = { ... }, 0, {}
+    local args, i, out, big = { ... }, 0, {}, false
     for c in fmt:gmatch(".") do
-      if c == "<" or c == ">" or c == "=" then -- endian marker: ignore (LE)
+      local bytes
+      if c == "<" or c == "=" then
+        big = false
+      elseif c == ">" then
+        big = true
       elseif c == "f" then
         i = i + 1
-        out[#out + 1] = packFloat(args[i])
+        bytes = packFloat(args[i])
       elseif CODE[c] then
         i = i + 1
-        out[#out + 1] = packInt(args[i], CODE[c][1])
+        bytes = packInt(args[i], CODE[c][1])
       else
         error("shim string.pack: unsupported code '" .. c .. "'")
+      end
+      if bytes then
+        out[#out + 1] = big and bytes:reverse() or bytes
       end
     end
     return table.concat(out)
@@ -142,20 +150,29 @@ if not string.pack then
   -- Like lpack, it stops at the first value the data is too short for and returns those before it.
   function string.unpack(data, fmt, pos)
     pos = pos or 1
-    local out = {}
+    local out, big = {}, false
     for c in fmt:gmatch(".") do
       local size = c == "f" and 4 or CODE[c] and CODE[c][1]
       if size and pos + size - 1 > #data then
         break
       end
-      if c == "<" or c == ">" or c == "=" then
-      elseif c == "f" then
-        local v
-        pos, v = unpackFloat(data, pos)
-        out[#out + 1] = v
-      elseif CODE[c] then
-        local v
-        pos, v = unpackInt(data, pos, CODE[c][1], CODE[c][2])
+      if c == "<" or c == "=" then
+        big = false
+      elseif c == ">" then
+        big = true
+      elseif c == "f" or CODE[c] then
+        -- Big-endian fields are reversed, then decoded as little-endian.
+        local field = data:sub(pos, pos + size - 1)
+        if big then
+          field = field:reverse()
+        end
+        local _, v
+        if c == "f" then
+          _, v = unpackFloat(field, 1)
+        else
+          _, v = unpackInt(field, 1, size, CODE[c][2])
+        end
+        pos = pos + size
         out[#out + 1] = v
       else
         error("shim string.unpack: unsupported code '" .. c .. "'")
@@ -170,9 +187,26 @@ C4 = {}
 Properties = {}
 Variables = {}
 
+-- The controller's Lua global that turns hex text into the bytes it spells: tohex("0A0B") is "\n\v".
+-- Measured on a controller: spaces are dropped and an odd trailing digit is dropped. A non-string
+-- raises when the controller indexes its str local. Input that is not hex digits is not modeled.
+function tohex(s)
+  s = s:gsub(" ", "")
+  if #s % 2 == 1 then
+    s = s:sub(1, -2)
+  end
+  return (s:gsub("%x%x", function(pair)
+    return string.char(tonumber(pair, 16))
+  end))
+end
+
 -- Stub C4 functions that are called but not needed for testing
 function C4:GetDeviceID()
   return 12345
+end
+-- A fixed address. The controller answers its own, which a test cannot know. Any argument is ignored.
+function C4:GetControllerNetworkAddress()
+  return "10.0.0.1"
 end
 function C4:GetDeviceData(deviceId, key)
   if key == "name" then
@@ -306,6 +340,56 @@ end
 --- Clear the recorded frames.
 function ShimResetSentFrames()
   clear(sent_frames)
+end
+
+---------------------------------------------------------------------------
+-- Wake-on-LAN
+-- Recorded rather than sent, as sends to the network are, so a suite can assert
+-- which MACs were woken. Argument checks and the empty return are as measured on
+-- a controller: SendWOL(macAddress [, port]).
+---------------------------------------------------------------------------
+
+local sent_wol = {}
+
+local function wol_mac_ok(mac)
+  return mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil or mac:match("^%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
+end
+
+function C4:SendWOL(...)
+  local n = select("#", ...)
+  if n < 1 then
+    error("Not enough arguments passed (expected 1: macAddress)", 0)
+  end
+  local mac, port = ...
+  if mac == nil then
+    error("macAddress should be a string", 0)
+  end
+  -- A number is read as its digits; other non-strings are refused.
+  if type(mac) == "number" then
+    mac = tostring(mac)
+  elseif type(mac) ~= "string" then
+    error("macAddress should be a string", 0)
+  end
+  if mac == "" then
+    error("macAddress cannot be empty", 0)
+  end
+  if not wol_mac_ok(mac) then
+    error("macAddress is invalid", 0)
+  end
+  if n >= 2 and type(port) ~= "number" then
+    error("port should be a number", 0)
+  end
+  sent_wol[#sent_wol + 1] = mac
+end
+
+--- @return table macs Every MAC passed to C4:SendWOL, in order.
+function ShimSentWOL()
+  return sent_wol
+end
+
+--- Clear the recorded WOL sends.
+function ShimResetSentWOL()
+  clear(sent_wol)
 end
 
 ---------------------------------------------------------------------------
@@ -778,6 +862,35 @@ function C4:Base64Decode(...)
     error("strDecode should be a string", 0)
   end
   return base64_decode_impl(data)
+end
+
+---------------------------------------------------------------------------
+-- Encode / Decode
+-- As a dev controller answers them: BASE64 is the same text C4:Base64Encode gives, and any
+-- other encoding, nil and an unknown name alike, is HEX. HEX is lowercase ("01abff") and Decode
+-- reads either case. Malformed hex returns nil and a message instead of raising.
+---------------------------------------------------------------------------
+
+function C4:Encode(data, encoding)
+  if encoding == "BASE64" then
+    return base64_encode_impl(tostring(data))
+  end
+  return (tostring(data):gsub(".", function(c)
+    return string.format("%02x", c:byte())
+  end))
+end
+
+function C4:Decode(data, encoding)
+  data = tostring(data)
+  if encoding == "BASE64" then
+    return base64_decode_impl(data)
+  end
+  if #data % 2 ~= 0 or data:find("%X") then
+    return nil, 'Failed to decode the data: "Failed to decode"'
+  end
+  return (data:gsub("%x%x", function(h)
+    return string.char(tonumber(h, 16))
+  end))
 end
 
 ---------------------------------------------------------------------------
@@ -1608,6 +1721,11 @@ function C4:GetProjectProperty(name)
   return ""
 end
 
+-- The project's country as a code and a name, measured on a dev controller.
+function C4:GetGeoSettings()
+  return "US", "United States"
+end
+
 ---------------------------------------------------------------------------
 -- Driver events
 -- C4:AddEvent declares an event a driver can fire and Programming can bind to.
@@ -1801,6 +1919,11 @@ function C4:GetCapabilityById(deviceId, name)
     error("Not enough arguments passed (expected 2: devId, name)", 2)
   end
   return shim_capabilities[tostring(name)] or ""
+end
+
+-- C4:GetCapability answers nil, not "", for a capability driver.xml lacks.
+function C4:GetCapability(name)
+  return shim_capabilities[tostring(name)]
 end
 
 local shim_room = 1

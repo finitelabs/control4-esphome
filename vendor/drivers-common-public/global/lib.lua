@@ -15,8 +15,7 @@
 --   4. ConstructJWT drops an unused local.
 --   5. GetDeviceDisplayNameOrId is added, for delta 5 in handlers.lua.
 --
--- test/test_persist_undecodable.lua and test/test_persist_reload.lua cover 2;
--- test/test_watched_variable.lua covers 5.
+-- test/test_persist.lua covers 2; test/test_dispatch.lua covers 5.
 
 COMMON_LIB_VER = 59
 

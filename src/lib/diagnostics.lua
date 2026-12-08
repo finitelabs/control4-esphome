@@ -2,8 +2,8 @@
 --- the driver hits, written to InfluxDB. Only a DriverCentral build carries the server, its token and the two database
 --- names, so an OSS build, or any build missing one of them, reports nothing.
 ---
---- While enabled it owns ON_HANDLER_ERROR, ON_TIMER_ERROR and ON_UNHANDLED_REJECTION, the hooks the vendored
---- dispatchers, timers and deferred call on an error. A driver adds its own points to each report with onReport.
+--- While enabled it wraps ON_HANDLER_ERROR, ON_TIMER_ERROR and ON_UNHANDLED_REJECTION, the hooks the vendored
+--- dispatchers, timers and deferred call on an error, so an error lib.logging logs is reported too. A driver adds its own points to each report with onReport.
 ---
 --- A report a person asks for, with sendReport, goes to the logs database whether Cloud Monitoring is enabled or not.
 ---
@@ -103,6 +103,7 @@ local RESERVED_TAGS = {
 --- @field _onReport? fun(): DiagnosticsPoint[]|nil The driver's own points for each report.
 --- @field _previousCensus table<string, {count: number, bytes: number}?>|nil Map of path -> {count, bytes} from last census.
 --- @field _gcAvailable boolean
+--- @field _wrappedHooks? function[] The error hooks set before it was enabled, put back when it is disabled.
 --- @field _mac string|nil Cached MAC address.
 --- @field _deviceId number|nil Cached device ID.
 --- @field _driver string|nil Cached driver filename.
@@ -359,31 +360,47 @@ function Diagnostics:_cacheTags()
   self._osVersion = osOk and osVersion or "unknown"
 end
 
---- Installs global error hooks so handler, timer, and promise errors are captured.
+--- Wraps the global error hooks so handler, timer, and promise errors are captured as well as handled as before.
 --- @private
 function Diagnostics:_installHooks()
+  local onHandlerError, onTimerError, onRejection = ON_HANDLER_ERROR, ON_TIMER_ERROR, ON_UNHANDLED_REJECTION
+  self._wrappedHooks = { onHandlerError, onTimerError, onRejection }
+
   ON_HANDLER_ERROR = function(source, err)
+    if onHandlerError then
+      onHandlerError(source, err)
+    end
     local message, traceback = splitError(err)
     self:captureError(message, traceback, source)
   end
 
   ON_TIMER_ERROR = function(timerId, err)
+    if onTimerError then
+      onTimerError(timerId, err)
+    end
     local message, traceback = splitError(err)
     self:captureError(message, traceback, type(timerId) == "string" and ("Timer." .. timerId) or "Timer")
   end
 
   ON_UNHANDLED_REJECTION = function(err)
+    if onRejection then
+      onRejection(err)
+    end
     local message, traceback = splitError(err)
     self:captureError(message, traceback, "UnhandledRejection")
   end
 end
 
---- Removes global error hooks.
+--- Puts back the hooks _installHooks wrapped. With none wrapped, as when the first call disables or the build has no
+--- server, the hooks in place are lib.logging's and stay.
 --- @private
 function Diagnostics:_removeHooks()
-  ON_HANDLER_ERROR = nil
-  ON_TIMER_ERROR = nil
-  ON_UNHANDLED_REJECTION = nil
+  local hooks = self._wrappedHooks
+  if not hooks then
+    return
+  end
+  ON_HANDLER_ERROR, ON_TIMER_ERROR, ON_UNHANDLED_REJECTION = hooks[1], hooks[2], hooks[3]
+  self._wrappedHooks = nil
 end
 
 --- Starts the repeating census timer.
@@ -682,14 +699,18 @@ local JSON_QUOTING_ERRORS = {
 --- Removes from an error message, or a traceback, what could be a credential, an address or an ID.
 --- @param text string
 --- @param max number
+--- @param keepWords boolean|nil Keeps long runs of letters and digits that are not hex.
 --- @return string
-local function scrub(text, max)
+local function scrub(text, max, keepWords)
   -- JSON.lua's decode errors end with the whole text that failed to decode.
   text = text:gsub("( at byte %d+) of: .*$", "%1")
   for _, message in ipairs(JSON_QUOTING_ERRORS) do
     text = text:gsub("(" .. message .. "): .*$", "%1")
   end
   text = redact.value(text)
+  text = text:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)([%w._~+/=-]+)", function(scheme, token)
+    return #token >= 16 and scheme .. "<redacted>" or nil
+  end)
   text = text:gsub("%a[%w+.-]*://[^%s'\"<>]+", "<url>")
   text = text:gsub("[%w._%%+-]+@[%w-]+%.[%w.-]+", "<email>")
   text = text:gsub("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[%x:-]*", "<id>")
@@ -700,7 +721,7 @@ local function scrub(text, max)
   end)
   text = text:gsub("[%w+/=_-]+", function(run)
     local hex = run:match("^0[xX](%x+)$") or run:match("^%x+$")
-    if #run >= 20 and run:find("%d") and run:find("%a") then
+    if not keepWords and #run >= 20 and run:find("%d") and run:find("%a") then
       return "<redacted>"
     elseif hex and #hex >= 12 then
       return "<id>"
@@ -1081,9 +1102,10 @@ local function reportId()
   return table.concat(id)
 end
 
---- Sends a report a person asked for to the logs database, enabled or not, scrubbed as an error is: a
---- device_report point per part, tagged with `kind`, the report's ID and the part's place. A build without the
---- server prints the report in the Lua output instead.
+--- Sends a report a person asked for to the logs database, enabled or not, as a device_report point per part,
+--- tagged with `kind`, the report's ID and the part's place. It is scrubbed as an error is, except that long runs of
+--- letters and digits are kept, so a bare token never belongs in one. A build without the server prints the report
+--- in the Lua output instead.
 --- @param kind string What the report is: letters, digits and underscores.
 --- @param text string
 --- @return Deferred<string|nil, string> The report's ID, or nil when it was printed; why it was not sent.
@@ -1104,7 +1126,7 @@ function Diagnostics:sendReport(kind, text)
   end
   local scrubbed = {}
   for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
-    table.insert(scrubbed, scrub(line, REPORT_PART_BYTES))
+    table.insert(scrubbed, scrub(line, REPORT_PART_BYTES, true))
   end
   local id, timestamp = reportId(), os.time()
   local parts = splitReport(table.concat(scrubbed, "\n"), REPORT_PART_BYTES)

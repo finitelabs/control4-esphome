@@ -15,7 +15,7 @@ jobs:
       - name: Leave release and template-update PRs out of the release notes
         run: |
           shopt -s nocasematch
-          release='^release:?[[:space:]]*v[0-9]{8}'
+          release='^release:?[[:space:]]*v[0-9]{8}([^0-9]|$)'
           template='^chore(\([^)]*\))?:[[:space:]]*(copier[[:space:]]+)?update[[:space:]]+to[[:space:]]+template'
           if [[ ! "$TITLE" =~ $release && ! "$TITLE" =~ $template ]]; then
             # A copier update rewrites _commit, however the PR is titled. Checked

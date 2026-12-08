@@ -248,8 +248,9 @@ Types.API = 2
 --   Once, at the driver chunk's top level. Raises on a profile.api other than Types.API, a profile field
 --   driver.xml holds, a profile that fails its checks, or an adapter without send and refresh. driver.xml
 --   declares every thermostat capability itself. The library reads them from its proxy with
---   C4:GetCapabilityById the first time it needs them, from OnDriverInit on, and holds them to its checks: an
---   error is logged, and capabilities that leave no thermostat to run leave it taking nothing.
+--   C4:GetCapabilityById, or C4:GetCapability on a Director without it, the first time it needs them, from
+--   OnDriverLateInit on, and holds them to its checks: an error is logged, and capabilities that leave no thermostat
+--   to run leave it taking nothing.
 --
 -- values:restoreValues()
 --   From OnDriverInit: the library writes the Connected variable, and only one restored there keeps its id

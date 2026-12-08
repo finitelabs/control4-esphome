@@ -422,15 +422,17 @@ C4.FileWrite = write
 restore()
 restore = store({ stored = "older package", running = "20261101", carried = CARRIED, version = "20261125" })
 tcp = F.captureTcpClient()
-local writes = 0
-C4.FileWrite = function(...)
-  writes = writes + 1
-  if writes == 1 then
+C4.FileWrite = function(self, fh, count, data)
+  if data == CARRIED then
     return -1
   end
-  return write(...)
+  return write(self, fh, count, data)
 end
-T.eq("with an older copy, the install is refused", install(), "failed to write " .. LIGHT)
+T.eq(
+  "with an older copy, the install is refused",
+  install(),
+  "failed to write " .. LIGHT .. "; the old file was put back"
+)
 T.eq("the older copy is put back", ShimFiles("C4Z_ROOT")[LIGHT], "older package")
 T.eq("no update is asked for", updatesSent(tcp), 0)
 C4.FileWrite = write

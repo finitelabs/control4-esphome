@@ -961,10 +961,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome thermostat with whole-degree Celsius setpoints showing its
   setpoints as 0 after a driver update. Its setpoint buttons now step by half a
   degree Celsius or one degree Fahrenheit.
+- Fixed brightness changes on an ESPHome light losing their fade when its
+  default color rate differed from its default brightness rate.
+- Fixed keypad buttons linked to an ESPHome light keeping their old LED colors
+  after the colors were changed in Composer.
 - Fixed the Prerelease Update Channel installing an older release when a newer
   beta was out.
 - Fixed Update Drivers going back to an older release after Update Channel was
   set to Production.
+- Fixed a failed driver update leaving the driver file empty or cut short. The
+  old driver file now stays in place.
 
 ### Removed
 

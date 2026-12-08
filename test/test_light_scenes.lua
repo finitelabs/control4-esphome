@@ -5147,18 +5147,24 @@ do
   light({ RGBCT, CT }, false)
   proxy("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 10, BRIGHTNESS_PRESET_LEVEL = 20 })
   follows("sent by the proxy")
-  -- The two default rates are one setting to this light, so either of the
-  -- setup's is both.
-  for _, tag in ipairs({ "light_brightness_rate_default", "light_color_rate_default" }) do
-    forgetSetup()
-    proxySetup = withTags(setupFile("setup-607.xml"), { [tag] = false })
-    restart({ RGBCT, CT }, false)
-    T.eq(
-      "a setup without " .. tag .. ": both rates are the other's",
-      { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
-      { 750, 750 }
-    )
-  end
+  -- The two default rates are one setting to this light, and the setup's
+  -- brightness default is that setting: its color default is not read.
+  forgetSetup()
+  proxySetup = withTags(setupFile("setup-607.xml"), { light_color_rate_default = false })
+  restart({ RGBCT, CT }, false)
+  T.eq(
+    "a setup without light_color_rate_default: both rates are the brightness default",
+    { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
+    { 750, 750 }
+  )
+  forgetSetup()
+  proxySetup = withTags(setupFile("setup-607.xml"), { light_brightness_rate_default = false })
+  restart({ RGBCT, CT }, false)
+  T.eq(
+    "a setup without light_brightness_rate_default: neither rate is read",
+    { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
+    { false, false }
+  )
 end
 
 T.section("Previous On's level is read from the proxy's setup, for a ramp from off stopped before the light is lit")

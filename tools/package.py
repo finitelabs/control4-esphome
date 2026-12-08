@@ -34,6 +34,13 @@ Subcommands:
       Print DRIVER_VERSION=YYYYMMDD from a vYYYYMMDD or vYYYYMMDD-suffix tag,
       for CI's $GITHUB_ENV. Exit 1 on any other tag.
 
+  package.py next-tag [--pre-release]
+      Read the repo's tags, one a line, and print the next release tag: today's
+      vYYYYMMDD, or the day after the highest tag when that is today or later.
+      The updater orders by the number alone, so every tag, pre-release or not,
+      takes a new one. With --pre-release the tag ends -rcN, N counting the
+      pre-releases since the last final.
+
   package.py check-pdfs <build>
       Exit 1 unless dist/<build>/docs holds at least one PDF.
 
@@ -54,6 +61,7 @@ Subcommands:
 import re
 import sys
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -240,6 +248,26 @@ def tag_version(tag: str) -> int:
     return 0
 
 
+def next_tag(tags: list[str], today: date, pre_release: bool = False) -> int:
+    parsed = [
+        (int(m.group(1)), "-" in tag)
+        for tag, m in zip(tags, map(TAG_VERSION.fullmatch, tags))
+        if m
+    ]
+    taken = [number for number, _ in parsed]
+    version = int(today.strftime("%Y%m%d"))
+    if taken and max(taken) >= version:
+        latest = date(max(taken) // 10000, max(taken) // 100 % 100, max(taken) % 100)
+        version = int((latest + timedelta(days=1)).strftime("%Y%m%d"))
+    if pre_release:
+        final = max((number for number, pre in parsed if not pre), default=0)
+        candidates = sum(1 for number, pre in parsed if pre and number > final)
+        print(f"v{version}-rc{candidates + 1}")
+    else:
+        print(f"v{version}")
+    return 0
+
+
 def check_pdfs(build: str) -> int:
     docs = Path("dist") / build / "docs"
     pdfs = list(docs.rglob("*.pdf"))
@@ -349,6 +377,10 @@ def main() -> int:
         return check_license(rest[0])
     elif cmd == "tag-version" and len(rest) == 1:
         return tag_version(rest[0])
+    elif cmd == "next-tag" and rest in ([], ["--pre-release"]):
+        return next_tag(
+            sys.stdin.read().split(), date.today(), rest == ["--pre-release"]
+        )
     elif cmd == "check-pdfs" and len(rest) == 1:
         return check_pdfs(rest[0])
     elif cmd == "check-size" and len(rest) == 1:

@@ -368,6 +368,7 @@ do
     "X-Session-Id",
     "encryptionKey",
     "Encryption_Key",
+    "ssl_key",
   }
   local body = {}
   for i, key in ipairs(secret) do
@@ -385,6 +386,8 @@ do
     status_code = 404,
     sessionTimeout = 300,
     encryption_type = "AES",
+    ssl_cert = "client.pem",
+    ssl_verify_peer = true,
   }
   out = redact(readable)
   for key, value in pairs(readable) do

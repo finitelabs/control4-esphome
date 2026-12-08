@@ -87,7 +87,7 @@ Light.API = Types.API
 Light.made = {}
 
 --- Create the light and own its proxy and link bindings. Call it once, at the driver chunk's top level. The
---- capabilities driver.xml declares are read the first time the light needs them, from OnDriverInit on.
+--- capabilities driver.xml declares are read the first time the light needs them, from OnDriverLateInit on.
 --- @param adapter LightAdapter
 --- @param profile LightProfile What driver.xml can't hold.
 --- @return Light

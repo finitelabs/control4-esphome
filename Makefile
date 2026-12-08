@@ -209,7 +209,7 @@ gen-squishy: ## Auto-generate squishy files from .c4zproj
 .PHONY: update-xml update-xml-version update-xml-modified
 update-xml: update-xml-version update-xml-modified ## Stamp version + modified in driver.xml
 
-# build.yml passes the tag's date on a tag build: the updater compares this with
+# build.yml passes the tag's version on a tag build: the updater compares this with
 # the release tag, and the runner's own date is UTC.
 DRIVER_VERSION ?= $(shell date +'%Y%m%d')
 
@@ -397,6 +397,11 @@ test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/te
 .PHONY: support-code
 support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
 	@python3 tools/support_code.py
+
+.PHONY: next-tag
+next-tag: ## Print the next release tag, past every tag on GitHub (PRE=1 for the next -rcN)
+	@git fetch --tags --quiet || { echo "Error: couldn't fetch the tags from GitHub" >&2; exit 1; }
+	@git tag --list 'v*' | python3 tools/package.py next-tag $(if $(PRE),--pre-release)
 
 .PHONY: dc-release
 dc-release: ## Download a release's DriverCentral upload into dist/release/<tag> (newest, or TAG=v...)

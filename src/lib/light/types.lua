@@ -109,6 +109,7 @@ Types.API = 2
 --- @field colorWhileOff LightColorWhileOff|nil Default "send". "hold": the device drops a color sent while off or
 ---   with an off, so such a color is told, not sent, and the next on carries it.
 --- @field levelSteps integer|nil The device's brightness steps from off to full. Default 255.
+--- @field extras boolean|nil Default: the profile's. false hides Extras for a device that has none to show.
 --- @field fade LightFade|nil Default: a "device" fade with every default, or an "own" fade of 0/0/0 under a
 ---   surface without fades, where any other fade is dropped with an error.
 --- @field feedback LightFeedback|nil Default: every default.
@@ -156,7 +157,8 @@ Types.API = 2
 
 --- What the proxy shows that a device page may mirror.
 --- @class LightShown
---- @field kelvin integer|nil The Kelvin the proxy shows; nil in full color or without CCT.
+--- @field kelvin integer|nil Kelvin of the held color; nil without a held white or CCT support.
+--- @field color LightColor|nil A copy of the fade target or held color; nil when neither is known.
 --- @field minOn integer Min On Level, 1-100.
 --- @field maxOn integer Max On Level, 1-100.
 
@@ -209,8 +211,9 @@ Types.API = 2
 --   Once, at the driver chunk's top level. Raises on a profile.api other than Types.API, a profile field
 --   driver.xml holds, a profile that fails its checks, or an adapter without send, refresh and show.
 --   driver.xml declares every light capability itself. The library reads them from its proxy with
---   C4:GetCapabilityById the first time it needs them, from OnDriverInit on, and holds them to its checks: an
---   error is logged, and capabilities that leave no light to run leave it taking nothing.
+--   C4:GetCapabilityById, or C4:GetCapability on a Director without it, the first time it needs them, from
+--   OnDriverLateInit on, and holds them to its checks: an error is logged, and capabilities that leave no light
+--   to run leave it taking nothing.
 --
 -- values:restoreValues()
 --   From OnDriverInit, as for any driver with variables: the library writes the Connected variable, and only

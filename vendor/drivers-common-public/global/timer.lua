@@ -6,7 +6,8 @@
 --
 -- Deltas against upstream Timer 14:
 --   1. SetTimer and ExpireTimer run the callback through xpcall with debug.traceback
---      and report a failure to ON_TIMER_ERROR when a driver sets it.
+--      and report a failure to ON_TIMER_ERROR when a driver sets it. ExpireTimer prints a
+--      failure only when none is set. lib/logging.lua sets one in every driver.
 --   2. SetTimer carries LuaDoc.
 --   3. A one-shot SetTimer (and ChangeTimer through it) with a delay under 1 ms, which Director refuses,
 --      arms at 1 ms, so the callback runs on the next tick. A repeating one is still refused: it would
@@ -199,9 +200,10 @@ function ExpireTimer(timerId, keepAlive)
     if success == true then
       return ret
     elseif success == false then
-      print("Timer Force Expire Lua error: ", timerId, ret)
       if ON_TIMER_ERROR then
         ON_TIMER_ERROR(timerId, ret)
+      else
+        print("Timer Force Expire Lua error: ", timerId, ret)
       end
     end
   end

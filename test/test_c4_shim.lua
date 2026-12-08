@@ -642,6 +642,32 @@ do
   T.check("f negated NaN round-trips to a NaN", rtNegNan ~= rtNegNan, rtNegNan)
   T.check("f +inf round-trips", roundTrip(math.huge) == math.huge, roundTrip(math.huge))
   T.check("f -inf round-trips", roundTrip(-math.huge) == -math.huge, roundTrip(-math.huge))
+
+  -- Endian markers, as pack and unpack answered them on a dev controller: "<" and "=" read
+  -- little-endian, ">" big-endian, for ints and floats; a marker holds until the next one.
+  local function hex(bytes)
+    return (bytes:gsub(".", function(c)
+      return string.format("%02X", c:byte())
+    end))
+  end
+  T.eq("pack >H is big-endian", hex(string.pack(">H", 0x1234)), "1234")
+  T.eq("pack <H is little-endian", hex(string.pack("<H", 0x1234)), "3412")
+  T.eq("pack =H is little-endian", hex(string.pack("=H", 0x1234)), "3412")
+  T.eq("pack with no marker is little-endian", hex(string.pack("H", 0x1234)), "3412")
+  T.eq("pack >I is big-endian", hex(string.pack(">I", 0x01020304)), "01020304")
+  T.eq("pack >II swaps each field", hex(string.pack(">II", 1, 2)), "0000000100000002")
+  T.eq("pack >h writes a negative as two's complement", hex(string.pack(">h", -2)), "FFFE")
+  T.eq("a marker holds for the fields after it", hex(string.pack(">HH", 0x1234, 0x5678)), "12345678")
+  T.eq("a marker can change mid-format", hex(string.pack("<H>H", 0x1234, 0x1234)), "34121234")
+  T.eq("pack >f is big-endian", hex(string.pack(">f", 1.5)), "3FC00000")
+  T.eq("pack <f is little-endian", hex(string.pack("<f", 1.5)), "0000C03F")
+  T.eq("unpack >H reads big-endian", { string.unpack("\18\52", ">H") }, { 3, 4660 })
+  T.eq("unpack <H reads little-endian", { string.unpack("\18\52", "<H") }, { 3, 13330 })
+  T.eq("unpack >H reads from a position", { string.unpack("\0\18\52", ">H", 2) }, { 4, 4660 })
+  T.eq("unpack >h reads a negative", { string.unpack("\255\254", ">h") }, { 3, -2 })
+  T.eq("unpack >f reads big-endian", { string.unpack("\63\192\0\0", ">f") }, { 5, 1.5 })
+  T.eq("pack >I and unpack >I round-trip", { string.unpack(string.pack(">I", 305419896), ">I") }, { 5, 305419896 })
+  T.eq("unpack >I stops on short data", { string.unpack("\1\2", ">I") }, { 1 })
 end
 
 --------------------------------------------------------------------------------
@@ -1138,6 +1164,28 @@ ShimSetTemperatureScale("FAHRENHEIT")
 T.eq("TemperatureScale reads the shim's scale", C4:GetProjectProperty("TemperatureScale"), "FAHRENHEIT")
 ShimResetTemperatureScale()
 T.eq("and its default", C4:GetProjectProperty("TemperatureScale"), "CELSIUS")
+
+--------------------------------------------------------------------------------
+T.section("C4:Encode / C4:Decode / C4:GetGeoSettings")
+--------------------------------------------------------------------------------
+
+-- Measured on a dev controller: BASE64 is the only other encoding, anything else is HEX and
+-- comes back lowercase, Decode reads either case, malformed hex returns nil and a message, and
+-- GetGeoSettings answers a country code and a name.
+T.eq("Encode defaults to lowercase hex", C4:Encode("\1\171\255"), "01abff")
+T.eq("Encode HEX is lowercase hex", C4:Encode("\1\171\255", "HEX"), "01abff")
+T.eq("Encode treats an unknown encoding as HEX", C4:Encode("a", "ROT13"), "61")
+T.eq("Encode treats lowercase hex as an unknown encoding, so HEX", C4:Encode("a", "hex"), "61")
+T.eq("Encode BASE64 matches Base64Encode", C4:Encode("abc", "BASE64"), C4:Base64Encode("abc"))
+T.eq("Decode HEX reads uppercase", C4:Decode("01ABFF", "HEX"), "\1\171\255")
+T.eq("Decode HEX reads lowercase", C4:Decode("01abff", "HEX"), "\1\171\255")
+T.eq("Decode defaults to HEX", C4:Decode("61"), "a")
+T.eq("Decode treats an unknown encoding as HEX", C4:Decode("61", "ROT13"), "a")
+T.eq("Decode BASE64 reverses Encode", C4:Decode(C4:Encode("abc", "BASE64"), "BASE64"), "abc")
+local failed = 'Failed to decode the data: "Failed to decode"'
+T.eq("Decode HEX of a non-hex digit returns nil and a message", { C4:Decode("0g", "HEX") }, { nil, failed })
+T.eq("Decode HEX of an odd length returns nil and a message", { C4:Decode("012", "HEX") }, { nil, failed })
+T.eq("GetGeoSettings answers a country code and name", { C4:GetGeoSettings() }, { "US", "United States" })
 
 --------------------------------------------------------------------------------
 T.section("C4:AddEvent / C4:DeleteEvent / C4:FireEventByID")
@@ -1829,6 +1877,68 @@ do
   T.eq("a name with no timer fires nothing", fired, { "Wanted" })
   ShimFireTimers()
   T.eq("with no name, the rest fire", fired, { "Wanted", "Window" })
+end
+
+T.section("tohex turns hex text into the bytes it spells")
+-- Answers measured on a controller.
+T.eq("two pairs", tohex("0A0B"), "\n\v")
+T.eq("every byte value", tohex("00FF7f"), string.char(0, 255, 127))
+T.eq("lower and upper case alike", tohex("ab"), tohex("AB"))
+T.eq("empty text is empty bytes", tohex(""), "")
+T.eq("spaces are dropped", tohex("0A 0B"), "\n\v")
+T.eq("an odd trailing digit is dropped", tohex("0A0"), "\n")
+T.eq("the zero-padded length websocket writes", tohex(string.format("%016X", 70000)), "\0\0\0\0\0\1\17\112")
+T.raises("a nil raises", function()
+  tohex(nil)
+end)
+T.raises("a number raises", function()
+  tohex(10)
+end)
+
+T.section("C4:GetControllerNetworkAddress answers a fixed address")
+T.eq("a string", type(C4:GetControllerNetworkAddress()), "string")
+T.eq("the same one each time", C4:GetControllerNetworkAddress(), C4:GetControllerNetworkAddress())
+T.eq("any argument is ignored", C4:GetControllerNetworkAddress("x"), C4:GetControllerNetworkAddress())
+
+T.section("C4:SendWOL is recorded, not sent")
+-- Argument checks measured on a controller.
+do
+  ShimResetSentWOL()
+  T.eq("nothing before a send", ShimSentWOL(), {})
+  C4:SendWOL("AA:BB:CC:DD:EE:01")
+  C4:SendWOL("aa:bb:cc:dd:ee:02")
+  C4:SendWOL("AABBCCDDEE03")
+  C4:SendWOL("AA:BB:CC:DD:EE:04", 9)
+  T.eq("each MAC, in order", ShimSentWOL(), {
+    "AA:BB:CC:DD:EE:01",
+    "aa:bb:cc:dd:ee:02",
+    "AABBCCDDEE03",
+    "AA:BB:CC:DD:EE:04",
+  })
+  local wol = ShimSentWOL()
+  ShimResetSentWOL()
+  T.eq("a reset clears it", ShimSentWOL(), {})
+  T.eq("in place, so a table a test holds stays live", wol, ShimSentWOL())
+
+  T.raises("dashes are refused", function()
+    C4:SendWOL("AA-BB-CC-DD-EE-FF")
+  end, "macAddress is invalid")
+  T.raises("nil is refused", function()
+    C4:SendWOL(nil)
+  end, "macAddress should be a string")
+  T.raises("empty is refused", function()
+    C4:SendWOL("")
+  end, "macAddress cannot be empty")
+  T.raises("a number is refused as invalid", function()
+    C4:SendWOL(1)
+  end, "macAddress is invalid")
+  T.raises("no arguments is refused", function()
+    C4:SendWOL()
+  end, "Not enough arguments passed (expected 1: macAddress)")
+  T.raises("a non-number port is refused", function()
+    C4:SendWOL("AA:BB:CC:DD:EE:FF", "extra")
+  end, "port should be a number")
+  T.eq("a refused call is not recorded", ShimSentWOL(), {})
 end
 
 T.finish()

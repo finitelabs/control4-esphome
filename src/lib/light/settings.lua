@@ -376,13 +376,10 @@ function Settings:readSetup(xml)
     end
   end
 
+  -- The brightness default is the shared rate (color_rate_behavior 1); the color field can differ, so it is not read.
   local rate = tointeger(setup.light_brightness_rate_default)
   if rate then
     self:_updateBrightnessRateDefault({ RATE = rate })
-  end
-  rate = tointeger(setup.light_color_rate_default)
-  if rate then
-    self:_updateColorRateDefault({ RATE = rate })
   end
 end
 
