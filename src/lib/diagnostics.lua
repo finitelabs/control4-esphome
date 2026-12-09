@@ -58,6 +58,8 @@ local POST_TIMEOUT_SECONDS = 10
 local POST_RETRY_DELAY = 30 * ONE_SECOND
 --- InfluxDB keeps a string field of up to 64 KB; a report goes in parts of at most this many bytes.
 local REPORT_PART_BYTES = 32 * 1024
+--- Longest line a report keeps, so one oversized value cannot take a part to itself.
+local REPORT_LINE_BYTES = 4 * 1024
 local REPORT_ID_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 local REPORT_ID_LENGTH = 6
 --- Most points a driver's onReport callback adds to one report, and the longest string value it may send.
@@ -688,6 +690,31 @@ local function maskIpv4(text)
   return "<ip>"
 end
 
+--- An IPv6 address, or the run unchanged when it is not one (a setting key such as report:FCC0:0142:115F).
+--- A lone colon at either end belongs to the text around the address and is kept.
+--- @param run string
+--- @return string
+local function maskIpv6(run)
+  local lead = run:find("^:[^:]") and ":" or ""
+  local trail = run:find("[^:]:$") and ":" or ""
+  local text = run:sub(#lead + 1, #run - #trail)
+  local _, colons = text:gsub(":", "")
+  local _, gaps = text:gsub("::", "")
+  if colons < 3 or colons > 7 or gaps > 1 or text:find(":::") then
+    return run
+  elseif gaps == 0 and colons < 7 then
+    return run
+  elseif gaps == 1 and not (text:find("%x::") or text:find("::%x")) then
+    return run
+  end
+  for group in text:gmatch("%x+") do
+    if #group > 4 then
+      return run
+    end
+  end
+  return lead .. "<ip>" .. trail
+end
+
 --- JSON.lua's decode errors that end with the whole text after a colon, with no byte position to cut at.
 --- @type string[]
 local JSON_QUOTING_ERRORS = {
@@ -715,10 +742,7 @@ local function scrub(text, max, keepWords)
   text = text:gsub("[%w._%%+-]+@[%w-]+%.[%w.-]+", "<email>")
   text = text:gsub("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[%x:-]*", "<id>")
   text = text:gsub("%d+%.%d+%.%d+%.%d+", maskIpv4)
-  text = text:gsub("[%x:]+", function(run)
-    local _, colons = run:gsub(":", "")
-    return (colons >= 3 and run:find("%x")) and "<ip>" or run
-  end)
+  text = text:gsub("[%x:]+", maskIpv6)
   text = text:gsub("[%w+/=_-]+", function(run)
     local hex = run:match("^0[xX](%x+)$") or run:match("^%x+$")
     if not keepWords and #run >= 20 and run:find("%d") and run:find("%a") then
@@ -1067,23 +1091,23 @@ function Diagnostics:_writeErrorLog(message, traceback, source, timestamp)
   self:_post(line, self._server.logsDb)
 end
 
---- The text in parts of at most `max` bytes, each cut after a line. No line is longer than `max`: sendReport's
---- scrub caps each one.
+--- The text in parts of at most `max` bytes, each cut after a line's newline, so the parts joined with nothing
+--- between them are the text. No line is `max` bytes or longer: sendReport's scrub caps each one.
 --- @param text string
 --- @param max number
 --- @return string[]
 local function splitReport(text, max)
   local parts, current = {}, ""
-  for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
-    local joined = current == "" and line or current .. "\n" .. line
-    if #joined > max then
+  for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*\n)") do
+    if current ~= "" and #current + #line > max then
       table.insert(parts, current)
-      joined = line
+      current = ""
     end
-    current = joined
+    current = current .. line
   end
-  if current ~= "" or #parts == 0 then
-    table.insert(parts, current)
+  -- On Lua 5.1 a text ending in a newline leaves a lone "\n" line, which must not become an empty part.
+  if current ~= "\n" or #parts == 0 then
+    table.insert(parts, (current:gsub("\n$", "")))
   end
   return parts
 end
@@ -1103,9 +1127,10 @@ local function reportId()
 end
 
 --- Sends a report a person asked for to the logs database, enabled or not, as a device_report point per part,
---- tagged with `kind`, the report's ID and the part's place. It is scrubbed as an error is, except that long runs of
---- letters and digits are kept, so a bare token never belongs in one. A build without the server prints the report
---- in the Lua output instead.
+--- tagged with `kind`, the report's ID and the part's place; the parts in order, joined with nothing between them,
+--- are the report. It is scrubbed as an error is, except that long runs of letters and digits are kept, so a bare
+--- token never belongs in one, and each line is capped at REPORT_LINE_BYTES. A build without the server prints the
+--- report in the Lua output instead.
 --- @param kind string What the report is: letters, digits and underscores.
 --- @param text string
 --- @return Deferred<string|nil, string> The report's ID, or nil when it was printed; why it was not sent.
@@ -1126,7 +1151,7 @@ function Diagnostics:sendReport(kind, text)
   end
   local scrubbed = {}
   for line in (text:gsub("\n?$", "\n")):gmatch("([^\n]*)\n") do
-    table.insert(scrubbed, scrub(line, REPORT_PART_BYTES, true))
+    table.insert(scrubbed, scrub(line, REPORT_LINE_BYTES, true))
   end
   local id, timestamp = reportId(), os.time()
   local parts = splitReport(table.concat(scrubbed, "\n"), REPORT_PART_BYTES)

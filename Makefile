@@ -397,14 +397,14 @@ test: ## Run the Lua test suite (test/test_*.lua), the tools' tests (tools/test_
 	@set -- test/*.test.mjs; \
 	if [ -e "$$1" ]; then echo "==> node --test $$*"; node --test "$$@" || exit 1; fi
 
-.PHONY: support-code
-support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
-	@python3 tools/support_code.py
-
 .PHONY: next-tag
 next-tag: ## Print the next release tag, past every tag on GitHub (PRE=1 for the next -rcN)
 	@git fetch --tags --quiet || { echo "Error: couldn't fetch the tags from GitHub" >&2; exit 1; }
 	@git tag --list 'v*' | python3 tools/package.py next-tag $(if $(PRE),--pre-release)
+
+.PHONY: support-code
+support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
+	@python3 tools/support_code.py
 
 .PHONY: dc-release
 dc-release: ## Download a release's DriverCentral upload into dist/release/<tag> (newest, or TAG=v...)

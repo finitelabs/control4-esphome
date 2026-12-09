@@ -212,6 +212,9 @@ function Thermostat:_load()
       ready = function(name)
         return self:_ready(name)
       end,
+      runs = function()
+        return self.device ~= nil and self.device.schedule == true
+      end,
       changed = function()
         self:_followUp({})
       end,
@@ -236,7 +239,9 @@ function Thermostat:start()
   end
   self.started = true
   self.proxy:offline()
-  self.display:start()
+  if not self.profile.humidityOnly then
+    self.display:start()
+  end
   self:_followUp({})
   self:_refresh()
 end
@@ -374,7 +379,9 @@ function Thermostat:report(report)
   if not self.online then
     self.online = true
     self.proxy:forget()
-    self.display:online()
+    if not self.profile.humidityOnly then
+      self.display:online()
+    end
     if self.events then
       self.events:runPending()
     end
@@ -517,6 +524,9 @@ end
 --- SET_SCALE. The proxy hears the scale back even when it is the one already told.
 --- @param s string
 function Thermostat:scale(s)
+  if self.profile.humidityOnly then
+    return
+  end
   local before = self.display.letter
   if self.display:set(s) and self.display.letter == before then
     self:_followUp({}, { SCALE_CHANGED = true })
@@ -593,7 +603,9 @@ function Thermostat:_target(changes)
       out[aspect] = Scale.clamp(Scale.onStep(v, d.step), d.ranges[aspect], d.step)
     elseif d.humidityRanges[aspect] then
       local r = d.humidityRanges[aspect]
-      out[aspect] = math.max(math.ceil(r.min), math.min(math.floor(r.max), math.floor(v + 0.5)))
+      local step, lo = d.humidity.step, math.ceil(r.min)
+      local target = lo + math.floor((v - lo) / step + 0.5) * step
+      out[aspect] = math.max(lo, math.min(math.floor(r.max), math.floor(target + 0.5)))
     elseif MODE_LISTS[aspect] then
       out[aspect] = v
     end
@@ -650,7 +662,12 @@ function Thermostat:step(kind, dir)
     return
   end
   if HUMIDITY_KINDS[k] then
-    self:setpoint(k, base + dir)
+    local range = self.device.humidityRanges[k]
+    if not range then
+      self:setpoint(k, base)
+      return
+    end
+    self:setpoint(k, math.max(range.min, math.min(range.max, base + dir * self.device.humidity.step)))
     return
   end
   local d = self.device
@@ -948,7 +965,9 @@ function Thermostat:_view()
   for _, aspect in ipairs(Ledger.ASPECTS) do
     values[aspect] = self.ledger:shown(aspect)
   end
-  if self.profile.holds == "device" and values.holdMode == nil then
+  if self.profile.humidityOnly then
+    values.holdMode = nil
+  elseif self.profile.holds == "device" and values.holdMode == nil then
     values.holdMode = Holds.OFF
   elseif self.profile.holds == "library" then
     values.holdMode = self.events and self.events:holdMode() or Holds.OFF
@@ -956,10 +975,14 @@ function Thermostat:_view()
   local presets = d and d.presets and self.presets ~= nil
   local r = self.readings
   local sections = Extras.compose(self.profile.extras, d)
+  local tellScale = self.display.letter ~= nil
+  if self.profile.humidityOnly then
+    tellScale = self.profile.misreportHumidityAsTemperature and self.online
+  end
   return {
     online = self.online,
     scale = self.display:values(),
-    tellScale = self.display.letter ~= nil,
+    tellScale = tellScale,
     device = d,
     caps = d and Caps.dynamic(d, self.profile),
     holdModes = d and Caps.holdModes(d, self.profile, self.events ~= nil and self.events:any()),
@@ -967,7 +990,7 @@ function Thermostat:_view()
     entries = d and d.schedule and self.schedule and self.schedule:shown() or nil,
     preset = presets and (self:_matched() or "None") or nil,
     values = values,
-    temperature = self.sensors:shown(d, r.temperature),
+    temperature = not self.profile.humidityOnly and self.sensors:shown(d, r.temperature) or nil,
     outdoor = r.outdoor,
     humidity = r.humidity,
     hvacState = r.hvacState,

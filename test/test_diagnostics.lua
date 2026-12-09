@@ -335,11 +335,24 @@ do
   T.falsy("monitoring stays off", reporter:isEnabled())
 
   T.section("A long report goes in parts, each cut after a line")
-  local split = Diagnostics._splitReport("aaaa\nbbbb\ncc", 9)
-  T.eq("lines kept whole", split, { "aaaa\nbbbb", "cc" })
+  local split = Diagnostics._splitReport("aaaa\nbbbb\ncc", 10)
+  T.eq("lines kept whole, each part but the last ending in its newline", split, { "aaaa\nbbbb\n", "cc" })
+  T.eq("a part never goes over", Diagnostics._splitReport("aaaa\nbbbb\ncc", 9), { "aaaa\n", "bbbb\ncc" })
+  T.eq("an empty report is one empty part", Diagnostics._splitReport("", 10), { "" })
+  T.eq(
+    "a report ending in a newline adds no empty part",
+    Diagnostics._splitReport("aaaa\nbbbb\n", 5),
+    { "aaaa\n", "bbbb\n" }
+  )
   local long = {}
   for i = 1, 3000 do
     long[i] = string.format("line %04d of the report, padded out to a fair length", i)
+  end
+  local parts = Diagnostics._splitReport(table.concat(long, "\n"), 32 * 1024)
+  T.truthy("several parts", #parts > 1, #parts)
+  T.eq("joined with nothing between them, the parts are the report", table.concat(parts), table.concat(long, "\n"))
+  for _, part in ipairs(parts) do
+    T.truthy("no part over the size", #part <= 32 * 1024, #part)
   end
   sent = posted(function()
     result = settled(reporter:sendReport("zigbee_device", table.concat(long, "\n")))
@@ -351,6 +364,14 @@ do
   for line in sent[1].body:gmatch("[^\n]+") do
     T.truthy("no part over 32 KB", #line < 33 * 1024, #line)
   end
+  sent = posted(function()
+    settled(reporter:sendReport("zigbee_device", "head\n" .. string.rep("v", 40000) .. " tail\nnext"))
+  end)
+  T.contains(
+    "an oversized line is capped, and the next line stays its own",
+    sent[1].body,
+    ',parts=1 text="head\\n' .. string.rep("v", 4093) .. '...\\nnext"'
+  )
 
   T.section("A report that does not land says why")
   answers = { { code = 401 } }
@@ -641,6 +662,19 @@ do
   end
   T.eq("what was removed is marked", scrub("no answer from 10.0.0.23", 200), "no answer from <ip>")
   T.eq("a version number is not an address", scrub("needs 4.3.0.12345 or later", 200), "needs 4.3.0.12345 or later")
+  T.eq("a full IPv6 address", scrub("to 2001:0db8:85a3:0000:0000:8a2e:0370:7334 failed", 200), "to <ip> failed")
+  T.eq("a compressed IPv6 address", scrub("to 2001:db8::8a2e:370:7334 failed", 200), "to <ip> failed")
+  T.eq("an address before a colon", scrub("2001:db8::8a2e:370:7334: refused", 200), "<ip>: refused")
+  T.eq("a full one", scrub("peer 2001:0db8:85a3:0000:0000:8a2e:0370:7334: timeout", 200), "peer <ip>: timeout")
+  T.eq("an address after a colon", scrub("host:2001:db8::8a2e:370:7334", 200), "host:<ip>")
+  T.eq("a short one", scrub("connect to fe80::1:2: timeout", 200), "connect to <ip>: timeout")
+  T.eq("a MAC address is an ID", scrub("device 02:00:00:aa:bb:cc went offline", 200), "device <id> went offline")
+  T.eq(
+    "a setting key is not an address",
+    scrub("report:FCC0:0142:115F=300 report:FCC0:014D:115F=60", 200, true),
+    "report:FCC0:0142:115F=300 report:FCC0:014D:115F=60"
+  )
+  T.eq("nor is a run with a long group", scrub("at 1:2:3:4:5:6:7:12345", 200), "at 1:2:3:4:5:6:7:12345")
 
   T.section("A report keeps model names but still drops addresses and IDs")
   local model = "Model: _TZE2841000000_r3szw0xr from 10.0.0.23, device 0x00112233ffee4455"
