@@ -551,8 +551,9 @@ driver gives it four things:
 
 - A profile, once: what `driver.xml` can't hold. That is the API, the proxy
   binding, the output and remote sensor bindings, further setpoint models, the
-  hold type, custom fan modes and the driver's own Extras sections. `driver.xml`
-  declares every other thermostat capability itself, as it ships.
+  hold type, custom fan and humidity modes, the humidity dial and the driver's
+  own Extras sections. `driver.xml` declares every other thermostat capability
+  itself, as it ships.
 - An adapter with `send` and `refresh`: it puts each command on its transport
   and asks the device for its whole state.
 - `thermostat:declare(device)` on each connection, before its first report: what
@@ -562,6 +563,36 @@ driver gives it four things:
 
 A device takes `driver.xml`'s setpoint model, ranges and mode lists unless it
 declares its own, so each is written once.
+
+A `driver.xml` with `has_temperature` False and `has_humidity` True is a
+humidity-only proxy: it declares no temperature setpoint or binding, and the
+proxy hears no HVAC or hold list, can't change scale and holds no temperature.
+
+Navigator always opens a thermostat proxy on its temperature dial, and a driver
+can't open it on the humidity page or hide the temperature tab, so a
+humidity-only proxy opens on a dial that shows dashes.
+`misreportHumidityAsTemperature` exists for compatibility with existing
+humidifier drivers that already put the humidity on that dial. With it true in
+the profile, the library shows the current humidity there while connected: it
+turns on `HAS_TEMPERATURE`, tells the humidity as the proxy's temperature,
+tagged in the project's scale, and tells the proxy that scale.
+
+Turning it on misreports the humidity as a temperature everywhere the proxy
+keeps one. The proxy's temperature variables carry it: the project scale's
+carries the percent, and the other scale's carries that number converted, so 40%
+is 40 F and 4.4 C on a Fahrenheit project. The proxy's temperature events fire
+on it, its temperature conditions test it, and any driver reading those
+variables gets it. The humidity still reaches the proxy as `HUMIDITY_CHANGED`,
+so its humidity variables, events and conditions stay correct: write programming
+and other drivers against those, not the temperature ones.
+`misreportHumidityAsTemperature` is ignored, and logged, on any other proxy.
+
+With `customHumidityModes` true, a device's own `humidityModes` replace
+`driver.xml`'s `humidity_modes`, as `customFanModes` does for fans; without it,
+a mode beyond `driver.xml`'s is dropped and logged.
+
+A device's `humidity.step` (a whole percent, default 1) is its humidity
+setpoints' step.
 
 Controls that belong to the driver rather than a device, an account's sign-in
 for one, go in the profile's `extras` as a list of sections, with `has_extras`
@@ -574,7 +605,9 @@ at any time, and never makes the thermostat connected.
 `Thermostat.new(adapter, profile)` runs once, at the driver chunk's top level.
 `thermostat:start()` runs in `OnDriverLateInit`, and `thermostat:reset()` from
 Reset Driver. Every temperature the library takes or gives is in degrees
-Celsius.
+Celsius. A device whose own unit is Fahrenheit declares `reportScale = "F"`, so
+the proxy is told its readings and setpoints in Fahrenheit, to two decimals
+rather than the display's resolution, and converts them once.
 
 The library reads `driver.xml`'s capabilities from its proxy the first time it
 needs them, and holds them to its checks: each capability the thermostat needs

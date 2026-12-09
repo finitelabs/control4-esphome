@@ -248,7 +248,7 @@ function Presets.fieldsXml(device)
   for _, kind in ipairs({ "humidify", "dehumidify" }) do
     local r = device.humidityRanges[kind]
     if r then
-      number(kind .. "_setpoint", hlabels[kind], math.ceil(r.min), math.floor(r.max), 1)
+      number(kind .. "_setpoint", hlabels[kind], math.ceil(r.min), math.floor(r.max), device.humidity.step)
     end
   end
   for _, f in ipairs(device.presetFields or {}) do

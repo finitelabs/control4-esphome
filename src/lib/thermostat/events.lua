@@ -36,6 +36,7 @@ local POLL_MS = 60 * 1000
 --- @field matches fun(name: string): boolean The device shows the preset.
 --- @field known fun(name: string): boolean The preset is stored.
 --- @field ready fun(name: string): boolean The preset is stored and the device can take it now.
+--- @field runs fun(): boolean The device runs the schedule. When it doesn't, the schedule counts as empty.
 --- @field changed fun() Something the proxy is told changed outside a command.
 
 --- @class ThermostatEvents
@@ -98,10 +99,17 @@ function Events:holdMode()
   return self.hold.mode or Holds.OFF
 end
 
+--- Whether the schedule has events and the device runs it.
+--- @private
+--- @return boolean
+function Events:_runs()
+  return #self.schedule > 0 and self.host.runs()
+end
+
 --- The preset that drives the device: the one held, else the scheduled one.
 --- @return string|nil
 function Events:active()
-  return self.hold.preset or self.scheduled
+  return self.hold.preset or (self:_runs() and self.scheduled or nil)
 end
 
 --- @private
@@ -197,7 +205,7 @@ end
 --- @return boolean applied
 function Events:run()
   local name = self.scheduled
-  if name == nil or not self.host.ready(name) then
+  if name == nil or not self:_runs() or not self.host.ready(name) then
     return false
   end
   if self.hold.mode == Holds.PERMANENT then
@@ -224,7 +232,7 @@ end
 --- A boundary that selects the preset in force: the proxy sends nothing for it.
 --- @private
 function Events:_boundary()
-  if #self.schedule == 0 or self.scheduled == nil or self.hold.mode == Holds.PERMANENT then
+  if not self:_runs() or self.scheduled == nil or self.hold.mode == Holds.PERMANENT then
     return
   end
   local key = os.date("%Y-%m-%d %H:%M")
@@ -295,7 +303,7 @@ function Events:choose(name)
     self.hold.user, self.hold.preset = false, nil
     self:_setHold(Holds.OFF)
     self:_saveHold()
-    if self.scheduled then
+    if self.scheduled and self:_runs() then
       self.host.apply(self.scheduled)
     end
     return
@@ -306,7 +314,7 @@ function Events:choose(name)
   self.hold.preset, self.hold.user = name, true
   if self.hold.mode == Holds.PERMANENT then
     self:_saveHold()
-  elseif #self.schedule > 0 then
+  elseif self:_runs() then
     self:_setHold(Holds.NEXT)
     self:_saveHold()
   else
@@ -324,7 +332,7 @@ function Events:setHold(mode)
     self.hold.user, self.hold.preset = false, nil
     self:_setHold(Holds.OFF)
     self:_saveHold()
-    if self.scheduled and self.host.apply(self.scheduled) then
+    if self.scheduled and self:_runs() and self.host.apply(self.scheduled) then
       self.pending = false
     end
     return true
@@ -332,7 +340,7 @@ function Events:setHold(mode)
   if mode ~= Holds.NEXT and mode ~= Holds.PERMANENT then
     return false
   end
-  if #self.schedule == 0 and mode ~= Holds.PERMANENT then
+  if not self:_runs() and mode ~= Holds.PERMANENT then
     log:warn("hold %s refused: with no schedule nothing would release it", mode)
     return false
   end
@@ -347,12 +355,20 @@ function Events:setHold(mode)
 end
 
 --- After the state changed: raise Until Next off the scheduled preset and release it back on it, unless the
---- user set the hold.
+--- user set the hold. Until Next is released, whoever set it, once the device doesn't run the schedule.
 function Events:reconcile()
-  if not self.library or self.scheduled == nil or self.hold.user then
+  if not self.library then
     return
   end
-  self:_setHold(self.host.matches(self.scheduled) and Holds.OFF or Holds.NEXT)
+  if self.hold.mode == Holds.NEXT and not self:_runs() then
+    self.hold.user = false
+    self:_setHold(Holds.OFF)
+    return
+  end
+  if self.scheduled == nil or self.hold.user then
+    return
+  end
+  self:_setHold(self:_runs() and not self.host.matches(self.scheduled) and Holds.NEXT or Holds.OFF)
 end
 
 return Events

@@ -134,6 +134,22 @@ function C.case(T, name, fn)
   end
 end
 
+--- A device with reportScale has its setpoints told in that unit, to two decimals: check one against Celsius `c`.
+--- @param T table
+--- @param label string
+--- @param params table<string, string>|nil
+--- @param c number|nil
+--- @param device ThermostatDevice
+local function toldInUnit(T, label, params, c, device)
+  T.eq(label .. ", in the device's unit", params and params.SCALE, device.reportScale)
+  local told = params and tonumber(params.SETPOINT)
+  T.check(
+    label .. ", in the device's unit",
+    told ~= nil and c ~= nil and math.abs(told - Scale.toScale(c, device.reportScale)) <= 0.005 + 1e-9,
+    params
+  )
+end
+
 --- The setpoint kinds the device has, in a fixed order.
 --- @param device ThermostatDevice
 --- @return ThermostatSetpointKind[]
@@ -238,7 +254,9 @@ function C.run(T, rig)
     T.check(name .. ": the driver made a thermostat", h.thermostat ~= nil)
     T.check(name .. ": and declared its device", h.thermostat ~= nil and h.thermostat.device ~= nil)
     T.eq(name .. ": CONNECTION is told as a string", p.connected, true)
-    T.eq(name .. ": the capabilities are told once", p:count("DYNAMIC_CAPABILITIES_CHANGED"), 1)
+    local humidityOnly = probe and probe.profile.humidityOnly
+    local updates = p:told("DYNAMIC_CAPABILITIES_CHANGED")
+    T.eq(name .. ": the connected capabilities are told once", #updates, humidityOnly and 2 or 1)
     if probe then
       local want = {}
       for k, v in pairs(Caps.dynamic(probe.device, probe.profile)) do
@@ -247,10 +265,13 @@ function C.run(T, rig)
       T.eq(name .. ": as the device and profile derive them", p.caps, want)
     end
     local caps = p:index("DYNAMIC_CAPABILITIES_CHANGED")
+    if humidityOnly then
+      caps = p:index("DYNAMIC_CAPABILITIES_CHANGED", caps)
+    end
     local holds = p:index("ALLOWED_HOLD_MODES_CHANGED")
     local connected = p:index("CONNECTION", caps)
-    local mode = p:index("HVAC_MODE_CHANGED")
-    T.check(name .. ": the allowed hold modes are told", holds ~= nil)
+    local mode = p:index(humidityOnly and "HUMIDITY_MODE_CHANGED" or "HVAC_MODE_CHANGED")
+    T.eq(name .. ": only a climate device has hold modes", holds ~= nil, not humidityOnly)
     T.eq(name .. ": the CONNECTION after them is true", connected and p.notes[connected].params.CONNECTED, "true")
     T.check(
       name .. ": CONNECTION true comes after the capabilities and the values",
@@ -270,6 +291,69 @@ function C.run(T, rig)
   end
   local device = probe.device
   local setpointKinds = kinds(device)
+  if probe.profile.humidityOnly then
+    T.section(name .. ": native humidity controls")
+    C.case(T, name, function()
+      local h = fresh(rig)
+      local p = h.proxy
+      local kind = Caps.humidityKinds(device)[1]
+      local onDial = probe.profile.misreportHumidityAsTemperature
+        and device.humidity ~= nil
+        and device.humidity.current == true
+      T.eq(
+        name .. ": a temperature only with its current humidity on the dial (misreportHumidityAsTemperature)",
+        p.caps.HAS_TEMPERATURE,
+        tostring(onDial)
+      )
+      T.eq(name .. ": no scale control", p.caps.CAN_CHANGE_SCALE, "false")
+      local dial = p:last("TEMPERATURE_CHANGED")
+      if not onDial then
+        T.eq(name .. ": no temperature told", dial, nil)
+      elseif dial then
+        T.eq(
+          name .. ": the proxy's scale is the one the humidity is told in",
+          p:last("SCALE_CHANGED"),
+          { SCALE = dial.SCALE }
+        )
+      end
+      local notify, target
+      if kind then
+        notify = kind:upper() .. "_SETPOINT_CHANGED"
+        local initial = h.device.state()[kind]
+        -- The library's grid: whole steps from the range's least whole percent.
+        local r, step = device.humidityRanges[kind], device.humidity.step
+        local lo = math.ceil(r.min)
+        local base = lo + math.floor((initial - lo) / step + 0.5) * step
+        target = base + step <= math.floor(r.max) and base + step or base - step
+        p:send("SET_SETPOINT_" .. kind:upper(), { SETPOINT = tostring(target) })
+        h.clock.run(ms)
+        T.eq(name .. ": the target reaches the device", h.device.state()[kind], target)
+        T.eq(name .. ": the proxy shows the new setpoint", p:last(notify), { SETPOINT = tostring(target) })
+      end
+      local mode0 = h.device.state().humidityMode
+      for _, mode in ipairs(device.humidityModes) do
+        if mode ~= mode0 then
+          p:send("SET_MODE_HUMIDITY", { MODE = mode })
+          h.clock.run(ms)
+          T.eq(name .. ": a humidity mode of the device's own reaches it", h.device.state().humidityMode, mode)
+          break
+        end
+      end
+      h.device.drop()
+      h.clock.run(ms)
+      T.eq(name .. ": offline withdraws the humidity reading", p.caps.HAS_HUMIDITY, "false")
+      if kind then
+        T.eq(name .. ": offline withdraws humidity controls", p.caps["CAN_" .. kind:upper()], "false")
+      end
+      h.device.back()
+      h.clock.run(ms)
+      if kind then
+        T.eq(name .. ": reconnect restores the target", p:last(notify), { SETPOINT = tostring(target) })
+      end
+      finish(h)
+    end)
+    return
+  end
 
   T.section(name .. ": the proxy offers the device's own fan and humidity modes, and none it lacks")
   C.case(T, name, function()
@@ -320,7 +404,11 @@ function C.run(T, rig)
     )
     for _, kind in ipairs(setpointKinds) do
       local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
-      T.eq(name .. ": the " .. kind .. " setpoint is told in Celsius", params and params.SCALE, "C")
+      if device.reportScale then
+        toldInUnit(T, name .. ": the " .. kind .. " setpoint", params, h.device.state()[kind], device)
+      else
+        T.eq(name .. ": the " .. kind .. " setpoint is told in Celsius", params and params.SCALE, "C")
+      end
     end
     finish(h)
   end)
@@ -341,7 +429,11 @@ function C.run(T, rig)
           local after = h.device.state()[kind]
           T.eq(name .. ": the device holds " .. Scale.format(value) .. " " .. D, shown(after, D, device), value)
           local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
-          T.eq(name .. ": and the proxy shows it", params, { SETPOINT = Scale.format(value), SCALE = D })
+          if device.reportScale then
+            toldInUnit(T, name .. ": and the proxy is told it", params, after, device)
+          else
+            T.eq(name .. ": and the proxy shows it", params, { SETPOINT = Scale.format(value), SCALE = D })
+          end
         end
       end
       finish(h)
@@ -423,7 +515,10 @@ function C.run(T, rig)
     h.device.back()
     h.clock.run(ms)
     T.eq(name .. ": CONNECTION true again", p.connected, true)
-    if kind and state[kind] ~= nil then
+    if kind and state[kind] ~= nil and device.reportScale then
+      local params = p:last(kind:upper() .. "_SETPOINT_CHANGED")
+      toldInUnit(T, name .. ": the proxy is told the device's setpoint", params, h.device.state()[kind], device)
+    elseif kind and state[kind] ~= nil then
       T.eq(
         name .. ": the proxy shows the device's setpoint",
         p:last(kind:upper() .. "_SETPOINT_CHANGED").SETPOINT,
@@ -456,11 +551,22 @@ function C.run(T, rig)
       local target = Scale.fromScale(another(c, kind, D, device), D)
       h.device.set({ [kind] = target })
       h.clock.run(ms)
-      T.eq(
-        name .. ": the proxy shows the device's " .. kind .. " setpoint",
-        h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED").SETPOINT,
-        Scale.format(shown(h.device.state()[kind], D, device))
-      )
+      local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
+      if device.reportScale then
+        toldInUnit(
+          T,
+          name .. ": the proxy is told the device's " .. kind .. " setpoint",
+          params,
+          h.device.state()[kind],
+          device
+        )
+      else
+        T.eq(
+          name .. ": the proxy shows the device's " .. kind .. " setpoint",
+          params.SETPOINT,
+          Scale.format(shown(h.device.state()[kind], D, device))
+        )
+      end
     end
     finish(h)
   end)

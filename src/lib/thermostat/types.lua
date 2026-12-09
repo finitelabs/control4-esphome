@@ -27,8 +27,9 @@ Types.API = 2
 --- percent from 0 to 100. The library converts and rounds only what the proxy is told.
 
 --- The setpoints a device has. "single": one setpoint, whatever the mode. "heat": a heat setpoint only.
---- "cool": a cool setpoint only. "dual": a heat and a cool setpoint, with Auto between them.
---- @alias ThermostatSetpoints "single"|"heat"|"cool"|"dual"
+--- "cool": a cool setpoint only. "dual": a heat and a cool setpoint, with Auto between them. "none": no
+--- temperature setpoint, a humidity-only proxy's model.
+--- @alias ThermostatSetpoints "single"|"heat"|"cool"|"dual"|"none"
 
 --- @alias ThermostatSetpointKind "heat"|"cool"|"single"
 --- @alias ThermostatHumidityKind "humidify"|"dehumidify"
@@ -67,6 +68,11 @@ Types.API = 2
 ---   one driver.xml declares. Default none.
 --- @field customFanModes boolean|nil A device may offer fan modes beyond driver.xml's fan_modes, each under its own
 ---   name.
+--- @field customHumidityModes boolean|nil A device may offer humidity modes beyond driver.xml's humidity_modes, each
+---   under its own name. Without has_humidity True it does nothing.
+--- @field misreportHumidityAsTemperature boolean|nil A humidity-only proxy shows its current humidity on Navigator's
+---   temperature dial, held as its temperature in the project's scale. The proxy's temperature variables, events and
+---   conditions then carry the humidity, not a temperature: see CONTRIBUTING. Ignored, and logged, on any other proxy.
 --- @field holds ThermostatHolds|nil "device": the hold is a device aspect, reported and commanded like a mode.
 ---   "library": the library raises and releases holds over the proxy's preset schedule, which needs
 ---   can_preset_schedule. Default "device".
@@ -89,6 +95,7 @@ Types.API = 2
 --- @class ThermostatHumidity
 --- @field current boolean|nil It reports the room's humidity. Default false.
 --- @field setpoints ThermostatHumiditySetpoints|nil The humidity setpoints it has. Default none.
+--- @field step integer|nil Humidity step, a whole percent of 1 or more. Default 1.
 --- @field deadband integer|nil Percent between the humidify and dehumidify setpoints, "both" only. Default 10.
 
 --- A remote temperature sensor's handling.
@@ -133,13 +140,16 @@ Types.API = 2
 --- @field ranges table<ThermostatSetpointKind, ThermostatRange>|nil The setpoint range of each kind the model has,
 ---   in Celsius. Default the surface's.
 --- @field step number|nil The device's setpoint step, Celsius. Default 0.5.
+--- @field reportScale "C"|"F"|nil The proxy is told readings and setpoints in this unit, to two decimals rather
+---   than the display's resolution. Default the display scale, rounded to its resolution.
 --- @field temperatureStep number|nil The step of its temperature readings, Celsius. Default 0.5.
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
 --- @field hvacModes string[]|nil Its HVAC modes, from the surface's. Default the surface's.
 --- @field fanModes string[]|nil From the surface's, or any with customFanModes. Default the surface's; {} for none.
 --- @field holdModes string[]|nil From the surface's, "device" holds only. Default the surface's.
---- @field humidityModes string[]|nil From the surface's. Default the surface's; {} for none.
+--- @field humidityModes string[]|nil From the surface's, or any with customHumidityModes. Default the surface's; {}
+---   for none.
 --- @field humidity ThermostatHumidity|nil Default none.
 --- @field humidityRanges table<ThermostatHumidityKind, ThermostatRange>|nil Percent. Default 0 to 100.
 --- @field outdoor boolean|nil It reports an outdoor temperature. Default false.
@@ -326,6 +336,8 @@ Types.API = 2
 --- @field humidityModes string[]|nil humidity_modes.
 --- @field humidityStates string[]|nil humidity_states.
 --- @field humidity boolean has_humidity.
+--- @field humidityOnly boolean has_temperature False with has_humidity True: model "none", and no temperature,
+---   scale, HVAC mode or hold.
 --- @field outdoor boolean has_outdoor_temperature.
 --- @field presets boolean can_preset.
 --- @field schedule ThermostatSchedule|nil "presets" with can_preset_schedule, "entries" with scheduling.

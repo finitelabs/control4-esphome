@@ -2,7 +2,8 @@
 ---
 --- Each notify is told when its params differ from the ones it was last told, so a value the proxy already
 --- has is never told again. Every temperature carries its scale, so a change of display scale re-tells each
---- one. A connection forgets what was told, and the whole state is told again.
+--- one; one told in the device's reportScale, whose params don't change with it, is re-told whenever the scale
+--- is. A connection forgets what was told, and the whole state is told again.
 ---
 --- Every send is a literal SendToProxy( call, since a suite may replace the global after it loads.
 
@@ -17,7 +18,7 @@ require("lib.utils")
 --- What the proxy is to show, worked out by the thermostat.
 --- @class ThermostatView
 --- @field online boolean
---- @field scale "C"|"F" The scale values are told in.
+--- @field scale "C"|"F" The display scale: values are told in it, unless the device has a reportScale.
 --- @field tellScale boolean The scale is the display scale, not a fallback: SCALE_CHANGED is told.
 --- @field device ThermostatDevice|nil
 --- @field caps ThermostatDynamicCaps|nil
@@ -131,6 +132,14 @@ end
 --- Not connected: told every time, so the Connected variable exists even after the driver's values were reset.
 function ThermostatProxy:offline()
   self:_connection(false)
+  if self.profile.humidityOnly then
+    self:_tell("DYNAMIC_CAPABILITIES_CHANGED", {
+      CAN_HUMIDIFY = "false",
+      CAN_DEHUMIDIFY = "false",
+      HAS_HUMIDITY = "false",
+      HAS_TEMPERATURE = "false",
+    })
+  end
 end
 
 --- A new connection: everything is told again.
@@ -161,9 +170,7 @@ end
 function ThermostatProxy:sync(view, force)
   force = force or {}
   local D = view.scale
-  if view.tellScale then
-    self:_tell("SCALE_CHANGED", { SCALE = D }, force.SCALE_CHANGED)
-  end
+  local scaleTold = view.tellScale and self:_tell("SCALE_CHANGED", { SCALE = D }, force.SCALE_CHANGED)
   local device = view.device
   if not device then
     self:_panel(view, force)
@@ -175,12 +182,14 @@ function ThermostatProxy:sync(view, force)
       caps[k] = capValue(v)
     end
     self:_tell("DYNAMIC_CAPABILITIES_CHANGED", caps)
-    self:_tell("ALLOWED_HVAC_MODES_CHANGED", {
-      MODES = table.concat(device.hvacModes, ","),
-      CAN_HEAT = caps.CAN_HEAT,
-      CAN_COOL = caps.CAN_COOL,
-      CAN_AUTO = caps.CAN_AUTO,
-    })
+    if not self.profile.humidityOnly then
+      self:_tell("ALLOWED_HVAC_MODES_CHANGED", {
+        MODES = table.concat(device.hvacModes, ","),
+        CAN_HEAT = caps.CAN_HEAT,
+        CAN_COOL = caps.CAN_COOL,
+        CAN_AUTO = caps.CAN_AUTO,
+      })
+    end
     if #device.fanModes > 0 then
       self:_tell("ALLOWED_FAN_MODES_CHANGED", { MODES = table.concat(device.fanModes, ",") })
     end
@@ -188,7 +197,10 @@ function ThermostatProxy:sync(view, force)
       self:_tell("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = table.concat(device.humidityModes, ",") })
     end
     -- The proxy takes no hold mode beyond Off until it hears the list, and shows Off once it does.
-    if self:_tell("ALLOWED_HOLD_MODES_CHANGED", { MODES = table.concat(view.holdModes or {}, ",") }) then
+    if
+      not self.profile.humidityOnly
+      and self:_tell("ALLOWED_HOLD_MODES_CHANGED", { MODES = table.concat(view.holdModes or {}, ",") })
+    then
       force.HOLD_MODE_CHANGED = true
     end
     if view.presetFields ~= nil then
@@ -198,29 +210,35 @@ function ThermostatProxy:sync(view, force)
   local only = not view.online and force or nil
   --- @param name string
   --- @param params table<string, string>
-  local function tell(name, params)
+  --- @param again boolean|nil Told even unchanged.
+  local function tell(name, params, again)
     if only == nil or only[name] then
-      self:_tell(name, params, force[name])
+      self:_tell(name, params, force[name] or again)
     end
   end
   local res = Scale.resolution(device.step)
   local tres = Scale.resolution(device.temperatureStep)
+  local toldScale = device.reportScale or D
+  local again = scaleTold and device.reportScale ~= nil
   --- @param c number
   --- @param r ThermostatResolution
   --- @return string
   local function temp(c, r)
+    if device.reportScale then
+      return Scale.format(Scale.toScale(c, device.reportScale))
+    end
     return Scale.format(Scale.shown(c, D, r))
   end
   local v = view.values
   if view.temperature ~= nil then
-    tell("TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.temperature, tres), SCALE = D })
+    tell("TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.temperature, tres), SCALE = toldScale }, again)
   end
   if device.outdoor and view.outdoor ~= nil then
-    tell("OUTDOOR_TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.outdoor, tres), SCALE = D })
+    tell("OUTDOOR_TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.outdoor, tres), SCALE = toldScale }, again)
   end
   for _, kind in ipairs({ "heat", "cool", "single" }) do
     if device.ranges[kind] and v[kind] ~= nil then
-      tell(SETPOINT_NOTIFY[kind], { SETPOINT = temp(v[kind], res), SCALE = D })
+      tell(SETPOINT_NOTIFY[kind], { SETPOINT = temp(v[kind], res), SCALE = toldScale }, again)
     end
   end
   if v.hvacMode ~= nil then
@@ -242,7 +260,14 @@ function ThermostatProxy:sync(view, force)
     tell("PRESET_CHANGED", { NAME = view.preset })
   end
   if device.humidity and device.humidity.current and view.humidity ~= nil then
-    tell("HUMIDITY_CHANGED", { HUMIDITY = tostring(math.floor(view.humidity + 0.5)) })
+    local humidity = tostring(math.floor(view.humidity + 0.5))
+    tell("HUMIDITY_CHANGED", { HUMIDITY = humidity })
+    if view.online and self.profile.misreportHumidityAsTemperature then
+      -- Navigator opens on a temperature dial it cannot hide, so misreportHumidityAsTemperature shows the humidity
+      -- there, with HAS_TEMPERATURE (Caps.dynamic). Tag the mirrored number in the project's scale so it is displayed
+      -- without conversion; the proxy's other-scale temperature variable holds it converted.
+      tell("TEMPERATURE_CHANGED", { TEMPERATURE = humidity, SCALE = D })
+    end
   end
   if #device.humidityModes > 0 and v.humidityMode ~= nil then
     tell("HUMIDITY_MODE_CHANGED", { MODE = v.humidityMode })
