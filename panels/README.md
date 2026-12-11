@@ -4,12 +4,12 @@ Firmware that makes an ESPHome touch panel a Control4 room's remote. The
 ESPHome Navigator driver on the controller decides what each screen holds; the
 panel draws it and sends back what is touched.
 
-| File                           | What it is                                                    |
-| ------------------------------ | ------------------------------------------------------------- |
-| `common/navigator.yaml`        | The navigator itself. Every panel includes it.                |
-| `waveshare-touch-lcd-4b.yaml`  | Waveshare ESP32-S3-Touch-LCD-4B: display, touch and backlight |
+| File                               | What it is                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------- |
+| `common/navigator.yaml`            | The navigator itself. Every panel includes it.                              |
+| `waveshare-touch-lcd-4b.yaml`      | Waveshare ESP32-S3-Touch-LCD-4B: display, touch and backlight               |
 | `elecrow-crowpanel-advance-7.yaml` | Elecrow CrowPanel Advance 7.0" (V1.3 to V1.5): display, touch and backlight |
-| `../components`                | The `control4_navigator` component the navigator is built on  |
+| `../components`                    | The `control4_navigator` component the navigator is built on                |
 
 ## Flashing a supported panel
 
@@ -62,11 +62,15 @@ drawn larger to match, and the fonts are built at that size. In the X4 theme a
 landscape screen shows the home page's favorites as tiles. The layout has run at
 480x480 and 800x480.
 
-| Substitution     | Default           | What it sets                                         |
-| ---------------- | ----------------- | ---------------------------------------------------- |
-| `navigator_name` | `room`            | The ESPHome Navigator driver's Panel Name            |
-| `timezone`       | `America/Chicago` | The clock's time zone                                |
-| `screen_width` | `480` | The screen's width in pixels, as it is mounted |
-| `screen_height` | `480` | The screen's height in pixels, as it is mounted |
-| `screen_diagonal` | `0` | The screen's diagonal in inches; 0 for columns by shape |
-| `navigator_tile_pitch` | `1.48` | A grid tile's pitch in inches |
+A panel's file gives the display's own width and height and leaves the screen
+unturned. The Navigator turns it by the ESPHome Navigator driver's Rotation
+setting.
+
+| Substitution           | Default           | What it sets                                            |
+| ---------------------- | ----------------- | ------------------------------------------------------- |
+| `navigator_name`       | `room`            | The ESPHome Navigator driver's Panel Name               |
+| `timezone`             | `America/Chicago` | The clock's time zone                                   |
+| `screen_width`         | `480`             | The screen's width in pixels, as it is mounted          |
+| `screen_height`        | `480`             | The screen's height in pixels, as it is mounted         |
+| `screen_diagonal`      | `0`               | The screen's diagonal in inches; 0 for columns by shape |
+| `navigator_tile_pitch` | `1.48`            | A grid tile's pitch in inches                           |
