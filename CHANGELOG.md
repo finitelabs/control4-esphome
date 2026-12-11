@@ -20,6 +20,27 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added the ESPHome Navigator driver, which makes an ESPHome touch panel a
+  remote for one room with its favorites, Watch, Listen, Lighting, Shades,
+  Comfort and Security.
+- Added a player to the ESPHome Navigator with what is playing, its cover,
+  transport, volume and direction keys, and browsing of the room's media
+  services.
+- Added a screen saver to the ESPHome Navigator with the time, the weather and
+  what is playing, and OS 3 and X4 looks to choose from on the panel.
+- Added Go Home, Open Page, Show Screen Saver and Wake Screen commands to the
+  ESPHome Navigator for programming.
+- Added a Companion Drivers connection to the ESPHome driver, which the ESPHome
+  Navigator binds to.
+- Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B as a Navigator
+  panel, with its side buttons as events for programming.
+- Added ESPHome firmware for the Elecrow CrowPanel Advance 7.0" as a Navigator
+  panel.
+- Added Return to Room to the ESPHome Navigator, which takes a panel moved to
+  another room back to its own after it is left untouched.
+
 ### Fixed
 
 - Fixed an ESPHome thermostat set to Celsius in a Fahrenheit project switching

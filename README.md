@@ -55,6 +55,7 @@ ESPHome devices directly from your Control4 system.
   exposed by the device
 - Supports encrypted connections using the device encryption key
 - Variable Programming Support
+- ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 # <span style="color:#17BCF2">Compatibility</span>
 
@@ -169,6 +170,11 @@ See the individual sub-driver documentation for device-specific details.
    "ESPHome Climate" driver. Add one driver instance for each exposed entity in
    your project. In the "Connections" tab, select the "ESPHome" driver and bind
    the entities to the newly added drivers.
+
+1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
+   driver to that room and bind its `ESPHome Device` connection to this driver's
+   `Companion Drivers` connection. The ESPHome Navigator's documentation covers
+   the panel's firmware.
 
 ## Driver Setup
 
@@ -946,6 +952,27 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- Added the ESPHome Navigator driver, which makes an ESPHome touch panel a
+  remote for one room with its favorites, Watch, Listen, Lighting, Shades,
+  Comfort and Security.
+- Added a player to the ESPHome Navigator with what is playing, its cover,
+  transport, volume and direction keys, and browsing of the room's media
+  services.
+- Added a screen saver to the ESPHome Navigator with the time, the weather and
+  what is playing, and OS 3 and X4 looks to choose from on the panel.
+- Added Go Home, Open Page, Show Screen Saver and Wake Screen commands to the
+  ESPHome Navigator for programming.
+- Added a Companion Drivers connection to the ESPHome driver, which the ESPHome
+  Navigator binds to.
+- Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B as a Navigator
+  panel, with its side buttons as events for programming.
+- Added ESPHome firmware for the Elecrow CrowPanel Advance 7.0" as a Navigator
+  panel.
+- Added Return to Room to the ESPHome Navigator, which takes a panel moved to
+  another room back to its own after it is left untouched.
 
 ### Fixed
 

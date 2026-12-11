@@ -17,6 +17,23 @@
   <composer_categories>
     <category>Motorization</category>
   </composer_categories>
+  <connections>
+    <!-- One provider binding: every companion driver for this device connects as a consumer -->
+    <connection>
+      <id>5001</id>
+      <facing>6</facing>
+      <connectionname>Companion Drivers</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>ESPHOME_COMPANION</classname>
+        </class>
+      </classes>
+      <hidden>False</hidden>
+    </connection>
+  </connections>
   <config>
     <script file="driver.lua" jit="1"/>
     <documentation file="www/documentation/index.html"/>

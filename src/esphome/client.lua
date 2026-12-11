@@ -86,6 +86,8 @@ local Indicator = {
 --- @field _hsState NoiseState|nil The current state of the Noise protocol handshake.
 --- @field _fatalError string|nil Fatal error message (e.g., authentication failure).
 --- @field _logsSubscribed boolean Whether log subscription is active.
+--- @field _importsSubscribed boolean Whether the states the device imports are subscribed.
+--- @field _actionsSubscribed boolean Whether the actions the device calls are subscribed.
 --- @field _btConnections BluetoothConnectionState Cached Bluetooth connection state.
 --- @field _btConnectionsCallbacks table<string, fun(state: BluetoothConnectionState)?> Callbacks for Bluetooth connection changes.
 --- @field _btScannerState BluetoothScannerState Cached scanner state.
@@ -226,6 +228,8 @@ function ESPHomeClient:new()
   instance._hsState = nil
   instance._fatalError = nil
   instance._logsSubscribed = false
+  instance._importsSubscribed = false
+  instance._actionsSubscribed = false
   instance._btConnections = { free = 0, limit = 0, allocated = {}, initialized = false }
   instance._btConnectionsCallbacks = {}
   instance._btScannerState = {
@@ -544,6 +548,8 @@ function ESPHomeClient:disconnect()
   self._hsState = nil
   self._buffer = ""
   self._logsSubscribed = false
+  self._importsSubscribed = false
+  self._actionsSubscribed = false
 
   -- Swap the callback registry out first: the abort handlers invoked at the
   -- end of this function may re-enter disconnect() or register new callbacks.
@@ -897,6 +903,127 @@ function ESPHomeClient:subscribeLogs(callback, level, dumpConfig)
       d:reject(err)
     end)
 
+  return d
+end
+
+--- Subscribe to the states the device imports with its `homeassistant` sensors, which is how its YAML asks its
+--- controller for a value. The device lists every import each time it is asked. Can only subscribe once per
+--- connection.
+--- @param callback fun(entityId: string, attribute: string, once: boolean): void Called for each state the device
+---   imports: the entity, its attribute ("" for the entity's own state) and whether it wants the value only once.
+--- @return Deferred<nil, string> result A promise that resolves after subscribing.
+function ESPHomeClient:subscribeImports(callback)
+  log:trace("ESPHomeClient:subscribeImports()")
+  --- @type Deferred<nil, string>
+  local d = deferred.new()
+  if self._importsSubscribed then
+    d:resolve(nil)
+    return d
+  end
+  self._importsSubscribed = true
+
+  self:_registerCallback(
+    self:_makeMessageCallbackKey(ESPHomeProtoSchema.Message.SubscribeHomeAssistantStateResponse),
+    function(message)
+      --- @cast message ProtoSubscribeHomeAssistantStateResponse
+      if IsEmpty(message.entity_id) then
+        return
+      end
+      local ok, err = pcall(callback, message.entity_id, message.attribute or "", message.once == true)
+      if not ok then
+        log:error("Import callback failed: %s", err or "unknown error")
+      end
+    end
+  )
+
+  self:callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.subscribe_home_assistant_states, {}):next(function()
+    log:debug("Subscribe imports message sent successfully")
+    d:resolve(nil)
+  end, function(err)
+    err = normalizeError(err)
+    self._importsSubscribed = false
+    log:error("Failed to send subscribe imports message: %s", err)
+    d:reject(err)
+  end)
+  return d
+end
+
+--- Send the device a state it imports. A state for an import the device does not have is ignored by it.
+--- @param entityId string The entity, as the device asked for it.
+--- @param attribute string The attribute, as the device asked for it ("" for the entity's own state).
+--- @param state string The value: a number as a plain decimal, a boolean as "on" or "off", else any text.
+--- @return Deferred<any, string> result A promise that resolves when the message is sent.
+function ESPHomeClient:sendImportedState(entityId, attribute, state)
+  -- An empty string is left out, as protobuf's own encoders leave it: the device reads an empty state that is
+  -- sent as a field past its end, into whatever the last message left behind.
+  return self:sendMessage(ESPHomeProtoSchema.Message.HomeAssistantStateResponse, {
+    entity_id = entityId,
+    attribute = attribute ~= "" and attribute or nil,
+    state = state ~= "" and state or nil,
+  })
+end
+
+--- Subscribe to the actions and events the device sends with `homeassistant.action` and `homeassistant.event`,
+--- which is how its YAML asks its controller to do something. The device drops them until a client subscribes.
+--- Can only subscribe once per connection.
+--- @param callback fun(action: string, data: table<string, string>, isEvent: boolean): void Called with the
+---   action's (or event's) name and its `data`, plus its `data_template` with each `{{ name }}` filled in from its
+---   `variables`.
+--- @return Deferred<nil, string> result A promise that resolves after subscribing.
+function ESPHomeClient:subscribeActions(callback)
+  log:trace("ESPHomeClient:subscribeActions()")
+  --- @type Deferred<nil, string>
+  local d = deferred.new()
+  if self._actionsSubscribed then
+    d:resolve(nil)
+    return d
+  end
+  self._actionsSubscribed = true
+
+  self:_registerCallback(
+    self:_makeMessageCallbackKey(ESPHomeProtoSchema.Message.HomeassistantActionRequest),
+    function(message)
+      --- @cast message ProtoHomeassistantActionRequest
+      local variables, data = {}, {}
+      for _, pair in ipairs(message.variables or {}) do
+        if pair.key ~= nil then
+          variables[pair.key] = pair.value or ""
+        end
+      end
+      for _, pair in ipairs(message.data or {}) do
+        if pair.key ~= nil then
+          data[pair.key] = pair.value or ""
+        end
+      end
+      for _, pair in ipairs(message.data_template or {}) do
+        if pair.key ~= nil then
+          data[pair.key] = ((pair.value or ""):gsub("{{%s*([%w_]+)%s*}}", variables))
+        end
+      end
+      local ok, err = pcall(callback, message.service or "", data, message.is_event == true)
+      if not ok then
+        log:error("Action callback failed: %s", err or "unknown error")
+      end
+      -- A call made with on_success or on_error waits for an answer.
+      if (message.call_id or 0) ~= 0 then
+        self:sendMessage(ESPHomeProtoSchema.Message.HomeassistantActionResponse, {
+          call_id = message.call_id,
+          success = ok,
+          error_message = not ok and tostring(err) or nil,
+        })
+      end
+    end
+  )
+
+  self:callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.subscribe_homeassistant_services, {}):next(function()
+    log:debug("Subscribe actions message sent successfully")
+    d:resolve(nil)
+  end, function(err)
+    err = normalizeError(err)
+    self._actionsSubscribed = false
+    log:error("Failed to send subscribe actions message: %s", err)
+    d:reject(err)
+  end)
   return d
 end
 
