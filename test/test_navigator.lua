@@ -27,6 +27,8 @@ local FAN, SHADE, SHUTTER = 760, 2543, 2544
 local IDENTITY, WINDOW, RELAY, MOTION, DOOR_LOCK, PUMP = 5, 1907, 2056, 1966, 1971, 1972
 local TURNTABLE = 2120
 local KITCHEN, CELLAR, COUNTER, CELLAR_LIGHT = 20, 21, 900, 901
+--- A room in another building of the project.
+local GUEST_HOUSE = 22
 
 local variables = {
   [ROOM] = {
@@ -87,6 +89,7 @@ local names = {
   [CELLAR] = "Cellar",
   [COUNTER] = "Counter Light",
   [CELLAR_LIGHT] = "Cellar Light",
+  [GUEST_HOUSE] = "Guest House",
 }
 --- The lights of the rooms beside the one the panel is in. The cellar is hidden from navigators.
 local otherLights = { [KITCHEN] = { COUNTER }, [CELLAR] = { CELLAR_LIGHT } }
@@ -192,11 +195,16 @@ end
 function C4:GetControllerNetworkAddress()
   return "192.0.2.10"
 end
---- The project's floors, each with its rooms; one unnamed floor when nil.
+--- The project's floors, each with its rooms and, where the project has buildings, the building it is in; one
+--- unnamed floor when nil.
 local floors = nil
 function C4:GetProjectItems()
-  local out = {}
+  local out, building = {}, nil
   for index, floor in ipairs(floors or { { rooms = { ROOM, KITCHEN, CELLAR } } }) do
+    if floor.building ~= nil and floor.building ~= building then
+      building = floor.building
+      out[#out + 1] = "<item><id>" .. (40 + index) .. "</id><name>" .. building .. "</name><type>3</type></item>"
+    end
     if floor.name ~= nil then
       out[#out + 1] = "<item><id>" .. (50 + index) .. "</id><name>" .. floor.name .. "</name><type>4</type></item>"
     end
@@ -1521,12 +1529,84 @@ floors = { { name = "Main", rooms = { ROOM } } }
 navigator:refresh()
 act("home")
 T.eq("a project with no other room offers no move", page().rooms, nil)
+-- The mock gives a building the id 40 and the index of its first floor: House 41, Cottage 43.
+floors = {
+  { building = "House", name = "Main", rooms = { ROOM } },
+  { building = "House", name = "Upstairs", rooms = { KITCHEN } },
+  { building = "Cottage", name = "Main", rooms = { GUEST_HOUSE } },
+}
+navigator:refresh()
+act("home")
+act("select", { id = "rooms" })
+T.eq("with buildings, the rooms of this room's building are listed", labels(), "Main,Living Room,Upstairs,Kitchen")
+T.eq("under the building's name", page().title, "House")
+act("back")
+T.eq("back from them lists the buildings", page().id, "buildings")
+T.eq("in the project's order", labels(), "House,Cottage")
+T.eq("this room's building lit", row("building:41").on, true)
+T.eq("and no other", row("building:43").on, nil)
+act("select", { id = "building:43" })
+T.eq("picking one lists its rooms, with no floor heading for its one floor", labels(), "Guest House")
+T.eq("under its name", page().title, "Cottage")
+act("back")
+T.eq("back lists the buildings again", page().id, "buildings")
+act("back")
+T.eq("and back from the buildings goes to the page below", page().id, "home")
+act("select", { id = "rooms" })
+T.eq("touching the title lists this room's building again", page().title, "House")
+act("back")
+act("select", { id = "building:43" })
+act("select", { id = "room:" .. GUEST_HOUSE })
+T.eq("another building's room moves the panel", movedTo, GUEST_HOUSE)
+T.eq("and All lists only the rooms of its building", table.concat(navigator:rooms(), ","), tostring(GUEST_HOUSE))
+act("select", { id = "rooms" })
+T.eq("touching its title lists its own building's rooms", labels(), "Guest House")
+act("back")
+act("select", { id = "building:41" })
+act("select", { id = "room:" .. ROOM })
+T.eq("and a room of the first moves it back", movedTo, ROOM)
+T.eq("where All lists that building's rooms", table.concat(navigator:rooms(), ","), ROOM .. "," .. KITCHEN)
+navigator:watch(99)
+T.eq(
+  "a room that is not in the project lists every building's rooms for All",
+  table.concat(navigator:rooms(), ","),
+  "99," .. ROOM .. "," .. KITCHEN .. "," .. GUEST_HOUSE
+)
+navigator:watch(ROOM)
+floors = {
+  { building = "House", name = "Main", rooms = { ROOM, KITCHEN } },
+  { building = "Cottage", name = "Cottage", rooms = { GUEST_HOUSE } },
+}
+navigator:refresh()
+act("select", { id = "rooms" })
+T.eq("a building on one floor lists its rooms with no floor heading", labels(), "Living Room,Kitchen")
+act("home")
+floors = {
+  { building = "House", name = "Main", rooms = { ROOM } },
+  { building = "Cottage", name = "Main", rooms = { KITCHEN, GUEST_HOUSE } },
+}
+navigator:refresh()
+act("home")
+T.eq("a room alone in its building can still be moved from", page().rooms, true)
+act("select", { id = "rooms" })
+T.eq("its building's list holds only it", labels(), "Living Room")
+act("home")
+floors =
+  { { building = "House", name = "Main", rooms = { ROOM } }, { building = "House", name = "Up", rooms = { KITCHEN } } }
+navigator:refresh()
+act("select", { id = "rooms" })
+T.eq("a project with one building titles the list Rooms", page().title, "Rooms")
+act("back")
+T.eq("and back from it goes to the page below", page().id, "home")
+act("select", { id = "building:41" })
+T.eq("with no list of buildings to pick from", page().id, "home")
 floors = nil
 navigator:refresh()
 act("home")
 
 T.section("What it refuses")
 T.eq("an unknown action", act("explode"), false)
+T.eq("a return with nothing to take the panel back", act("return"), false)
 count = #pages
 act("select", { id = "nothing:1" })
 T.eq("an unknown row changes nothing", #pages, count)
@@ -1625,5 +1705,181 @@ navigator:cue("saver")
 T.eq("Show Screen Saver", cues[#cues], "saver " .. navigator.cues)
 navigator:cueImported()
 T.eq("a panel coming back is not given the last cue again", cues[#cues], "")
+
+-- Return to Room takes a panel moved to another room back to its own once it is left untouched. The panel times
+-- it as it times its screen saver: the driver gives it the wait with each page while the panel shows another
+-- room, and the panel asks to go back once it has been left untouched that long. These run the whole driver,
+-- with rooms whose variables are empty.
+do
+  local F = require("c4_fixtures")
+  local ESPHOME_BINDING = 5001
+
+  local driverPath = F.repoRoot() .. "/drivers/esphome_navigator/driver.lua"
+  local file = assert(io.open(F.repoRoot() .. "/drivers/esphome_navigator/driver.xml", "r"))
+  local xml = file:read("*a")
+  file:close()
+  F.seedProperties(xml)
+  F.answerConfig(xml)
+
+  function C4:JsonEncode(value)
+    return JSON:encode(value)
+  end
+  function C4:JsonDecode(text)
+    return JSON:decode(text)
+  end
+  function C4:RoomGetId()
+    return ROOM
+  end
+  function C4:GetProjectItems()
+    return "<item><id>"
+      .. ROOM
+      .. "</id><name>Office</name><type>8</type></item>"
+      .. "<item><id>"
+      .. KITCHEN
+      .. "</id><name>Kitchen</name><type>8</type></item>"
+  end
+  -- The rooms have nothing on and nothing in them, so a page builds from empty answers.
+  function C4:GetDeviceVariable()
+    return nil
+  end
+  function C4:GetDeviceVariables()
+    return {}
+  end
+  function C4:GetControllerNetworkAddress()
+    return "192.0.2.10"
+  end
+  local roomNames = { [ROOM] = "Office", [KITCHEN] = "Kitchen" }
+  function C4:GetDeviceDisplayName(device)
+    return roomNames[device]
+  end
+
+  --- How many times the driver has asked the device for its imports again, as it does each time it shows a room, and
+  --- the page it last gave the device.
+  local imports, published = 0, nil
+  local send = C4.SendToProxy
+  function C4:SendToProxy(binding, command, params, ...)
+    if binding == ESPHOME_BINDING and command == "REQUEST_IMPORTS" then
+      imports = imports + 1
+    elseif binding == ESPHOME_BINDING and command == "STATE" and params.attribute == "page" then
+      published = JSON:decode(params.state)
+    end
+    return send(self, binding, command, params, ...)
+  end
+
+  --- The room shown: the room media watches the variables of the room it shows.
+  local shown = nil
+  function C4:RegisterVariableListener(device)
+    if device == ROOM or device == KITCHEN then
+      shown = device
+    end
+  end
+
+  dofile(driverPath)
+  OnDriverInit()
+  ShimLateInit()
+
+  --- Set one of the driver's properties, as Composer does.
+  --- @param name string
+  --- @param value string
+  local function set(name, value)
+    Properties[name] = value
+    OnPropertyChanged(name)
+  end
+
+  --- Call a `navigator` action on the driver, as the panel does.
+  --- @param name string
+  --- @param data? table<string, any>
+  local function action(name, data)
+    data = data or {}
+    data.entity_id = "navigator.room"
+    RFP.ACTION(ESPHOME_BINDING, "ACTION", { action = "navigator." .. name, data = SerializeSafe(data) })
+  end
+
+  --- The wait the device is given with its page, after it imports the page again as it does once the driver asks.
+  --- @return integer|nil seconds
+  local function wait()
+    published = nil
+    RFP.IMPORT(ESPHOME_BINDING, "IMPORT", { entity_id = "navigator.room", attribute = "page" })
+    return published and published.return_after
+  end
+
+  --- Move the panel to the kitchen from its list of rooms, and count the imports asked for from there on.
+  local function moveToKitchen()
+    action("select", { id = "rooms" })
+    imports = 0
+    action("select", { id = "room:" .. KITCHEN })
+    T.eq("the panel moves", imports, 1)
+    T.eq("to the kitchen", shown, KITCHEN)
+    imports = 0
+  end
+
+  --- Move the panel back to its own room from its list of rooms.
+  local function moveHome()
+    action("select", { id = "rooms" })
+    action("select", { id = "room:" .. ROOM })
+  end
+
+  T.section("Return to Room: Never")
+  T.eq("is the default", Properties["Return to Room"], "Never")
+  moveToKitchen()
+  T.eq("a moved panel is given no wait", wait(), nil)
+  moveHome()
+
+  T.section("Return to Room: Every wait it offers")
+  local items, checked = 0, 0
+  for item in xml:match("<name>Return to Room</name>.-<items>(.-)</items>"):gmatch("<item>(.-)</item>") do
+    items = items + 1
+    local minutes = tonumber(item:match("(%d+) minute")) or (item:match("1 hour") and 60)
+    if minutes ~= nil then
+      checked = checked + 1
+      set("Return to Room", item)
+      moveToKitchen()
+      T.eq(item .. ": a moved panel is given it, in seconds", wait(), minutes * 60)
+      moveHome()
+    end
+  end
+  T.eq("each but Never is checked", checked, items - 1)
+
+  T.section("Return to Room: The panel asking to go back")
+  set("Return to Room", "After 1 minute")
+  moveToKitchen()
+  action("return")
+  T.eq("takes it back", imports, 1)
+  T.eq("to its own room", shown, ROOM)
+  T.eq("which is given no wait", wait(), nil)
+  imports = 0
+  action("return")
+  T.eq("asked again in its own room, it stays", imports, 0)
+
+  T.section("Return to Room: Moved back to its own room")
+  moveToKitchen()
+  moveHome()
+  T.eq("the panel is given no wait", wait(), nil)
+  imports = 0
+  action("return")
+  T.eq("asked to go back after, it stays", imports, 0)
+
+  T.section("Return to Room: Room, set while the panel is moved")
+  moveToKitchen()
+  set("Room", tostring(ROOM))
+  T.eq("takes the panel to that room", imports, 1)
+  T.eq("which is given no wait", wait(), nil)
+  set("Room", "")
+
+  T.section("Return to Room: Lock to Room, set while the panel is moved")
+  moveToKitchen()
+  set("Lock to Room", "Yes")
+  T.eq("takes the panel back to its own room", shown, ROOM)
+  T.eq("which is given no wait", wait(), nil)
+  set("Lock to Room", "No")
+
+  T.section("Return to Room: Changed while the panel is moved")
+  moveToKitchen()
+  T.eq("the panel shows the kitchen with the wait", wait(), 60)
+  set("Return to Room", "Never")
+  T.eq("to Never, the page it shows loses the wait", published.return_after, nil)
+  set("Return to Room", "After 5 minutes")
+  T.eq("turned on, the page it shows gains it", published.return_after, 300)
+end
 
 T.finish()

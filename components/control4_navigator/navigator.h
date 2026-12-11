@@ -95,6 +95,8 @@ struct Page {
   std::string theme{"os3"};
   /// How far the screen is turned clockwise, in degrees: 0, 90, 180 or 270.
   int rotation{0};
+  /// How long, in seconds, the panel may be left untouched before it asks to go back to its own room; 0 while not.
+  uint32_t return_after{0};
   std::string now_state, now_title, now_source, now_artist;
   /// The address of the picture of the source that is on, and of the cover of what it plays.
   std::string now_image, now_art;
@@ -148,6 +150,14 @@ class Navigator : public Component, public api::CustomAPIDevice {
  public:
   void set_name(const std::string &name) { this->entity_ = "navigator." + name; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
+  /// The layout's scale, from navigator_scale in common/navigator.yaml; the fonts are built at the same scale.
+  void set_scale(float scale) { this->scale_ = scale; }
+  /// A grid page's columns on the screen as mounted, and turned a quarter by the Rotation setting, from
+  /// navigator_columns in common/navigator.yaml.
+  void set_columns(int32_t columns, int32_t columns_turned) {
+    this->columns_ = columns;
+    this->columns_turned_ = columns_turned;
+  }
   void set_http(http_request::HttpRequestComponent *http) { this->pictures_.set_http(http); }
   void set_lvgl(lvgl::LvglComponent *lvgl) { this->lvgl_ = lvgl; }
   void set_icon_font(font::Font *font) { this->icons_ = font; }
@@ -192,6 +202,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void rebuild_ui_();
   /// Turn the screen as the page says, and keep the turn for the next start. Whether the screen changed shape.
   bool rotate_(int rotation);
+  /// Give a grid page the columns for the screen as it is turned now.
+  void fit_columns_();
   /// Take the panel's touches through `read_touch_`, which moves each one by the fit kept.
   void hook_touch_();
   static void read_touch_(lv_indev_t *indev, lv_indev_data_t *data);
@@ -228,8 +240,11 @@ class Navigator : public Component, public api::CustomAPIDevice {
   /// The square a row's picture is fitted into, as the page draws the row.
   int32_t picture_box_(const Row &row) const;
   bool x4_() const { return this->theme_ == "x4"; }
-  /// Whether the page's favorites are wide tiles, as the X4 app's room page has them.
-  bool wide_tiles_() const { return this->x4_() && this->nav_page_.kind == "grid" && this->nav_page_.id == "home"; }
+  /// Whether the page's favorites are wide tiles, as the X4 app's room page has them, on a square or upright screen.
+  bool wide_tiles_() const {
+    return this->x4_() && this->nav_page_.kind == "grid" && this->nav_page_.id == "home" &&
+           lv_display_get_horizontal_resolution(nullptr) <= lv_display_get_vertical_resolution(nullptr);
+  }
   /// Whether the strip under the title is shown, and the bar along the bottom: X4 puts a page's scope and filter
   /// there.
   bool strip_on_top_() const;
@@ -285,6 +300,9 @@ class Navigator : public Component, public api::CustomAPIDevice {
   lv_obj_t *named_obj_(const std::string &name);
 
   std::string entity_{"navigator.room"};
+  float scale_{1.0f};
+  int32_t columns_{3};
+  int32_t columns_turned_{3};
   /// The last cue programming gave, so that one given again on a new connection is not carried out twice.
   std::string cue_;
   Trigger<> wake_trigger_;
@@ -329,6 +347,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   CoverPlace player_cover_place_, now_cover_place_, saver_cover_place_;
   uint32_t connection_changed_at_{0};
   uint32_t idle_home_at_{0};
+  uint32_t return_at_{0};
   /// The slider last let go, and when. It keeps the value it was dragged to while the controller catches up, and then
   /// shows what was reported meanwhile.
   lv_obj_t *released_slider_{nullptr};

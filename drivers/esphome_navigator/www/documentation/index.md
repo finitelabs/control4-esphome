@@ -82,9 +82,10 @@ shades, its thermostats, and its locks and sensors, and controls them.
 - What is playing, with play, pause, skip, volume, mute and room off
 - Direction keys for a source that is watched
 - Lights and fans with on, off and level, and the room's lighting scenes, for
-  the room or for every room, with a filter for what is on
+  the room or for every room of its building, with a filter for what is on
 - Shades with open, close, stop and level, as each shade supports, for the room
-  or for every room, and the room's shades opened or closed all at once
+  or for every room of its building, and the room's shades opened or closed all
+  at once
 - Thermostats with the modes and setpoints each one supports
 - Locks & Sensors, with contacts shown and relays switched
 - Experience buttons with their own pictures, which follow each button's state
@@ -198,9 +199,21 @@ in.
 #### Lock to Room \[ **_No_** | Yes \]
 
 - **No:** the room's name at the top of the home page is underlined. Touching it
-  lists the project's rooms, and picking one moves the panel to that room until
-  another is picked or the driver restarts.
+  lists the rooms of the room's building, and picking one moves the panel to
+  that room until another is picked, Room is set, the driver restarts or
+  [Return to Room](#return-to-room--never--after-1-minute--after-5-minutes--after-15-minutes--after-1-hour-)
+  takes it back.
 - **Yes:** the panel stays in the room it controls.
+
+#### Return to Room \[ **_Never_** | After 1 minute | After 5 minutes | After 15 minutes | After 1 hour \]
+
+How long a panel moved to another room is left untouched before it goes back to
+its own room's home page. The panel times it as it times its screen saver, so
+any touch starts the wait again. Setting Room takes the panel to that room at
+once, and setting Lock to Room to Yes takes it back to its own.
+
+- **Never:** a moved panel stays until another room is picked, Room is set, Lock
+  to Room is set to Yes or the driver restarts.
 
 #### Panel Name
 
@@ -291,8 +304,11 @@ tiles.
 | An experience button               | Selects it.                                                         |
 
 The room's name is at the top. Where it is underlined, touching it lists the
-project's rooms under their floors, and picking one moves the panel there. See
-[Lock to Room](#lock-to-room--no--yes-).
+rooms of the room's building under their floors, and picking one moves the panel
+there. Where the project has more than one building, Back from that list lists
+the buildings, and picking one lists its rooms. See
+[Lock to Room](#lock-to-room--no--yes-) and
+[Return to Room](#return-to-room--never--after-1-minute--after-5-minutes--after-15-minutes--after-1-hour-).
 
 While the room has something on, a bar along the bottom of the room's page,
 Watch and Listen shows what is playing: the title with the artist under it, and
@@ -410,12 +426,13 @@ rest of the row scrolls the list.
 In a room with more than one shade, All Open and All Closed, at the top of the
 shades, open or close every shade in the room.
 
-Lighting and Shades list the room's devices or every room's:
+Lighting and Shades list the room's devices or those of every room in the room's
+building:
 
 | Control | What it does                                                    |
 | ------- | --------------------------------------------------------------- |
 | Room    | Lists the room's lights or shades.                              |
-| All     | Lists every room's, under a heading for each room.              |
+| All     | Lists every room's in the building, under a heading for each.   |
 | Filter  | Lists only the lights that are on, or the shades that are open. |
 
 In the OS 3 theme these sit under the title. In the X4 theme they sit along the

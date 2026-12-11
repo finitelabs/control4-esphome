@@ -12,6 +12,31 @@ substitutions:
   timezone: America/Chicago
   # Where the control4_navigator component is fetched from.
   navigator_source: github://finitelabs/control4-esphome@main
+  # The panel's screen: its width and height in pixels as it is mounted, and its diagonal in inches. The layout and
+  # its fonts are drawn to it. With no diagonal, a grid page's columns follow the screen's shape alone.
+  screen_width: 480
+  screen_height: 480
+  screen_diagonal: 0
+  # A grid tile's pitch, in inches from one tile to the next: tiles keep this size, and a wider screen gets more of
+  # them. A screen too small for it keeps its columns, at smaller tiles.
+  navigator_tile_pitch: 1.48
+  # A grid page's columns, on the screen as mounted and turned a quarter by the Rotation setting: the screen's width
+  # over the pitch, rounded, but no fewer than its shape asks for (three on a square screen, four on 16:10 to 16:9,
+  # five at 21:9, two on a tall upright one). The scale and the fonts are built for the screen as mounted.
+  navigator_columns: >-
+    ${ [[2, (3 * ((screen_width | float) / (screen_height | float)) ** 0.5 + 0.5) | round(0, 'floor') | int] | max,
+        ((screen_width | float) * (screen_diagonal | float)
+         / ((screen_width | float) ** 2 + (screen_height | float) ** 2) ** 0.5 / (navigator_tile_pitch | float) + 0.5)
+        | round(0, 'floor') | int] | max }
+  navigator_columns_turned: >-
+    ${ [[2, (3 * ((screen_height | float) / (screen_width | float)) ** 0.5 + 0.5) | round(0, 'floor') | int] | max,
+        ((screen_height | float) * (screen_diagonal | float)
+         / ((screen_width | float) ** 2 + (screen_height | float) ** 2) ** 0.5 / (navigator_tile_pitch | float) + 0.5)
+        | round(0, 'floor') | int] | max }
+  # The scale the layout and its fonts are drawn at: 1 while a grid tile is at most 186 pixels wide (3:2 at its least
+  # height, 124), more as the tile gets wider, so its words and pictures fill it as they do on a 7" 800x480 screen.
+  navigator_scale: >-
+    ${ [1.0, (screen_width | float) / (186 * (navigator_columns | int) + 12 * ((navigator_columns | int) + 1))] | max }
 
 external_components:
   - source: ${navigator_source}
@@ -37,22 +62,22 @@ http_request:
 font:
   - file: gfonts://Montserrat@500
     id: navigator_text_small
-    size: 16
+    size: ${ (16 * navigator_scale) | round | int }
     bpp: 4
     glyphsets: [GF_Latin_Core]
   - file: gfonts://Montserrat@500
     id: navigator_text
-    size: 20
+    size: ${ (20 * navigator_scale) | round | int }
     bpp: 4
     glyphsets: [GF_Latin_Core]
   - file: gfonts://Montserrat@500
     id: navigator_text_large
-    size: 28
+    size: ${ (28 * navigator_scale) | round | int }
     bpp: 4
     glyphsets: [GF_Latin_Core]
   - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: navigator_icons
-    size: 30
+    size: ${ (30 * navigator_scale) | round | int }
     bpp: 4
     glyphs: &navigator_glyphs
       - "\U000F0502" # television
@@ -107,29 +132,29 @@ font:
       - "\U000F0475" # screen-rotation
   - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: navigator_icons_large
-    size: 46
+    size: ${ (46 * navigator_scale) | round | int }
     bpp: 4
     glyphs: *navigator_glyphs
   # The screen saver's clock, temperature and weather icons, large and holding only what they draw.
   - file: gfonts://Montserrat@400
     id: navigator_clock
-    size: 112
+    size: ${ (112 * navigator_scale) | round | int }
     bpp: 4
     glyphs: "0123456789:"
   - file: gfonts://Montserrat@400
     id: navigator_temperature
-    size: 64
+    size: ${ (64 * navigator_scale) | round | int }
     bpp: 4
     glyphs: "0123456789-\u00B0"
   # The temperature in a thermostat's dial where the dial is small.
   - file: gfonts://Montserrat@500
     id: navigator_dial
-    size: 12
+    size: ${ (12 * navigator_scale) | round | int }
     bpp: 4
     glyphs: "0123456789-"
   - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: navigator_weather
-    size: 72
+    size: ${ (72 * navigator_scale) | round | int }
     bpp: 4
     glyphs:
       - "\U000F0599" # weather-sunny
@@ -152,6 +177,9 @@ lvgl:
 control4_navigator:
   id: navigator
   name: ${navigator_name}
+  scale: ${navigator_scale}
+  columns: ${navigator_columns}
+  columns_turned: ${navigator_columns_turned}
   time_id: controller_time
   icon_font: navigator_icons
   icon_font_large: navigator_icons_large
