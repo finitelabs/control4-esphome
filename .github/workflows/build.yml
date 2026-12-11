@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v6
 
       # The updater compares a .c4z's version with its release tag, so a tag build
-      # stamps the tag's date (make's DRIVER_VERSION), not the runner's UTC date.
+      # stamps the tag's numeric version (make's DRIVER_VERSION).
       - name: Driver version from tag
         if: github.ref_type == 'tag'
         run: python3 tools/package.py tag-version "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
@@ -84,7 +84,8 @@ jobs:
 
       # Each build secret by name, so make build sees no other secret (CONTRIBUTING.md, Build Secrets).
       - name: Build
-        run: make build
+        # Pass the tag version on make's command line so it takes precedence over Makefile.local.
+        run: make build ${DRIVER_VERSION:+DRIVER_VERSION="$DRIVER_VERSION"}
         env:
           REQUIRE_SECRETS: ${{ github.ref_type == 'tag' && '1' || '' }}
           SUPPORT_CODE_SECRET: ${{ secrets.SUPPORT_CODE_SECRET }}
@@ -96,13 +97,15 @@ jobs:
           INFLUXDB_LOGS_DB: ${{ secrets.INFLUXDB_LOGS_DB }}
 
       - name: Verify the build
-        run: make verify
+        run: make verify ${DRIVER_VERSION:+DRIVER_VERSION="$DRIVER_VERSION"}
 
 
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
-      # A repo with no driver yet builds nothing to upload.
+      # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
+      # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
+      # that made nothing, so skipping an absent one hides no broken build.
       - name: Upload drivercentral artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != ''
+        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/drivercentral/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: drivercentral
@@ -112,9 +115,11 @@ jobs:
 
 
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
-      # A repo with no driver yet builds nothing to upload.
+      # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
+      # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
+      # that made nothing, so skipping an absent one hides no broken build.
       - name: Upload oss artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != ''
+        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/oss/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: oss

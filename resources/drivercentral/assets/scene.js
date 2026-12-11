@@ -203,13 +203,15 @@
     if (right > max) { row.style.transformOrigin = "left center"; row.style.transform = `scale(${(max - left) / (right - left)})`; }
   }
 
+  // render.sh saves the page once it sets body[data-ready].
+  const ready = () => { document.body.dataset.ready = "1"; };
   const el = document.querySelector("svg.scene");
-  if (!el) return;
+  if (!el) return ready();
   // The logo's shape sizes it in a circle hub, so it loads before the art is drawn.
   const logo = new Image();
   const go = () => {
     const max = draw(el, document.body.clientWidth < 1600, logo.naturalWidth && logo.naturalHeight ? logo.naturalWidth / logo.naturalHeight : 1);
-    document.fonts.ready.then(() => guard(max));
+    document.fonts.ready.then(() => { guard(max); ready(); });
   };
   if (el.dataset.logo) { logo.onload = go; logo.onerror = go; logo.src = el.dataset.logo; } else go();
 })();

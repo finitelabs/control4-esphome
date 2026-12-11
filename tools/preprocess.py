@@ -603,11 +603,31 @@ def build_secret(name: str, local: dict[str, str]) -> str:
     return os.environ.get(name) or local.get(name) or keychain_secret(name)
 
 
-def resolve_build_secrets(repo_root: Path) -> dict[str, str]:
+def used_build_secrets(build_dir: Path, names: list[str]) -> set[str]:
+    """The names whose __NAME__ or %%NAME%% placeholder is in a built file."""
+    placeholders = {
+        name: (f"__{name}__".encode(), f"%%{name}%%".encode()) for name in names
+    }
+    used: set[str] = set()
+    for path in sorted(build_dir.rglob("*")):
+        if len(used) == len(placeholders):
+            break
+        if not path.is_file():
+            continue
+        content = path.read_bytes()
+        for name, marks in placeholders.items():
+            if name not in used and any(mark in content for mark in marks):
+                used.add(name)
+    return used
+
+
+def resolve_build_secrets(repo_root: Path, build_dir: Path) -> dict[str, str]:
     """
     Resolve each name `.env.default` declares from the environment, then `.env`,
-    then the macOS Keychain. A missing value resolves to "" with a warning, or exits
-    when REQUIRE_SECRETS is set. Only whether each name was set is printed.
+    then the macOS Keychain. A missing value resolves to "" with a warning. When
+    REQUIRE_SECRETS is set, a missing value exits if this build's files hold its
+    placeholder: a secret only another distribution's code reads is not required.
+    Only whether each name was set is printed.
     """
     declared = list(parse_env_file(repo_root / ".env.default"))
     if not declared:
@@ -627,10 +647,13 @@ def resolve_build_secrets(repo_root: Path) -> dict[str, str]:
         secrets[name] = value
 
     if missing and required:
-        raise SystemExit(
-            "Error: REQUIRE_SECRETS is set and these build secrets have no value: "
-            + ", ".join(missing)
-        )
+        used = used_build_secrets(build_dir, missing)
+        needed = [name for name in missing if name in used]
+        if needed:
+            raise SystemExit(
+                "Error: REQUIRE_SECRETS is set and these build secrets have no value: "
+                + ", ".join(needed)
+            )
     return secrets
 
 
@@ -652,7 +675,8 @@ def check_build_secrets(repo_root: Path) -> int:
         problems.append(
             f".env.default declares {', '.join(sorted(declared - passed))}, which"
             " build.yml does not pass: add it to extra_build_secrets and run"
-            " copier update (CONTRIBUTING.md, Build Secrets)"
+            " copier update, or delete its line if no build reads it"
+            " (CONTRIBUTING.md, Build Secrets)"
         )
     if passed - declared:
         problems.append(
@@ -746,6 +770,40 @@ def encrypt_drivers(drivers_dir: Path, why: str) -> None:
         print(f"Encrypting {xml_path.parent.name}: {why}")
 
 
+AGPL_NOTICE = b"Licensed under the GNU AGPL-3.0."
+RESERVED_NOTICE = b"All rights reserved."
+AGPL_COPYRIGHT = re.compile(rb"(Copyright\b[^\r\n]*?)" + re.escape(AGPL_NOTICE))
+
+
+def add_license(drivers_dir: Path, license_path: Path) -> None:
+    """Copy LICENSE into each driver and list it in its driver.c4zproj, at the .c4z root."""
+    for project in sorted(drivers_dir.glob("*/driver.c4zproj")):
+        shutil.copyfile(license_path, project.parent / "LICENSE")
+        listed, count = re.subn(
+            r"<Items>",
+            '<Items>\n    <Item type="file" name="LICENSE"/>',
+            project.read_text(encoding="utf-8"),
+            count=1,
+        )
+        if count == 0:
+            raise SystemExit(f"Error: {project} has no <Items> to list LICENSE in")
+        project.write_text(listed, encoding="utf-8")
+
+
+def reserve_rights(build_dir: Path) -> None:
+    """
+    End each copyright notice in the build "All rights reserved." in place of
+    the AGPL: the copyright holder licenses every edition but OSS separately.
+    """
+    for path in sorted(build_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        content = path.read_bytes()
+        replaced = AGPL_COPYRIGHT.sub(rb"\g<1>" + RESERVED_NOTICE, content)
+        if replaced != content:
+            path.write_bytes(replaced)
+
+
 def add_shared_doc_images(build_dir: Path, shared_dir: Path) -> None:
     """
     Copy each image in shared_dir into every driver doc's images/ that links it
@@ -837,7 +895,12 @@ def main():
         build_dir, repo_root / "resources" / "documentation" / "images"
     )
 
-    finish_build(build_dir, conditions, resolve_build_secrets(repo_root))
+    if "OSS" in conditions:
+        add_license(build_dir / "drivers", repo_root / "LICENSE")
+    else:
+        reserve_rights(build_dir)
+
+    finish_build(build_dir, conditions, resolve_build_secrets(repo_root, build_dir))
 
     print(f"Build completed successfully. Output in {build_dir}")
 

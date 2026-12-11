@@ -14,7 +14,7 @@
   <creator>Derek Miller</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
-  <copyright>Copyright 2026 Finite Labs, LLC. All rights reserved.</copyright>
+  <copyright>Copyright 2026 Finite Labs, LLC. Licensed under the GNU AGPL-3.0.</copyright>
   <created>02/23/2026 12:00:00 PM</created>
   <modified/>
   <minimum_os_version>3.3.0</minimum_os_version>

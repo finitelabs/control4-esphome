@@ -20,8 +20,9 @@ then pull the change in with `copier update`.
 - `.github/workflows/build.yml`: CI build and packaging
 - `.github/workflows/release.yml`: tagged GitHub releases. The updater offers a
   release only when its tag's date is later than the installed driver's version,
-  so give each release a later date than the last. A suffixed tag such as
-  `v20260918-rc1` publishes as a pre-release, which only drivers on the
+  so give each release a later date than the last; `make next-tag` prints the
+  next one, and `make next-tag PRE=1` the next pre-release. A suffixed tag such
+  as `v20260918-rc1` publishes as a pre-release, which only drivers on the
   Prerelease update channel pick up. Title the pull request that dates the
   changelog `release: vYYYYMMDD` (case and the colon don't matter):
   `.github/workflows/label-release-pr.yml` then labels it `skip-release-notes`,
@@ -67,6 +68,9 @@ then pull the change in with `copier update`.
 - `values.lua`: value parsing, coercion, and formatting
 - `light.lua` and `light/`: the Light V2 library, which a light driver is an
   adapter over (see [Writing a Light Driver](#writing-a-light-driver))
+- `thermostat.lua` and `thermostat/`: the thermostatV2 library, which a
+  thermostat driver is an adapter over (see
+  [Writing a Thermostat Driver](#writing-a-thermostat-driver))
 - `github-updater.lua`: GitHub Releases self-updater (OSS builds)
 
 **Vendor libraries (`vendor/`):**
@@ -112,7 +116,7 @@ then pull the change in with `copier update`.
 - `test/light_proxy_fake.lua`, `test/light_rig.lua`, `test/light_group_rig.lua`,
   `test/light_drivers.lua`, `test/light_conformance.lua`,
   `test/test_light_conformance.lua`, `test/light_contract_cases.lua` and
-  `test/light_setup/`, the Light V2 conformance kit, and `tools/light-caps.lua`
+  `test/light_setup/`, the Light V2 conformance kit
 - `.copier-answers.yml`, which Copier maintains; never edit it by hand
 
 ### What's Driver-Specific (Yours to Edit)
@@ -247,7 +251,7 @@ make check-deps    # Install if needed, then verify .venv matches requirements.t
 make build         # Full build, from clean through zip (see Build Pipeline)
 make build-nodocs  # Build without generating docs
 make verify        # After a build, check what CI checks after one
-make test          # Run the Lua test suite (test/test_*.lua) and tools/test_*.py
+make test          # Run test/test_*.lua, tools/test_*.py and test/*.test.mjs
 make support-code  # Print today's Support Code (see The Support Code)
 make dc-release    # Download the newest release's DriverCentral upload (TAG=v... for another)
 make fmt           # Format all code (Lua, Python, Markdown)
@@ -319,14 +323,20 @@ formatter changes.
 
 After the build CI runs `make verify`, which runs the same locally: every
 distribution made a PDF (`verify-pdfs`), every `.c4z` is at `DRIVER_VERSION`
-when one is given (`verify-version`; CI gives the tag's date on a tag build),
+when one is given (`verify-version`; CI gives the tag's version on a tag build),
 and the tree is clean (`verify-clean`).
 
 ### Distributions
 
-Every repo builds two distributions, each its own set of `.c4z` files with code
-paths selected by `#ifdef` directives: `drivercentral`, which defines
-`DRIVERCENTRAL`, and `oss`, which defines `OSS`.
+A repo builds two distributions by default, each its own set of `.c4z` files
+with code paths selected by `#ifdef` directives: `drivercentral`, which defines
+`DRIVERCENTRAL`, and `oss`, which defines `OSS`. A repo that doesn't ship to
+DriverCentral sets `DISTRIBUTIONS := oss` in `Makefile.local`, which
+`copier update` never touches. That is the one supported narrowing: the build
+then makes only `oss`, with no DriverCentral listing and nothing under
+`dist/drivercentral`, so CI uploads only the `oss` artifact. `oss` can't be
+dropped, since releases are built from it, and a build whose `DISTRIBUTIONS`
+leaves it out stops with an error.
 
 The DriverCentral build reports to DriverCentral as the product named by the
 `dc_pid` answer in `.copier-answers.yml`. It is 0 until the product exists in
@@ -339,6 +349,15 @@ driver's `<script>`, and `make package` deletes its plain-text
 ships or uploads readable. Only `driver.lua` is encrypted, so any other file a
 driver loads from its `.c4z` stays readable. An `oss` build is encrypted only
 when it substitutes a build secret.
+
+The repo is under the GNU AGPL-3.0, and its copyright notices say so: each
+`driver.xml`'s `<copyright>` and the first line of each driver's documentation
+read `Copyright <year> <holder>. Licensed under the GNU AGPL-3.0.` The `oss`
+build keeps them and ships `LICENSE` at the root of every `.c4z`. The
+DriverCentral edition is licensed separately, so its build ends each notice
+`All rights reserved.` in place of the AGPL and ships no `LICENSE`.
+`make package` fails an `oss` package without the license or a `<copyright>`
+that names it, and a DriverCentral package with any file that names the AGPL.
 
 ## Writing Tests
 
@@ -482,11 +501,10 @@ and notifications, presets, on modes, Dim-To-Warm, scenes, fades, and what the
 proxy is told. `src/lib/light/types.lua` is the contract: what a driver gives
 the library and what it gets back. A light driver gives it four things:
 
-- A profile, once: what the driver offers the proxy. The build writes
-  `driver.xml`'s light capabilities from it (`tools/light-caps.lua`), so
-  `driver.xml` carries none of them. Just above its `<capabilities>` element it
-  carries this line instead, and the build stops without it:
-  `<!-- The light's capabilities are the build's, written from the profile the driver gives Light.new. -->`
+- A profile, once: what `driver.xml` can't hold. That is the API, the proxy
+  binding, the Button Link bindings, whether the light is known, and, for a
+  light that is not known, its color and color temperature. `driver.xml`
+  declares every other light capability itself, as it ships.
 - An adapter with `send`, `refresh` and `show`: it puts each command on its
   transport, asks the device for its whole state, and mirrors what the proxy
   shows on a device page.
@@ -498,6 +516,12 @@ the library and what it gets back. A light driver gives it four things:
 `Light.new(adapter, profile)` runs once, at the driver chunk's top level.
 `light:start()` runs in `OnDriverLateInit`, and `light:reset()` from Reset
 Driver.
+
+The library reads `driver.xml`'s capabilities from its proxy the first time it
+needs them, and holds them to its checks: each capability the light needs must
+be there with its value, and a wrong one is logged. The conformance run below
+loads every light `driver.xml` through the same checks, so a bad edit fails
+`make test`.
 
 `test/test_light_conformance.lua` proves each light driver over the repo's own
 `test/light_rigs.lua`, written to the rig interface in `test/light_rig.lua`.
@@ -516,11 +540,105 @@ The library, its kit and its cases are the template's: a change to them goes to
 the template, where its own tests and fuzzer run, and reaches each repo at its
 next `copier update`.
 
+## Writing a Thermostat Driver
+
+`src/lib/thermostat.lua` owns the thermostatV2 proxy and its sensor bindings:
+the commands and notifications, the display scale, setpoint rounding and
+deadband, holds, presets and the preset schedule, a weekly schedule the device
+keeps, Extras, and what the proxy is told. `src/lib/thermostat/types.lua` is the
+contract: what a driver gives the library and what it gets back. A thermostat
+driver gives it four things:
+
+- A profile, once: what `driver.xml` can't hold. That is the API, the proxy
+  binding, the output and remote sensor bindings, further setpoint models, the
+  hold type, custom fan and humidity modes, the humidity dial and the driver's
+  own Extras sections. `driver.xml` declares every other thermostat capability
+  itself, as it ships.
+- An adapter with `send` and `refresh`: it puts each command on its transport
+  and asks the device for its whole state.
+- `thermostat:declare(device)` on each connection, before its first report: what
+  this device can do.
+- `thermostat:report(report)` for every device state, and `thermostat:lost()`
+  when the connection goes.
+
+A device takes `driver.xml`'s setpoint model, ranges and mode lists unless it
+declares its own, so each is written once.
+
+A `driver.xml` with `has_temperature` False and `has_humidity` True is a
+humidity-only proxy: it declares no temperature setpoint or binding, and the
+proxy hears no HVAC or hold list, can't change scale and holds no temperature.
+
+Navigator always opens a thermostat proxy on its temperature dial, and a driver
+can't open it on the humidity page or hide the temperature tab, so a
+humidity-only proxy opens on a dial that shows dashes.
+`misreportHumidityAsTemperature` exists for compatibility with existing
+humidifier drivers that already put the humidity on that dial. With it true in
+the profile, the library shows the current humidity there while connected: it
+turns on `HAS_TEMPERATURE`, tells the humidity as the proxy's temperature,
+tagged in the project's scale, and tells the proxy that scale.
+
+Turning it on misreports the humidity as a temperature everywhere the proxy
+keeps one. The proxy's temperature variables carry it: the project scale's
+carries the percent, and the other scale's carries that number converted, so 40%
+is 40 F and 4.4 C on a Fahrenheit project. The proxy's temperature events fire
+on it, its temperature conditions test it, and any driver reading those
+variables gets it. The humidity still reaches the proxy as `HUMIDITY_CHANGED`,
+so its humidity variables, events and conditions stay correct: write programming
+and other drivers against those, not the temperature ones.
+`misreportHumidityAsTemperature` is ignored, and logged, on any other proxy.
+
+With `customHumidityModes` true, a device's own `humidityModes` replace
+`driver.xml`'s `humidity_modes`, as `customFanModes` does for fans; without it,
+a mode beyond `driver.xml`'s is dropped and logged.
+
+A device's `humidity.step` (a whole percent, default 1) is its humidity
+setpoints' step.
+
+Controls that belong to the driver rather than a device, an account's sign-in
+for one, go in the profile's `extras` as a list of sections, with `has_extras`
+True in `driver.xml`. They show from `thermostat:start()` on, connected or not,
+ahead of any device's sections, and an action on one reaches `send` as an
+`extra` command even while the thermostat is not connected.
+`thermostat:show({ extras, hidden, message })` sets their values and the banner
+at any time, and never makes the thermostat connected.
+
+`Thermostat.new(adapter, profile)` runs once, at the driver chunk's top level.
+`thermostat:start()` runs in `OnDriverLateInit`, and `thermostat:reset()` from
+Reset Driver. Every temperature the library takes or gives is in degrees
+Celsius. A device whose own unit is Fahrenheit declares `reportScale = "F"`, so
+the proxy is told its readings and setpoints in Fahrenheit, to two decimals
+rather than the display's resolution, and converts them once.
+
+The library reads `driver.xml`'s capabilities from its proxy the first time it
+needs them, and holds them to its checks: each capability the thermostat needs
+must be there with its value, and a wrong one is logged. The conformance run
+below loads every thermostat `driver.xml` through the same checks, so a bad edit
+fails `make test`.
+
+`test/test_thermostat_conformance.lua` proves each thermostat driver over the
+repo's own `test/thermostat_rigs.lua`, written to the rig interface in
+`test/thermostat_rig.lua`. Each rig loads its driver as it ships and fakes only
+its transport, and the cases in `test/thermostat_conformance.lua` judge what a
+fake proxy (`test/thermostat_proxy_fake.lua`) is told and where the device ends.
+A repo with no thermostat driver and no rigs passes with a note.
+
+The library, its kit and its cases are the template's: a change to them goes to
+the template, where its own tests run, and reaches each repo at its next
+`copier update`.
+
 ### Tools tests
 
 `make test` also runs each `tools/test_*.py` with `python3`. These test the
 Python tools in `tools/` with the standard library's `unittest` and need no
 `.venv`.
+
+### Page tests
+
+A repo whose pages have JavaScript of their own can test it with Node's
+`node:test`, in `test/*.test.mjs` files. `make test` runs them all with
+`node --test` after the Lua and tools tests, and a repo with any of them pins
+its Node version in `.node-version`. The Build workflow sets up that version
+before `make test`.
 
 ## Preprocessor Directives
 
@@ -611,8 +729,9 @@ a single line.
 
 A name with no value builds as an empty string with a warning, so a pull request
 from a fork, which gets no secrets, still builds. A tag build sets
-`REQUIRE_SECRETS`, and a missing value fails it, so a release never ships
-without them. The build log says only whether each name was set.
+`REQUIRE_SECRETS`, and a missing value fails it when the distribution it builds
+holds that name's placeholder, so a release never ships without the secrets its
+code reads. The build log says only whether each name was set.
 
 When a build substitutes any placeholder, every driver in it is packaged
 encrypted (`encryption="2"` on its `<script>`, set in the build copy of
@@ -885,12 +1004,12 @@ UpdateProperty("Cloud Monitoring", "Enabled", true)
 --#endif
 ```
 
-While enabled, the library owns `ON_HANDLER_ERROR`, `ON_TIMER_ERROR` and
-`ON_UNHANDLED_REJECTION`, so a driver sets none of them. A callback no
-dispatcher runs, such as `OnZigbeePacketIn`, a TCP client's callbacks or a raw
-`C4:SetTimer` callback, goes through `diagnostics:wrap(fn, source)`. A `pcall`
-that catches an error itself reports it with
-`diagnostics:captureError(tostring(err), nil, source)`.
+While enabled, the library wraps the `ON_HANDLER_ERROR`, `ON_TIMER_ERROR` and
+`ON_UNHANDLED_REJECTION` that lib.logging sets, and puts them back when
+disabled, so a driver sets none of them. A callback no dispatcher runs, such as
+`OnZigbeePacketIn`, a TCP client's callbacks or a raw `C4:SetTimer` callback,
+goes through `diagnostics:wrap(fn, source)`. A `pcall` that catches an error
+itself reports it with `diagnostics:captureError(tostring(err), nil, source)`.
 
 A driver adds its own points to each report with `diagnostics:onReport`:
 

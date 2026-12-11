@@ -18,7 +18,7 @@
 -- every sender shape.
 --
 -- The senders are file-local functions in drivers/*/driver.lua, and a driver.lua
--- cannot be loaded far enough to reach them (see test_sensor_binding_params.lua).
+-- cannot be loaded far enough to reach them (see test_sensor_entity.lua).
 -- Rather than match the source as text, each function is cut out of the source
 -- and compiled on its own against a stub environment, so what is asserted is the
 -- sequence the code emits when run, not the shape of the lines that emit it.

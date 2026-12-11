@@ -45,7 +45,6 @@ local PERSIST_KEY = "Companions"
 -- Between one add and the next, so Director keeps up.
 local ADD_SPACING_MS = 5000
 local ADD_TIMEOUT_MS = 30000
-local ROOM_C4I_NAME = "roomdevice.c4i"
 
 --- @return Companions
 function Companions:new()
@@ -98,18 +97,6 @@ end
 --- @return integer
 local function roomOf(need)
   return need.room or tointeger(C4:RoomGetId())
-end
-
---- Shows a proxy in the Navigators of one room and hides it in every other.
---- @param proxyId integer
---- @param room integer
-local function showOnlyInRoom(proxyId, room)
-  for id in pairs(C4:GetDevicesByC4iName(ROOM_C4I_NAME) or {}) do
-    id = tointeger(id)
-    if id then
-      SendToDevice(id, "SET_DEVICE_HIDDEN_STATE", { PROXY_GROUP = "ALL", DEVICE_ID = proxyId, IS_HIDDEN = id ~= room })
-    end
-  end
 end
 
 --- Binds a companion to a need's binding, and reads it back from the companion, since C4:Bind answers nothing. The
@@ -193,7 +180,7 @@ local function add(need)
       -- Counted as failed, it is still this binding's: it is given the binding now when that is still free.
       if added then
         log:warn("Companions: %s was added as %s after its timeout", need.file, deviceId)
-        showOnlyInRoom(added.proxy or added.id, roomOf(need))
+        ShowOnlyInRoom(added.proxy or added.id, roomOf(need))
         if boundTo(need.binding) == nil and unbound(added.id, need.consumer) and connect(need, added.id) then
           RefreshNavs()
         end
@@ -314,7 +301,7 @@ function Companions:setup(needs, options)
         return nextNeed()
       end
       taken[added.id] = true
-      showOnlyInRoom(added.proxy or added.id, roomOf(need))
+      ShowOnlyInRoom(added.proxy or added.id, roomOf(need))
       if boundTo(need.binding) ~= nil then
         -- An earlier add for this binding answered late and took it while this one was asked for.
         log:warn("Companions: binding %s was taken already; %s is left bound to nothing", need.binding, added.id)

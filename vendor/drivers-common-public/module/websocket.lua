@@ -1,34 +1,31 @@
 -- Copyright 2026 Snap One, LLC. All rights reserved.
 --
--- LOCAL FORK of Snap One's drivers-common-public websocket module, upstream v18.
+-- LOCAL FORK of Snap One's drivers-common-public websocket module, upstream v20 at
+-- 3734bcc (snap-one/drivers-common-public#20).
 -- Re-vendoring from upstream silently drops everything listed here, in every repo the
 -- template renders. Keep this list current.
 --
--- Deltas against upstream v18:
+-- Deltas against upstream:
 --   1. setupC4Connection reuses one network binding per protocol://host:port
 --      rather than allocating a fresh one on every WebSocket:new(), which leaked
 --      a slot from the 6100-6199 pool on each reconnect until the pool ran out.
---   2. Send() takes an optional frame opcode (default 0x81, unchanged for every
---      existing caller) so binary-framed protocols such as MQTT-over-WebSocket
---      can be sent at all.
---   3. MakeHeaders omits the default port from the Host header. SigV4 hosts
---      (AWS IoT) sign the host without it and drop the upgrade otherwise.
---   4. delete() takes an optional onComplete, run after the close timer releases the
+--   2. delete() takes an optional onComplete, run after the close timer releases the
 --      binding; a second delete() chains its callback. home-connect and hatch
 --      reconnect from it.
---   5. When it must allocate, setupC4Connection scans on from the last binding it
+--   3. When it must allocate, setupC4Connection scans on from the last binding it
 --      took and asserts once the pool is full. Upstream takes the lowest free slot.
---   6. The close timer skips NetDisconnect and SetBindingAddress without a binding
+--   4. The close timer skips NetDisconnect and SetBindingAddress without a binding
 --      and pcall-wraps them.
---   7. Metrics are removed, and the module prints only when DEBUG_WEBSOCKET is set.
---   8. The class is named WebSocket (upstream: wsObject) and carries LuaDoc; string.unpack
+--   5. Metrics are removed, and the module prints only when DEBUG_WEBSOCKET is set.
+--   6. The class is named WebSocket (upstream: wsObject) and carries LuaDoc; string.unpack
 --      is aliased as sunpack for the type checker, and the unused rsv flags are _-prefixed.
 --
--- test/test_websocket.lua covers 1 to 4, and the upstream fixes the fork once carried
--- as its own: the zero-padded 64-bit length (v17), the pong echo and the split frame
--- header (v18, snap-one/drivers-common-public#11).
+-- test/test_websocket.lua covers 1 and 2, and the upstream fixes the fork once carried as
+-- its own: the zero-padded 64-bit length (v17), the pong echo and the split frame header
+-- (v18), Send's opcode and the Host header's default port, and the reconnect resets (v19,
+-- v20).
 
-COMMON_WEBSOCKET_VER = 18
+COMMON_WEBSOCKET_VER = 20
 
 require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.timer")
@@ -75,7 +72,7 @@ end
 --- @param url string The WebSocket URL.
 --- @param additionalHeaders? string[] Additional headers.
 --- @param wssOptions? table WSS options.
---- @param keepAliveOptions? { sendPings?: boolean, pingInterval?: number, pongResponseTimeout?: number, missedPongsTrigger?: number } Pings default on, every 30 s (at least 15), 10 s to answer (at least 5), closing after 1 miss.
+--- @param keepAliveOptions? { sendPings?: boolean, pingInterval?: number, pongResponseTimeout?: number, missedPongsTrigger?: number } Pings default on, every 30 s (at least 15), 10 s to answer (at least 5, and under the interval), closing after 1 miss.
 --- @return WebSocket|nil ws The WebSocket instance or nil on error.
 --- @return string? error Error message if creation failed.
 function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
@@ -138,6 +135,10 @@ function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
     keepAliveOptions.pongResponseTimeout = 10
   elseif keepAliveOptions.pongResponseTimeout < 5 then
     keepAliveOptions.pongResponseTimeout = 5
+  end
+
+  if keepAliveOptions.pongResponseTimeout >= keepAliveOptions.pingInterval then
+    keepAliveOptions.pongResponseTimeout = keepAliveOptions.pingInterval - 1
   end
 
   if type(keepAliveOptions.missedPongsTrigger) ~= "number" then
@@ -248,9 +249,11 @@ function WebSocket:Close()
         pcall(C4.SetBindingAddress, C4, self.netBinding, "")
       end
     end
-    if self.onDeleteComplete then
-      self.onDeleteComplete()
-      self.onDeleteComplete = nil
+    -- cleared before it runs, so a callback that raises does not run again on the next Close
+    local onComplete = self.onDeleteComplete
+    self.onDeleteComplete = nil
+    if onComplete then
+      onComplete()
     end
   end
 
@@ -468,12 +471,9 @@ function WebSocket:MakeHeaders()
   end
   self.key = C4:Base64Encode(self.key)
 
-  -- Omit the default port from the Host header. SigV4 hosts (AWS IoT) sign the host
-  -- WITHOUT the default port, so including :443 (or :80) breaks signature validation and
-  -- the server silently drops the upgrade. RFC 7230 says the default port SHOULD be
-  -- omitted, so non-default ports are unaffected and still carry ":port".
+  -- RFC 6455 4.1: Host carries the port only when it is not the default
   local hostHeader = self.host
-  if not ((self.protocol == "wss" and self.port == 443) or (self.protocol == "ws" and self.port == 80)) then
+  if not ((self.protocol == "ws" and self.port == 80) or (self.protocol == "wss" and self.port == 443)) then
     hostHeader = self.host .. ":" .. self.port
   end
 
@@ -609,7 +609,7 @@ function WebSocket:parseWSPacket()
         self.buf = ""
         return
       end
-      self.fragment = self.fragment .. thisFragment
+      self.fragment = (self.fragment or "") .. thisFragment
     elseif opcode == 0x01 or opcode == 0x02 then -- non-control frame, beginning of fragment
       self.fragment = thisFragment
     end
@@ -668,6 +668,11 @@ function WebSocket:parseHTTPPacket()
       self.running = true
       if self.Established then
         self:Established()
+      end
+
+      -- the server's first frames can arrive in the same read as the upgrade response
+      if self.running and string.len(self.buf) > 0 then
+        self:parseWSPacket()
       end
     end
   end
@@ -733,6 +738,10 @@ function WebSocket:ConnectionChanged(strStatus)
 
   CancelTimer(self.timerPrefix .. "Ping")
   CancelTimer(self.timerPrefix .. "PongResponse")
+
+  self.missedPongs = 0
+  self.buf = ""
+  self.fragment = nil
 
   if self.connected then
     local pkt = self:MakeHeaders()

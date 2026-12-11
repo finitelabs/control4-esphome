@@ -1,5 +1,5 @@
---- The light's facts: the checks and defaults of the profile and of each device, the static capabilities
---- the build writes into driver.xml, and the dynamic set the proxy is told. Pure.
+--- The light's facts: the checks and defaults of the profile and of each device, the profile drawn from
+--- driver.xml's static capabilities and held to them, and the dynamic set the proxy is told. Pure.
 
 local Caps = {}
 
@@ -29,7 +29,7 @@ Caps.WAIT_MS = 1000
 --- @type integer
 Caps.STEP_MS = 100
 
---- One static capability, as the build writes it.
+--- One static capability, as driver.xml must declare it.
 --- @class LightCapRow
 --- @field key string
 --- @field value string
@@ -57,11 +57,13 @@ local DEVICE_FIELDS = {
   cct = true,
   colorWhileOff = true,
   levelSteps = true,
+  extras = true,
   fade = true,
   feedback = true,
 }
 
-local FADE_FIELDS = { kind = true, curve = true, preOn = true, retimes = true, maxMs = true, own = true, stepMs = true }
+local FADE_FIELDS =
+  { kind = true, curve = true, preOn = true, retimes = true, maxMs = true, minMs = true, own = true, stepMs = true }
 local FEEDBACK_FIELDS = { shows = true, waitMs = true, refresh = true }
 local FADE_KINDS = { device = true, own = true, walk = true }
 local CURVES = { linear = true, smootherstep = true }
@@ -117,17 +119,17 @@ end
 -- The profile
 -----------------------------------------------------------------------------------------------------
 
---- Check a driver's profile and fill its defaults: every boolean false, proxy 5001, no links. An error is
---- the driver's own, so Light.new raises with it; the api itself is Light.new's to check.
+--- Check the whole light and fill its defaults: every boolean false, proxy 5001, no links. The api itself is
+--- Light.new's to check.
 --- @param p table|nil
---- @return LightProfile|nil profile Nil with the errors.
+--- @return LightCaps|nil profile Nil with the errors.
 --- @return string[] errors
 function Caps.profile(p)
   if type(p) ~= "table" then
     return nil, { "the profile is required: what every device behind this driver can do" }
   end
   local errors = {}
-  --- @type LightProfile
+  --- @type LightCaps
   local out = { api = p.api, proxy = Caps.PROXY, maxMs = Caps.RATE_MAX }
   for _, k in ipairs(sortedKeys(p)) do
     local v = p[k]
@@ -191,6 +193,175 @@ function Caps.profile(p)
 end
 
 -----------------------------------------------------------------------------------------------------
+-- driver.xml
+-----------------------------------------------------------------------------------------------------
+
+--- The profile fields driver.xml holds, each by the capability that holds it.
+local IN_DRIVER_XML = {
+  dims = "dimmer",
+  fades = "color_rate_behavior",
+  defaultOn = "supports_default_on",
+  scenes = "advanced_scene_support",
+  onModes = "brightness_on_mode_preset or color_on_mode_preset",
+  flash = "disable_flash",
+  extras = "has_extras",
+  loadGroups = "load_group_support",
+  maxMs = "brightness_rate_max",
+}
+
+--- What a known light's driver.xml holds besides.
+local KNOWN_IN_DRIVER_XML = {
+  color = "supports_color",
+  cct = "supports_color_correlated_temperature, color_correlated_temperature_min and color_correlated_temperature_max",
+}
+
+--- Check what a driver gives Light.new. An error is the driver's own, so Light.new raises with it.
+--- @param p table
+--- @return LightProfile given With the proxy binding's default and the links checked.
+--- @return string[] errors
+function Caps.given(p)
+  local errors = {}
+  local rest = {}
+  for _, k in ipairs(sortedKeys(p)) do
+    if IN_DRIVER_XML[k] then
+      errors[#errors + 1] = string.format("profile.%s is driver.xml's: declare %s there", k, IN_DRIVER_XML[k])
+    elseif p.known == true and KNOWN_IN_DRIVER_XML[k] then
+      errors[#errors + 1] =
+        string.format("profile.%s is driver.xml's for a known light: declare %s there", k, KNOWN_IN_DRIVER_XML[k])
+    else
+      rest[k] = p[k]
+    end
+  end
+  local checked, more = Caps.profile(rest)
+  for _, err in ipairs(more) do
+    errors[#errors + 1] = err
+  end
+  local out = {}
+  for k, v in pairs(p) do
+    out[k] = v
+  end
+  if checked then
+    out.proxy, out.links = checked.proxy, checked.links
+  end
+  return out, errors
+end
+
+--- The whole light Caps.profile checks: the driver's profile, and what driver.xml's capabilities hold.
+--- @param given LightProfile What Caps.given returned.
+--- @param read fun(key: string): string A capability as driver.xml declares it, "" for one it lacks.
+--- @return table profile
+--- @return string[] errors
+function Caps.fromDriverXml(given, read)
+  local errors = {}
+  --- @param key string
+  --- @return boolean
+  local function flag(key)
+    local v = read(key)
+    if v:lower() == "true" then
+      return true
+    elseif v:lower() == "false" then
+      return false
+    end
+    errors[#errors + 1] = v == "" and string.format("driver.xml has no %s: it must be True or False", key)
+      or string.format("driver.xml's %s is %s: it must be True or False", key, v)
+    return false
+  end
+  local p = {}
+  for k, v in pairs(given) do
+    p[k] = v
+  end
+  p.dims = flag("dimmer")
+  local behavior = read("color_rate_behavior")
+  if behavior ~= "0" and behavior ~= "1" then
+    errors[#errors + 1] = string.format("driver.xml's color_rate_behavior is %q: it must be 1 or 0", behavior)
+  end
+  p.fades = behavior == "1"
+  p.defaultOn = flag("supports_default_on")
+  p.scenes = flag("advanced_scene_support")
+  local brightnessOnModes, colorOnModes = flag("brightness_on_mode_preset"), flag("color_on_mode_preset")
+  p.onModes = brightnessOnModes or colorOnModes
+  p.flash = not flag("disable_flash")
+  p.extras = flag("has_extras")
+  p.loadGroups = flag("load_group_support")
+  p.maxMs = tonumber(read("brightness_rate_max"))
+  if p.maxMs == nil then
+    errors[#errors + 1] = "driver.xml's brightness_rate_max must be a whole number of ms"
+  end
+  if given.known then
+    p.color = flag("supports_color")
+    if flag("supports_color_correlated_temperature") then
+      p.cct = {
+        minK = tonumber(read("color_correlated_temperature_min")),
+        maxK = tonumber(read("color_correlated_temperature_max")),
+      }
+    end
+  end
+  return p, errors
+end
+
+--- @param a string What driver.xml declares.
+--- @param b string What the light needs.
+--- @return boolean
+local function same(a, b)
+  if a == b then
+    return true
+  end
+  local la, lb = a:lower(), b:lower()
+  if (la == "true" or la == "false") and la == lb then
+    return true
+  end
+  local na, nb = tonumber(a), tonumber(b)
+  return na ~= nil and nb ~= nil and math.abs(na - nb) < 1e-9
+end
+
+--- driver.xml's capabilities, held to every one the light drawn from them needs.
+--- @param profile LightCaps A checked light.
+--- @param read fun(key: string): string
+--- @return string[] errors
+function Caps.compare(profile, read)
+  local errors = {}
+  for _, row in ipairs(Caps.expected(profile)) do
+    local actual = read(row.key)
+    if not same(actual, row.value) then
+      if actual == "" then
+        errors[#errors + 1] = string.format("driver.xml has no %s: it must be %s", row.key, row.value)
+      else
+        errors[#errors + 1] = string.format("driver.xml's %s is %s: it must be %s", row.key, actual, row.value)
+      end
+    end
+  end
+  return errors
+end
+
+--- The light a driver runs: its profile and what driver.xml's capabilities hold, checked, with every capability
+--- held to what that light needs.
+--- @param given LightProfile What Caps.given returned.
+--- @param read fun(key: string): string
+--- @return LightCaps|nil profile Nil when the errors leave no light to run.
+--- @return string[] errors
+function Caps.load(given, read)
+  local drawn, errors = Caps.fromDriverXml(given, read)
+  local checked, more = Caps.profile(drawn)
+  for _, err in ipairs(more) do
+    for field, cap in pairs(IN_DRIVER_XML) do
+      err = err:gsub("profile%." .. field .. "%f[^%w]", "driver.xml's " .. cap)
+    end
+    if given.known then
+      for field, cap in pairs(KNOWN_IN_DRIVER_XML) do
+        err = err:gsub("profile%." .. field .. "%f[^%w]", "driver.xml's " .. cap)
+      end
+    end
+    errors[#errors + 1] = err
+  end
+  if checked then
+    for _, err in ipairs(Caps.compare(checked, read)) do
+      errors[#errors + 1] = err
+    end
+  end
+  return checked, errors
+end
+
+-----------------------------------------------------------------------------------------------------
 -- The device
 -----------------------------------------------------------------------------------------------------
 
@@ -214,7 +385,7 @@ end
 --- profile the capabilities are the profile's.
 --- @param errors string[]
 --- @param d table
---- @param profile LightProfile
+--- @param profile LightCaps
 --- @param out LightDevice
 local function capabilities(errors, d, profile, out)
   out.dims = flag(errors, d, "dims")
@@ -269,7 +440,7 @@ end
 
 --- @param errors string[]
 --- @param f table|nil
---- @param profile LightProfile
+--- @param profile LightCaps
 --- @param dims boolean
 --- @return LightFade
 local function fade(errors, f, profile, dims)
@@ -334,6 +505,17 @@ local function fade(errors, f, profile, dims)
         errors[#errors + 1] = "fade.retimes must be true or false; ignored"
       end
     end
+    if f.minMs ~= nil then
+      if whole(f.minMs) and f.minMs > 0 and f.minMs <= out.maxMs then
+        out.minMs = f.minMs
+        if out.preOn then
+          out.preOn = false
+          errors[#errors + 1] = "fade.preOn needs 0-time commands, which fade.minMs rules out; ignored"
+        end
+      else
+        errors[#errors + 1] = "fade.minMs must be a whole number of ms from 1 to fade.maxMs; ignored"
+      end
+    end
   else
     if f.curve ~= nil then
       errors[#errors + 1] = 'fade.curve is for a "device" fade; ignored'
@@ -343,6 +525,9 @@ local function fade(errors, f, profile, dims)
     end
     if f.retimes ~= nil then
       errors[#errors + 1] = 'fade.retimes is for a "device" fade; ignored'
+    end
+    if f.minMs ~= nil then
+      errors[#errors + 1] = 'fade.minMs is for a "device" fade; ignored'
     end
   end
   if kind == "own" then
@@ -426,7 +611,7 @@ end
 --- device whole: a field that fails is logged and takes its default, and a capability beyond the profile
 --- is dropped.
 --- @param d table|nil
---- @param profile LightProfile A checked profile.
+--- @param profile LightCaps A checked profile.
 --- @return LightDevice|nil device Nil only when d is not a table.
 --- @return string[] errors
 function Caps.device(d, profile)
@@ -453,6 +638,16 @@ function Caps.device(d, profile)
       out.levelSteps = d.levelSteps
     else
       errors[#errors + 1] = "levelSteps must be a whole number of steps above 0; ignored"
+    end
+  end
+  out.extras = profile.extras == true
+  if d.extras ~= nil then
+    if type(d.extras) ~= "boolean" then
+      errors[#errors + 1] = "extras must be true or false; ignored"
+    elseif d.extras and not out.extras then
+      errors[#errors + 1] = "extras is beyond the profile; dropped"
+    else
+      out.extras = d.extras
     end
   end
   out.fade = fade(errors, d.fade, profile, out.dims)
@@ -501,10 +696,10 @@ local function bool(v)
   return v and "True" or "False"
 end
 
---- The static capabilities of a driver.xml, derived from the profile, in the order the build writes them.
---- @param profile LightProfile A checked profile.
+--- Every static capability driver.xml declares for the light, in its order.
+--- @param profile LightCaps A checked light.
 --- @return LightCapRow[]
-function Caps.static(profile)
+function Caps.expected(profile)
   local dims, color, cct = profile.dims, profile.color, profile.cct ~= nil
   local fades = profile.fades
   local links = profile.links ~= nil
@@ -576,7 +771,7 @@ end
 --- The full dynamic set the proxy is told for a device: every key, every time. The rate bounds go with
 --- every send, since bounds of 0 and 0 make the proxy reject its own 750 ms default.
 --- @param device LightDevice A checked device.
---- @param profile LightProfile A checked profile.
+--- @param profile LightCaps A checked profile.
 --- @return LightDynamicCaps
 function Caps.dynamic(device, profile)
   local dims, color, cct = device.dims, device.color, device.cct ~= nil
@@ -604,7 +799,7 @@ function Caps.dynamic(device, profile)
     color_rate_behavior = stops and 1 or 0,
     color_rate_min = 0,
     color_rate_max = maxMs,
-    has_extras = profile.extras,
+    has_extras = device.extras,
     cold_start = false,
     color_trace_tolerance = 2,
   }

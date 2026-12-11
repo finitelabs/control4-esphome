@@ -265,24 +265,20 @@ local function rewriteCapabilities()
     end
   end
 end
--- The light capabilities the build writes into driver.xml, from the profile the driver's chunk makes its light with.
+-- The light capabilities the driver's driver.xml declares.
 local built
 local function builtCapabilities()
   if not built then
-    local made = require("lib.light").made
-    if #made == 0 then
-      dofile(DRIVER)
-    end
-    built = {}
-    for _, cap in ipairs(require("lib.light.caps").static(made[#made].profile)) do
-      local value = cap.value
-      built[cap.key] = type(value) == "boolean" and (value and "True" or "False") or tostring(value)
-    end
+    local file = assert(io.open(HERE .. "/../drivers/esphome_light/driver.xml", "r"))
+    built = require("c4_fixtures").capabilities(file:read("*a"))
+    file:close()
   end
   return built
 end
 
---- Tell the modeled proxy capabilities, or put it on the built driver.xml's with none.
+ShimSetCapabilities(builtCapabilities())
+
+--- Tell the modeled proxy capabilities, or put it on driver.xml's with none.
 local function showCapabilities(caps)
   if caps == nil then
     for _, key in ipairs(CAPABILITY_KEYS) do
@@ -5151,18 +5147,24 @@ do
   light({ RGBCT, CT }, false)
   proxy("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 10, BRIGHTNESS_PRESET_LEVEL = 20 })
   follows("sent by the proxy")
-  -- The two default rates are one setting to this light, so either of the
-  -- setup's is both.
-  for _, tag in ipairs({ "light_brightness_rate_default", "light_color_rate_default" }) do
-    forgetSetup()
-    proxySetup = withTags(setupFile("setup-607.xml"), { [tag] = false })
-    restart({ RGBCT, CT }, false)
-    T.eq(
-      "a setup without " .. tag .. ": both rates are the other's",
-      { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
-      { 750, 750 }
-    )
-  end
+  -- The two default rates are one setting to this light, and the setup's
+  -- brightness default is that setting: its color default is not read.
+  forgetSetup()
+  proxySetup = withTags(setupFile("setup-607.xml"), { light_color_rate_default = false })
+  restart({ RGBCT, CT }, false)
+  T.eq(
+    "a setup without light_color_rate_default: both rates are the brightness default",
+    { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
+    { 750, 750 }
+  )
+  forgetSetup()
+  proxySetup = withTags(setupFile("setup-607.xml"), { light_brightness_rate_default = false })
+  restart({ RGBCT, CT }, false)
+  T.eq(
+    "a setup without light_brightness_rate_default: neither rate is read",
+    { persist:get("brightness_rate_default", false), persist:get("color_rate_default", false) },
+    { false, false }
+  )
 end
 
 T.section("Previous On's level is read from the proxy's setup, for a ramp from off stopped before the light is lit")

@@ -43,10 +43,33 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Fixed an ESPHome thermostat set to Celsius in a Fahrenheit project switching
+  back to Fahrenheit after a driver update or a controller restart. The
+  thermostat now keeps the scale chosen in Navigator.
+- Fixed an ESPHome thermostat listing its HVAC and fan modes in a different
+  order each time it connected. They now follow the device's own order.
 - Fixed an ESPHome thermostat setting aside a remote ESPHome temperature sensor
   after its Remote Temperature Timeout when the room held steady. The sensor now
   sends its reading again each time the device reports, at most every two
   minutes.
+- Fixed an ESPHome thermostat with whole-degree Celsius setpoints showing its
+  setpoints as 0 after a driver update. Its setpoint buttons now step by half a
+  degree Celsius or one degree Fahrenheit.
+- Fixed brightness changes on an ESPHome light losing their fade when its
+  default color rate differed from its default brightness rate.
+- Fixed keypad buttons linked to an ESPHome light keeping their old LED colors
+  after the colors were changed in Composer.
+
+<!-- #ifdef OSS -->
+
+- Fixed the Prerelease Update Channel installing an older release when a newer
+  beta was out.
+- Fixed Update Drivers going back to an older release after Update Channel was
+  set to Production.
+- Fixed a failed driver update leaving the driver file empty or cut short. The
+  old driver file now stays in place.
+
+<!-- #endif -->
 
 ### Removed
 

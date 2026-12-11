@@ -285,7 +285,7 @@ function C.run(T, rig)
   end
 
   -- The facts the sections are chosen by, from one load.
-  --- @type { profile: LightProfile, device: LightDevice, suspends: boolean }|nil
+  --- @type { profile: LightCaps, device: LightDevice, suspends: boolean }|nil
   local probe
   C.case(T, name, function()
     local h = fresh(rig)
@@ -775,6 +775,9 @@ function C.run(T, rig)
         local own = device.fade.own
         if device.fade.kind == "own" and own then
           step = math.max(step, own.onMs + 200, own.offMs + 200, own.changeMs + 200)
+        end
+        if device.fade.minMs then
+          step = math.max(step, device.fade.minMs + 200)
         end
         pushScene(p, 8, { { level = 100 }, { delay = step, level = 0 }, { delay = step, level = 100 } }, true)
         p:send("ACTIVATE_SCENE", { SCENE_ID = 8 })

@@ -1,12 +1,12 @@
 -- Tests for the local fork deltas in vendor/drivers-common-public/module/websocket.lua:
 --   1. per-endpoint network binding reuse
---   2. Send(s, opcode), additive, default 0x81
---   3. Host header omits the default port
---   4. delete(onComplete), with a second delete() chaining its callback
+--   2. delete(onComplete), with a second delete() chaining its callback
 --
 -- And for upstream fixes the fork carried before upstream took them: the zero-padded
--- 64-bit length (v17), the pong echo and the split frame header (v18). It also checks
--- v16's keepAliveOptions and each place the Ping and PongResponse timers stop.
+-- 64-bit length (v17), the pong echo and the split frame header (v18), the missed-pong
+-- reset, the dropped leftover bytes and the pong wait under the ping interval (v19, v20),
+-- and a frame that arrives with the upgrade response. It also checks v16's keepAliveOptions
+-- and each place the Ping and PongResponse timers stop.
 --
 -- Run from the driver root:
 --   make test
@@ -14,6 +14,7 @@
 --   ./test/run_test.sh test_websocket.lua
 
 local T = require("testlib")
+local F = require("c4_fixtures")
 
 --------------------------------------------------------------------------------
 -- C4 surface
@@ -33,13 +34,6 @@ function C4:DebugLog() end
 --- Fire every pending timer, which is what makes the 3-second close timer run.
 --- ShimFireTimers ignores the clock, so this works with or without luasocket.
 local fireTimers = ShimFireTimers
-
--- C4 global: hex string -> packed bytes
-function tohex(s)
-  return (tostring(s):gsub("%x%x", function(cc)
-    return string.char(tonumber(cc, 16))
-  end))
-end
 
 ONE_SECOND = 1000
 OCS, RFN = {}, {}
@@ -270,6 +264,21 @@ do
   T.check("both run, in order", table.concat(order, ",") == "first,second", table.concat(order, ","))
 end
 
+T.section("A delete() callback that raises does not run again on the next Close")
+do
+  resetBindings()
+  local runs = 0
+  local ws = WebSocket:new("wss://raising.example.com/ws")
+  ws:delete(function()
+    runs = runs + 1
+    error("callback failed")
+  end)
+  T.capture(fireTimers)
+  ws:Close()
+  T.capture(fireTimers)
+  T.check("runs once", runs == 1, runs)
+end
+
 --------------------------------------------------------------------------------
 T.section("The Ping and PongResponse timers stop where they should")
 --------------------------------------------------------------------------------
@@ -460,6 +469,120 @@ do
   ws:Ping()
   ws:ParsePacket(string.char(0x8A, 0x00))
   T.check("a pong resets the count", ws.missedPongs == 0, ws.missedPongs)
+  ws:ConnectionChanged("OFFLINE")
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A reconnect starts the missed-pong count over")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local clock = F.virtualClock()
+  local ws = WebSocket:new("wss://keepalive-reconnect.example.com/ws", nil, nil, { missedPongsTrigger = 2 })
+  local closes = 0
+  function ws:Close()
+    closes = closes + 1
+  end
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(40 * ONE_SECOND)
+  T.check("the first connection misses one pong of two", ws.missedPongs == 1 and closes == 0, ws.missedPongs)
+
+  ws:ConnectionChanged("OFFLINE")
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(40 * ONE_SECOND)
+  T.check("the next connection's first miss leaves it open", closes == 0 and ws.missedPongs == 1, ws.missedPongs)
+
+  ws:ConnectionChanged("OFFLINE")
+  clock.restore()
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A pong wait at or past the ping interval is held under it (v20)")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local clock = F.virtualClock()
+  local start = clock.now()
+  local ws =
+    WebSocket:new("wss://keepalive-long-wait.example.com/ws", nil, nil, { pingInterval = 15, pongResponseTimeout = 20 })
+  T.check("the wait is cut to a second under the interval", ws.pongResponseTimeout == 14, ws.pongResponseTimeout)
+  local closedAt
+  function ws:Close()
+    closedAt = closedAt or (clock.now() - start) / ONE_SECOND
+  end
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(120 * ONE_SECOND)
+  T.check("a silent connection closes 14 s after the first ping", closedAt == 29, closedAt)
+  ws:ConnectionChanged("OFFLINE")
+  clock.restore()
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A reconnect drops bytes left from the old connection")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local ws = WebSocket:new("wss://keepalive-leftover.example.com/ws", nil, nil, { sendPings = false })
+  local function handshake()
+    local accept = C4:Hash("SHA1", ws.key .. "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", { return_encoding = "BASE64" })
+    return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+      .. "Sec-WebSocket-Accept: "
+      .. accept
+      .. "\r\n\r\n"
+  end
+  local got
+  ws:SetProcessMessageFunction(function(_, data)
+    got = data
+  end)
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake())
+  -- A 32-byte text frame cut off after 7 bytes that hold a blank line.
+  ws:ParsePacket(string.char(0x81, 0x20) .. "a\r\n\r\nb")
+  ws:ConnectionChanged("OFFLINE")
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake())
+  ws:ParsePacket(string.char(0x81, 0x02) .. "hi")
+  T.check("the new connection's first message arrives whole", ws.running and got == "hi", got)
+  ws:ConnectionChanged("OFFLINE")
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A frame that arrives with the upgrade response is read at once")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local ws = WebSocket:new("ws://upgrade-frame.example.com/ws", nil, nil, { sendPings = false })
+  local function handshake()
+    local accept = C4:Hash("SHA1", ws.key .. "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", { return_encoding = "BASE64" })
+    return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+      .. "Sec-WebSocket-Accept: "
+      .. accept
+      .. "\r\n\r\n"
+  end
+  local got = {}
+  ws:SetProcessMessageFunction(function(_, data)
+    table.insert(got, data)
+  end)
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake() .. string.char(0x81, 0x02) .. "hi" .. string.char(0x81, 0x03) .. "two")
+  T.check("both frames in the 101's read arrive", ws.running and #got == 2 and got[1] == "hi" and got[2] == "two", #got)
+  T.check("and leave nothing buffered", ws.buf == "", #ws.buf)
+  ws:ConnectionChanged("OFFLINE")
+
+  got = {}
+  function ws:Established()
+    self:Close()
+  end
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake() .. string.char(0x81, 0x02) .. "hi")
+  T.check("a socket closed from Established reads nothing more", #got == 0, #got)
   ws:ConnectionChanged("OFFLINE")
   simulateClose(ws)
 end

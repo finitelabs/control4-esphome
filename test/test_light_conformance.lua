@@ -1,8 +1,9 @@
 -- The light conformance run over every light_v2 driver in this repo. The template owns this file: a new
 -- case reaches every light repo at its next copier update.
 --
--- For each driver whose driver.xml names the light_v2 proxy, its chunk makes one light at its top level,
--- and sets no command-keyed RFP for a command the library handles. Then every rig test/light_rigs.lua
+-- For each driver whose driver.xml names the light_v2 proxy, its chunk makes one light at its top level, its
+-- driver.xml's capabilities pass the library's checks, and it sets no command-keyed RFP for a command the library
+-- handles. Then every rig test/light_rigs.lua
 -- gives for it runs the cases in test/light_conformance.lua.
 --
 -- test/light_rigs.lua is the repo's own: { version = C.RIG_VERSION, rigs = { [folder] = { LightRig, ... } } },
@@ -39,12 +40,17 @@ for _, folder in ipairs(lights) do
   for _, cmd in ipairs(LIBRARY_COMMANDS) do
     RFP[cmd] = nil
   end
-  D.seedProperties(D.xml(root, folder) or "")
+  local xml = D.xml(root, folder) or ""
+  D.seedProperties(xml)
+  local restoreConfig = D.answerConfig(xml)
   local light, err = D.load(root, folder)
   T.check(folder .. ": driver.lua loads and makes its light", light ~= nil, err)
   if light then
-    T.eq(folder .. ": at the API this library is", light.profile.api, Light.API)
+    T.eq(folder .. ": at the API this library is", light.given.api, Light.API)
+    light:_load()
+    T.eq(folder .. ": driver.xml's capabilities pass the library's checks", light.capErrors, {})
   end
+  restoreConfig()
   local taken = {}
   for _, cmd in ipairs(LIBRARY_COMMANDS) do
     if RFP[cmd] ~= nil then

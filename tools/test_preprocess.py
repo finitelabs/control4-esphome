@@ -6,19 +6,25 @@ declared build secrets.
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
+import preprocess  # noqa: E402
 from preprocess import (  # noqa: E402
     ENCRYPTED_MARKER,
+    add_license,
     add_shared_doc_images,
     check_build_secrets,
     finish_build,
     packaged_driver_names,
     process_file,
+    reserve_rights,
+    resolve_build_secrets,
 )
 
 
@@ -237,6 +243,57 @@ class SharedDocImagesTest(unittest.TestCase):
         self.assertIsNone(image("unlinked"))
 
 
+class LicenseTest(unittest.TestCase):
+    AGPL = "Copyright 2026 Probe. Licensed under the GNU AGPL-3.0."
+
+    def _build(
+        self,
+        project='<Driver type="c4z" name="probe">\n  <Items>\n  </Items>\n</Driver>\n',
+    ):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        self.driver = d / "build" / "drivers" / "probe"
+        (self.driver / "www" / "documentation").mkdir(parents=True)
+        (self.driver / "driver.xml").write_text(
+            f"<devicedata>\n  <copyright>{self.AGPL}</copyright>\n</devicedata>\n",
+            encoding="utf-8",
+        )
+        (self.driver / "www" / "documentation" / "index.md").write_text(
+            f"<!-- {self.AGPL} -->\n\nLicensed under the GNU AGPL-3.0.\n",
+            encoding="utf-8",
+        )
+        (self.driver / "driver.c4zproj").write_text(project, encoding="utf-8")
+        self.license = d / "LICENSE"
+        self.license.write_text("GNU AFFERO GENERAL PUBLIC LICENSE\n", encoding="utf-8")
+        return d / "build"
+
+    def _read(self, name):
+        return (self.driver / name).read_text(encoding="utf-8")
+
+    def test_the_oss_build_lists_the_license_in_each_driver(self):
+        build = self._build()
+        add_license(build / "drivers", self.license)
+        self.assertEqual(self._read("LICENSE"), "GNU AFFERO GENERAL PUBLIC LICENSE\n")
+        self.assertIn(
+            '<Item type="file" name="LICENSE"/>', self._read("driver.c4zproj")
+        )
+
+    def test_a_project_with_no_items_stops_the_oss_build(self):
+        build = self._build('<Driver type="c4z" name="probe"/>\n')
+        with self.assertRaises(SystemExit):
+            add_license(build / "drivers", self.license)
+
+    def test_another_build_reserves_all_rights_in_its_copyright_notices(self):
+        build = self._build()
+        reserve_rights(build)
+        reserved = "Copyright 2026 Probe. All rights reserved."
+        self.assertIn(f"<copyright>{reserved}</copyright>", self._read("driver.xml"))
+        doc = self._read("www/documentation/index.md")
+        self.assertTrue(doc.startswith(f"<!-- {reserved} -->\n"))
+        self.assertIn("\nLicensed under the GNU AGPL-3.0.\n", doc)
+
+
 class FinishBuildTest(unittest.TestCase):
     def _build(self, lua='print("hi")\n'):
         tmp = tempfile.TemporaryDirectory()
@@ -272,6 +329,40 @@ class FinishBuildTest(unittest.TestCase):
             '"value"',
             (d / "drivers" / "probe" / "driver.lua").read_text(encoding="utf-8"),
         )
+
+
+class ResolveBuildSecretsTest(unittest.TestCase):
+    def _repo(self, lua):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / ".env.default").write_text(
+            "RBS_PROBE_DC=\nRBS_PROBE_OWN=\n", encoding="utf-8"
+        )
+        build = root / "build" / "oss"
+        (build / "drivers" / "probe").mkdir(parents=True)
+        (build / "drivers" / "probe" / "driver.lua").write_text(lua, encoding="utf-8")
+        return root, build
+
+    def _resolve(self, root, build):
+        env = {"REQUIRE_SECRETS": "1"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+            preprocess, "build_secret", return_value=""
+        ), contextlib.redirect_stdout(io.StringIO()):
+            return resolve_build_secrets(root, build)
+
+    def test_a_tag_build_needs_no_secret_its_files_do_not_hold(self):
+        root, build = self._repo('print("oss")\n')
+        self.assertEqual(
+            self._resolve(root, build), {"RBS_PROBE_DC": "", "RBS_PROBE_OWN": ""}
+        )
+
+    def test_a_tag_build_needs_each_secret_its_files_hold(self):
+        root, build = self._repo('KEY = "__RBS_PROBE_OWN__"\n')
+        with self.assertRaises(SystemExit) as raised:
+            self._resolve(root, build)
+        self.assertIn("RBS_PROBE_OWN", str(raised.exception))
+        self.assertNotIn("RBS_PROBE_DC", str(raised.exception))
 
 
 class CheckBuildSecretsTest(unittest.TestCase):

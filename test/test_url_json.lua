@@ -1,7 +1,8 @@
 -- url.lua decoding a response whose Content-Type says JSON. Snap One's json.lua
 -- returned nil for a body it could not parse; the JSON.lua vendored here raises,
 -- so ProcessResponse threw before urlDo's callback ran and Http:request never
--- settled.
+-- settled. And MakeURL carrying a URL's own query into its args: upstream URL 29
+-- raised "table index is nil" on a key whose value was empty and on a key with no "=".
 --
 -- Run from the driver root:
 --   make test
@@ -55,5 +56,23 @@ end
 T.section("a JSON body is decoded")
 T.eq("an object", get('{"a":1,"b":[true]}').body, { a = 1, b = { true } })
 T.eq("false stays false", get("false").body, false)
+
+DEFAULT_URL_ARGS = nil
+
+T.section("A query key with an empty value is kept")
+T.eq("a= survives", MakeURL("https://h.example.com/p?a=&b=2"), "https://h.example.com/p?a=&b=2")
+
+T.section("A query key with no = is kept as an empty value")
+local ok, url = pcall(MakeURL, "https://h.example.com/p?debug&b=2")
+T.check("does not raise", ok, url)
+T.eq("written as debug=", url, "https://h.example.com/p?b=2&debug=")
+
+T.section("Ordinary pairs are unchanged")
+T.eq("k=v pairs, sorted", MakeURL("https://h.example.com/p?z=1&a=2"), "https://h.example.com/p?a=2&z=1")
+T.eq(
+  "args passed in win over the query's",
+  MakeURL("https://h.example.com/p?a=1", { a = "2" }),
+  "https://h.example.com/p?a=2"
+)
 
 T.finish()

@@ -8,7 +8,7 @@
   <large image_source="c4z">icons/device_lg.png</large>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
-  <copyright>Copyright 2026 Finite Labs, LLC. All rights reserved.</copyright>
+  <copyright>Copyright 2026 Finite Labs, LLC. Licensed under the GNU AGPL-3.0.</copyright>
   <created>01/30/2026 12:00:00 PM</created>
   <modified/>
   <combo>true</combo>

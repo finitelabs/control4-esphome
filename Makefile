@@ -178,8 +178,18 @@ check-sort-order:
 
 # ─── Preprocess ───────────────────────────────────────────────────────────────
 
+# oss is the one distribution a repo can't drop: release.yml builds the GitHub
+# Release from it. DISTRIBUTIONS := oss is the supported narrowing (CONTRIBUTING.md,
+# Distributions). Checked in the recipe, after Makefile.local has been read.
+.PHONY: check-distributions
+check-distributions:
+	@case " $(DISTRIBUTIONS) " in *" oss "*) ;; *) \
+		echo "Error: DISTRIBUTIONS is '$(DISTRIBUTIONS)', but it must include oss: releases are built from it. DISTRIBUTIONS := oss is the one supported narrowing (CONTRIBUTING.md, Distributions)." >&2; \
+		exit 1;; \
+	esac
+
 .PHONY: preprocess
-preprocess: ## Run preprocessor for all distributions
+preprocess: check-distributions ## Run preprocessor for all distributions
 	@for build in $(DISTRIBUTIONS); do \
 		./tools/preprocess.py --$$build || exit 1; \
 	done
@@ -199,7 +209,7 @@ gen-squishy: ## Auto-generate squishy files from .c4zproj
 .PHONY: update-xml update-xml-version update-xml-modified
 update-xml: update-xml-version update-xml-modified ## Stamp version + modified in driver.xml
 
-# build.yml passes the tag's date on a tag build: the updater compares this with
+# build.yml passes the tag's version on a tag build: the updater compares this with
 # the release tag, and the runner's own date is UTC.
 DRIVER_VERSION ?= $(shell date +'%Y%m%d')
 
@@ -235,8 +245,14 @@ docs-readme: preprocess $(VENV_STAMP)
 
 # What a DriverCentral upload needs beyond the zip and the PDFs: the listing's
 # description, Revisions tab and images. It sits beside the zip integrators
-# download, not in it.
+# download, not in it. An oss-only repo has no listing and writes nothing under
+# dist/drivercentral, so CI uploads no drivercentral artifact. Makefile.local is
+# included last, so the check is made in the recipe, which expands once every
+# makefile is read: a prerequisite list here would still see the default.
 docs-drivercentral: preprocess $(VENV_STAMP)
+	$(if $(filter drivercentral,$(DISTRIBUTIONS)),$(DOCS_DRIVERCENTRAL),@echo "No drivercentral in DISTRIBUTIONS: no DriverCentral listing")
+
+define DOCS_DRIVERCENTRAL
 	@rm -rf dist/drivercentral/listing && mkdir -p dist/drivercentral/listing
 	$(VENV_PY) tools/docs.py revisions \
 		build/drivercentral/drivers/$(README_DRIVER)/www/documentation/index.md \
@@ -254,6 +270,7 @@ docs-drivercentral: preprocess $(VENV_STAMP)
 		mkdir -p "$(CURDIR)/dist/drivercentral/listing/$$(dirname "$$f")"; \
 		cp "$$f" "$(CURDIR)/dist/drivercentral/listing/$$f"; \
 	done
+endef
 
 docs-html: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
@@ -288,6 +305,7 @@ docs-pdf: $(VENV_STAMP)
 # squished .lua goes to source/ via the squishy Output path (see gen-squishy.lua),
 # so both subfolders are created up front. preprocess.py writes
 # build/<build>/.encrypted for a DriverCentral build or one it substituted a secret into.
+# Each oss package carries LICENSE, which preprocess.py lists in its build copy of driver.c4zproj.
 package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/c4z" "dist/$$build/source"; \
@@ -303,6 +321,7 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 			echo "$$build: encrypted; removed the plain-text dist/$$build/source"; \
 		fi; \
 		$(VENV_PY) tools/package.py check-encrypted "$$build" || exit 1; \
+		$(VENV_PY) tools/package.py check-license "$$build" || exit 1; \
 	done
 
 .PHONY: zip
@@ -359,7 +378,8 @@ verify-clean:
 # fail on a bare `luajit <file>` with "attempt to index global 'C4'". A test that
 # defines its own C4 still wins, since it assigns after the preload has run.
 # tools/test_*.py are stdlib unittest, run with python3 as preprocess.py is, so need no .venv.
-test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/test_*.py)
+# test/*.test.mjs are node:test suites, run only in a repo that has them; it pins .node-version.
+test: ## Run the Lua test suite (test/test_*.lua), the tools' tests (tools/test_*.py) and test/*.test.mjs
 	@found=0; \
 	for f in test/test_*.lua; do \
 		[ -e "$$f" ] || continue; \
@@ -374,6 +394,13 @@ test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/te
 		echo "==> $$f"; \
 		python3 "$$f" || exit 1; \
 	done
+	@set -- test/*.test.mjs; \
+	if [ -e "$$1" ]; then echo "==> node --test $$*"; node --test "$$@" || exit 1; fi
+
+.PHONY: next-tag
+next-tag: ## Print the next release tag, past every tag on GitHub (PRE=1 for the next -rcN)
+	@git fetch --tags --quiet || { echo "Error: couldn't fetch the tags from GitHub" >&2; exit 1; }
+	@git tag --list 'v*' | python3 tools/package.py next-tag $(if $(PRE),--pre-release)
 
 .PHONY: support-code
 support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
@@ -410,9 +437,9 @@ ifeq ($(DRIVERS),)
 build build-nodocs:
 	@echo "No drivers/*/driver.xml yet: nothing to build."
 else
-build: check-deps clean-build fmt preprocess gen-squishy update-xml docs package zip ## Full build
+build: check-distributions check-deps clean-build fmt preprocess gen-squishy update-xml docs package zip ## Full build
 
-build-nodocs: check-deps clean-build fmt preprocess gen-squishy update-xml package ## Build without docs
+build-nodocs: check-distributions check-deps clean-build fmt preprocess gen-squishy update-xml package ## Build without docs
 endif
 
 # ─── Clean ────────────────────────────────────────────────────────────────────

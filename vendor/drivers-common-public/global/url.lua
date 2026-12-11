@@ -10,8 +10,10 @@
 --   2. Metrics are removed, with SEND_SUCCESS_METRICS.
 --   3. ProcessResponse pcall-wraps JSON:decode. JSON.lua raises on a body it cannot
 --      parse, where upstream's json returned nil, so the callback never ran.
+--   4. MakeURL keeps a query key whose value is empty, as upstream URL 30 does, and a key
+--      with no "=" as an empty value. URL 29 raised on both, and URL 30 still raises on the second.
 --
--- test/test_url_json.lua covers 3.
+-- test/test_url_json.lua covers 3 and 4.
 
 COMMON_URL_VER = 29
 
@@ -104,7 +106,10 @@ function MakeURL(path, args, suppressDefaultArgs, appendToURL)
     if queryPart then
       args = args or {}
       for pair in string.gmatch(queryPart or "", "[^%&]+") do
-        local k, v = string.match(pair, "(.+)%=(.+)")
+        local k, v = string.match(pair, "(.+)%=(.*)")
+        if k == nil then
+          k, v = pair, ""
+        end
         if args[k] == nil then
           args[k] = v
         end

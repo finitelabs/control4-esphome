@@ -24,9 +24,22 @@ Subcommands:
       any build preprocess.py encrypted (build/<build>/.encrypted); passes any
       other build unchecked.
 
+  package.py check-license <build>
+      Exit 1 unless every .c4z in dist/<build>/c4z carries the license its
+      edition is under. An oss package holds LICENSE at its root, and its
+      driver.xml <copyright> names the AGPL. Any other build's package holds no
+      LICENSE and no text file that names the AGPL.
+
   package.py tag-version <tag>
       Print DRIVER_VERSION=YYYYMMDD from a vYYYYMMDD or vYYYYMMDD-suffix tag,
       for CI's $GITHUB_ENV. Exit 1 on any other tag.
+
+  package.py next-tag [--pre-release]
+      Read the repo's tags, one a line, and print the next release tag: today's
+      vYYYYMMDD, or the day after the highest tag when that is today or later.
+      The updater orders by the number alone, so every tag, pre-release or not,
+      takes a new one. With --pre-release the tag ends -rcN, N counting the
+      pre-releases since the last final.
 
   package.py check-pdfs <build>
       Exit 1 unless dist/<build>/docs holds at least one PDF.
@@ -48,6 +61,7 @@ Subcommands:
 import re
 import sys
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -140,6 +154,82 @@ def check_encrypted(build: str, folder: str = "") -> int:
     return 0
 
 
+AGPL_NAME = "GNU AGPL-3.0"
+# However a notice words it: GNU AGPL-3.0, AGPL v3, AGPLv3, GNU Affero General Public License.
+NAMES_AGPL = re.compile(r"\bAGPL|Affero General Public License", re.IGNORECASE)
+OSS_FIX = (
+    "The oss build is under the GNU AGPL-3.0, as the repo's LICENSE is. In each"
+    " drivers/*/driver.xml <copyright>, and in the copyright comment that starts each"
+    ' driver\'s www/documentation/index.md, put "Licensed under the GNU AGPL-3.0." in'
+    ' place of "All rights reserved." (CONTRIBUTING.md, Distributions).'
+)
+RESERVED_FIX = (
+    'A DriverCentral build turns "Licensed under the GNU AGPL-3.0." after "Copyright"'
+    ' into "All rights reserved.". Word each copyright notice that way, and keep any'
+    " other mention of the AGPL inside #ifdef OSS (CONTRIBUTING.md, Distributions)."
+)
+
+
+def agpl_problems(c4z: Path, zf: zipfile.ZipFile) -> list[str]:
+    problems = []
+    names = zf.namelist()
+    if "LICENSE" not in names:
+        problems.append(f"{c4z} has no LICENSE")
+    try:
+        xml = zf.read("driver.xml") if "driver.xml" in names else b""
+        notice = ElementTree.fromstring(xml).findtext("copyright") or ""
+    except ElementTree.ParseError:
+        notice = ""
+    if not NAMES_AGPL.search(notice):
+        problems.append(
+            f"{c4z}'s driver.xml <copyright> does not name the {AGPL_NAME}: {notice!r}"
+        )
+    return problems
+
+
+def reserved_problems(c4z: Path, zf: zipfile.ZipFile) -> list[str]:
+    """A LICENSE, or a text file that names the AGPL. Images and encrypted Lua aren't text."""
+    problems = []
+    for name in zf.namelist():
+        if name == "LICENSE":
+            problems.append(f"{c4z} holds a LICENSE")
+            continue
+        try:
+            text = zf.read(name).decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if NAMES_AGPL.search(text):
+            problems.append(f"{c4z}'s {name} names the AGPL")
+    return problems
+
+
+def check_license(build: str) -> int:
+    c4z_dir = Path("dist") / build / "c4z"
+    packages = sorted(c4z_dir.glob("*.c4z"))
+    if not packages:
+        print(f"Error: {c4z_dir} has no package to check", file=sys.stderr)
+        return 1
+    problems = []
+    for c4z in packages:
+        with zipfile.ZipFile(c4z) as zf:
+            if build == "oss":
+                problems += agpl_problems(c4z, zf)
+            else:
+                problems += reserved_problems(c4z, zf)
+    for problem in problems:
+        print(f"Error: {problem}", file=sys.stderr)
+    if problems:
+        print(OSS_FIX if build == "oss" else RESERVED_FIX, file=sys.stderr)
+        return 1
+    if build == "oss":
+        print(
+            f"{build}: {len(packages)} packages, each under the {AGPL_NAME} with its LICENSE"
+        )
+    else:
+        print(f"{build}: {len(packages)} packages, none naming the AGPL")
+    return 0
+
+
 TAG_VERSION = re.compile(
     r"v([0-9]{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))(?:-.+)?"
 )
@@ -155,6 +245,26 @@ def tag_version(tag: str) -> int:
         return 1
     print(f"DRIVER_VERSION={match.group(1)}")
     print(f"Stamping driver version {match.group(1)} from tag {tag}", file=sys.stderr)
+    return 0
+
+
+def next_tag(tags: list[str], today: date, pre_release: bool = False) -> int:
+    parsed = [
+        (int(m.group(1)), "-" in tag)
+        for tag, m in zip(tags, map(TAG_VERSION.fullmatch, tags))
+        if m
+    ]
+    taken = [number for number, _ in parsed]
+    version = int(today.strftime("%Y%m%d"))
+    if taken and max(taken) >= version:
+        latest = date(max(taken) // 10000, max(taken) // 100 % 100, max(taken) % 100)
+        version = int((latest + timedelta(days=1)).strftime("%Y%m%d"))
+    if pre_release:
+        final = max((number for number, pre in parsed if not pre), default=0)
+        candidates = sum(1 for number, pre in parsed if pre and number > final)
+        print(f"v{version}-rc{candidates + 1}")
+    else:
+        print(f"v{version}")
     return 0
 
 
@@ -263,8 +373,14 @@ def main() -> int:
         make_zip(Path(rest[0]).resolve(), rest[1:])
     elif cmd == "check-encrypted" and len(rest) in (1, 2):
         return check_encrypted(*rest)
+    elif cmd == "check-license" and len(rest) == 1:
+        return check_license(rest[0])
     elif cmd == "tag-version" and len(rest) == 1:
         return tag_version(rest[0])
+    elif cmd == "next-tag" and rest in ([], ["--pre-release"]):
+        return next_tag(
+            sys.stdin.read().split(), date.today(), rest == ["--pre-release"]
+        )
     elif cmd == "check-pdfs" and len(rest) == 1:
         return check_pdfs(rest[0])
     elif cmd == "check-size" and len(rest) == 1:

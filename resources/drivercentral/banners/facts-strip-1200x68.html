@@ -35,6 +35,7 @@
   const values = document.querySelectorAll('.value');
   document.fonts.ready.then(() => {
     for (let size = 22; document.querySelector('.strip').scrollWidth > 900 && size > 16; size--) values.forEach(v => v.style.fontSize = size + 'px');
+    document.body.dataset.ready = '1';
   });
 </script>
 </body></html>

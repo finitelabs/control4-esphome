@@ -44,8 +44,8 @@ local SENSITIVE_LAST_WORDS = {
 }
 
 --- Compound credential names, matched against the end of the key with every non-alphanumeric character stripped,
---- so "setupCode", "USER_CODES", "TP_SESSIONID" and "Encryption_Key" match while "passcode_type", "MaxPINCodeLength"
---- and "error_code" stay readable. A plural matches too.
+--- so "setupCode", "USER_CODES", "TP_SESSIONID", "Encryption_Key" and the controller's "ssl_key" match while
+--- "passcode_type", "MaxPINCodeLength" and "error_code" stay readable. A plural matches too.
 --- @type string[]
 local SENSITIVE_SUFFIXES = {
   "passcode",
@@ -56,6 +56,7 @@ local SENSITIVE_SUFFIXES = {
   "lockcode",
   "sessionid",
   "encryptionkey",
+  "sslkey",
 }
 
 --- Nouns that turn a generic fragment anywhere in the key into a credential.

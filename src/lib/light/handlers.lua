@@ -370,22 +370,18 @@ local function onProxy(light, strCommand, tParams)
   end
 end
 
---- Own the light's proxy binding and its Button Links.
+--- Own the light's proxy binding and its links. A light that driver.xml leaves no proxy surface for takes nothing
+--- on them.
 --- @param light Light
 function Handlers.register(light)
-  local profile = light.profile
-  RFP[profile.proxy] = function(idBinding, strCommand, tParams, _args)
+  local given = light.given
+  RFP[given.proxy] = function(idBinding, strCommand, tParams, _args)
     log:trace("RFP[%s] %s %s", idBinding, strCommand, tParams)
-    onProxy(light, strCommand, tParams or {})
-  end
-  if profile.loadGroups then
-    for command in pairs(GROUP_DRIVER) do
-      EC[command] = function(tParams)
-        onProxy(light, command, tParams or {})
-      end
+    if light:_load() then
+      onProxy(light, strCommand, tParams or {})
     end
   end
-  local links = profile.links
+  local links = given.links
   if not links then
     return
   end
@@ -393,7 +389,9 @@ function Handlers.register(light)
     local id = Buttons.link(links, button)
     RFP[id] = function(idBinding, strCommand, tParams, _args)
       log:trace("RFP[%s] %s", idBinding, strCommand)
-      if strCommand == "REQUEST_BUTTON_COLORS" then
+      if not light:_load() then
+        return
+      elseif strCommand == "REQUEST_BUTTON_COLORS" then
         -- A keypad button bound to this link asks for its colors here, and is answered here.
         light:ask(strCommand, tParams or {}, idBinding)
         return
@@ -404,7 +402,7 @@ function Handlers.register(light)
         return
       end
       if
-        profile.loadGroups
+        light.profile.loadGroups
         and light:toGroups("BUTTON_ACTION", { BUTTON_ID = tostring(button), ACTION = tostring(action) })
       then
         return
@@ -414,6 +412,16 @@ function Handlers.register(light)
         return
       end
       light:button(button, action, false)
+    end
+  end
+end
+
+--- Own the group driver commands of a light with load groups.
+--- @param light Light
+function Handlers.groupDriver(light)
+  for command in pairs(GROUP_DRIVER) do
+    EC[command] = function(tParams)
+      onProxy(light, command, tParams or {})
     end
   end
 end

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for tools/package.py's checks: check-encrypted, which `make package` runs on
-every build that must ship its Lua encrypted, check-sort-order, which `make check`
+every build that must ship its Lua encrypted, check-license, which it runs on every
+build, check-sort-order, which `make check`
 runs on every driver.xml, and the tag version and post-build checks CI runs.
 """
 
@@ -11,16 +12,19 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from package import (  # noqa: E402
     c4z_filename,
     check_encrypted,
+    check_license,
     check_pdfs,
     check_size,
     check_sort_order,
     check_version,
+    next_tag,
     tag_version,
 )
 
@@ -148,6 +152,107 @@ class CheckEncryptedTest(InTempDir):
         self.assertIn("release has no package to check", err)
 
 
+AGPL_LICENSE = "GNU AFFERO GENERAL PUBLIC LICENSE\n"
+
+
+def copyright_xml(notice):
+    return f"<devicedata><copyright>Copyright 2026 Probe. {notice}</copyright></devicedata>"
+
+
+AGPL_XML = copyright_xml("Licensed under the GNU AGPL-3.0.")
+RESERVED_XML = copyright_xml("All rights reserved.")
+
+
+class CheckLicenseTest(InTempDir):
+    def _check(self, build):
+        code, _, err = self._run(check_license, build)
+        return code, err
+
+    def test_an_oss_package_with_the_agpl_and_its_license_passes(self):
+        self._package("oss", {"driver.xml": AGPL_XML, "LICENSE": AGPL_LICENSE})
+        self.assertEqual(self._check("oss"), (0, ""))
+
+    def test_an_oss_package_without_its_license_fails(self):
+        self._package("oss", {"driver.xml": AGPL_XML})
+        code, err = self._check("oss")
+        self.assertEqual(code, 1)
+        self.assertIn("probe.c4z has no LICENSE", err)
+
+    def test_an_oss_package_whose_copyright_reserves_all_rights_fails(self):
+        self._package("oss", {"driver.xml": RESERVED_XML, "LICENSE": AGPL_LICENSE})
+        code, err = self._check("oss")
+        self.assertEqual(code, 1)
+        self.assertIn("<copyright> does not name the GNU AGPL-3.0", err)
+        self.assertIn(
+            'put "Licensed under the GNU AGPL-3.0." in place of "All rights reserved."',
+            err,
+        )
+
+    def test_an_oss_package_that_words_the_agpl_its_own_way_passes(self):
+        for notice in (
+            "Licensed under the GNU AGPL v3.",
+            "Licensed under the AGPLv3.",
+            "Licensed under the GNU Affero General Public License, version 3.",
+        ):
+            with self.subTest(notice=notice):
+                self._package(
+                    "oss",
+                    {"driver.xml": copyright_xml(notice), "LICENSE": AGPL_LICENSE},
+                )
+                self.assertEqual(self._check("oss"), (0, ""))
+
+    def test_a_driverCentral_package_that_reserves_all_rights_passes(self):
+        self._package(
+            "drivercentral",
+            {"driver.xml": RESERVED_XML, "www/documentation/index.md": "# Probe\n"},
+        )
+        self.assertEqual(self._check("drivercentral"), (0, ""))
+
+    def test_a_driverCentral_package_with_a_license_fails(self):
+        self._package(
+            "drivercentral", {"driver.xml": RESERVED_XML, "LICENSE": AGPL_LICENSE}
+        )
+        code, err = self._check("drivercentral")
+        self.assertEqual(code, 1)
+        self.assertIn("probe.c4z holds a LICENSE", err)
+
+    def test_a_driverCentral_package_whose_copyright_names_the_agpl_fails(self):
+        self._package("drivercentral", {"driver.xml": AGPL_XML})
+        code, err = self._check("drivercentral")
+        self.assertEqual(code, 1)
+        self.assertIn("probe.c4z's driver.xml names the AGPL", err)
+
+    def test_a_driverCentral_package_whose_docs_name_the_agpl_fails(self):
+        self._package(
+            "drivercentral",
+            {
+                "driver.xml": RESERVED_XML,
+                "www/documentation/index.html": "<!-- Copyright 2026 Probe. Licensed under the GNU AGPL-3.0. -->",
+            },
+        )
+        code, err = self._check("drivercentral")
+        self.assertEqual(code, 1)
+        self.assertIn("www/documentation/index.html names the AGPL", err)
+        self.assertIn("keep any other mention of the AGPL inside #ifdef OSS", err)
+
+    def test_a_driverCentral_package_with_agpl_in_binary_files_passes(self):
+        self._package(
+            "drivercentral",
+            {
+                "driver.xml": RESERVED_XML,
+                "driver.lua.encrypted": b"\xff\xfeAGPL\x80",
+                "www/icons/device_sm.png": b"\x89PNG\r\n\x1a\nagpl\xff",
+            },
+        )
+        self.assertEqual(self._check("drivercentral"), (0, ""))
+
+    def test_a_build_with_no_package_fails(self):
+        (Path("dist") / "oss" / "c4z").mkdir(parents=True)
+        code, err = self._check("oss")
+        self.assertEqual(code, 1)
+        self.assertIn("no package to check", err)
+
+
 class TagVersionTest(InTempDir):
     def test_a_date_tag_gives_its_date(self):
         self.assertEqual(
@@ -165,6 +270,7 @@ class TagVersionTest(InTempDir):
             "20261101",
             "v2026110",
             "v202611011",
+            "v2026110102",
             "v20261301",
             "v20261100",
             "v20261132",
@@ -176,6 +282,46 @@ class TagVersionTest(InTempDir):
                 code, out, err = self._run(tag_version, tag)
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn("is not vYYYYMMDD", err)
+
+
+class NextTagTest(InTempDir):
+    TODAY = date(2026, 12, 7)
+
+    def test_the_first_release_on_a_date_is_the_date(self):
+        tags = ["v20261204", "v20261130-rc1", "not-a-tag"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261207\n"))
+
+    def test_a_second_release_on_the_date_takes_the_next_day(self):
+        tags = ["v20261207", "v20261204"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261208\n"))
+
+    def test_a_pre_release_counts(self):
+        tags = ["v20261207-rc1"]
+        self.assertEqual(self._run(next_tag, tags, self.TODAY)[:2], (0, "v20261208\n"))
+
+    def test_a_pre_release_takes_the_next_date_and_rc1(self):
+        tags = ["v20261204"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261207-rc1\n")
+        )
+
+    def test_each_pre_release_takes_a_new_date_and_the_next_rc(self):
+        tags = ["v20261204", "v20261207-rc1"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261208-rc2\n")
+        )
+
+    def test_a_final_starts_the_rc_count_again(self):
+        tags = ["v20261206-rc1", "v20261207"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v20261208-rc1\n")
+        )
+
+    def test_the_next_day_crosses_a_month(self):
+        tags = ["v20261231"]
+        self.assertEqual(
+            self._run(next_tag, tags, date(2026, 12, 31))[:2], (0, "v20270101\n")
+        )
 
 
 class CheckPdfsTest(InTempDir):

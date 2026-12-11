@@ -312,11 +312,45 @@ function F.repoRoot()
   return root
 end
 
+--- The capabilities of a driver.xml, by name, as C4:GetCapabilityById answers them: an element's text, a nested
+--- element's inner XML, "" for an empty one.
+--- @param xml string
+--- @return table<string, string>
+function F.capabilities(xml)
+  local caps = {}
+  local body = xml:match("<capabilities>(.-)</capabilities>")
+  if not body then
+    return caps
+  end
+  local at = 1
+  while true do
+    local s, e, name, attrs = body:find("<([%w_]+)([^>]*)>", at)
+    if not s then
+      break
+    end
+    if attrs:sub(-1) == "/" then
+      caps[name] = ""
+      at = e + 1
+    else
+      local close, closeEnd = body:find("</" .. name .. ">", e + 1, true)
+      if not close then
+        break
+      end
+      caps[name] = body:sub(e + 1, close - 1)
+      at = closeEnd + 1
+    end
+  end
+  return caps
+end
+
 --- Answer the driver config reads the shim leaves out, minimum_os_version and version, from a
 --- driver.xml, as Director answers them from the driver's own, and run the driver on the OS it asks for.
+--- C4:GetCapabilityById answers its capabilities.
 --- @param xml string
 --- @return fun() restore Puts the shim's answer back.
 function F.answerConfig(xml)
+  local priorCaps = ShimCapabilities()
+  ShimSetCapabilities(F.capabilities(xml))
   local prior = C4.GetDriverConfigInfo
   function C4:GetDriverConfigInfo(section)
     if section == "minimum_os_version" or section == "version" then
@@ -339,6 +373,7 @@ function F.answerConfig(xml)
   return function()
     C4.GetDriverConfigInfo = prior
     C4.GetVersionInfo = priorVersion
+    ShimSetCapabilities(priorCaps)
   end
 end
 

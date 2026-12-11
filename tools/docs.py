@@ -399,7 +399,7 @@ def _drivercentral_html(md: str) -> str:
     return re.sub(r'<a href="(?![a-z]+:)[^"]*">(.*?)</a>', r"\1", html)
 
 
-_RELEASE_RE = re.compile(r"^## v\d{8}\b", re.M)
+_RELEASE_RE = re.compile(r"^## v\d{8}(?:\d{2})?\b", re.M)
 
 
 def revisions(input_path: Path, output_path: Path) -> None:

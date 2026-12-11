@@ -277,6 +277,16 @@ do
   T.eq("another method is a custom request", last().method, "PATCH")
 end
 
+T.section("rawBody hands back a JSON answer as it came")
+do
+  local json = '{"brightness":null,"modes":[],"attributes":{}}'
+  serve({ { code = 200, headers = { ["Content-Type"] = "application/json" }, chunks = { json } } })
+  local r = get(URL, { rawBody = true })
+  T.eq("the body is the answer's bytes", r.value.body, json)
+  T.truthy("taken from its chunks, since urlDo decodes", last().hooks.chunk)
+  T.eq("rawBody isn't passed to the controller", last().options.rawBody, nil)
+end
+
 T.section("maxRedirects follows a redirect the controller hands back")
 do
   local base = "https://example.invalid/pictures/"
