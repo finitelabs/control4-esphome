@@ -2427,7 +2427,6 @@ function Navigator:back()
     return
   end
   if top == "rooms" and self:buildingsPage() ~= nil then
-    -- As on Control4's touchscreens, back from a building's rooms is the list of buildings.
     self.stack[#self.stack], self.offsets = "buildings", {}
     self:refresh()
     return
