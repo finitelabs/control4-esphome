@@ -1709,7 +1709,7 @@ T.eq("a panel coming back is not given the last cue again", cues[#cues], "")
 -- Return to Room takes a panel moved to another room back to its own once it is left untouched. The panel times
 -- it as it times its screen saver: the driver gives it the wait with each page while the panel shows another
 -- room, and the panel asks to go back once it has been left untouched that long. These run the whole driver,
--- with rooms that have nothing in them.
+-- with rooms whose variables are empty.
 do
   local F = require("c4_fixtures")
   local ESPHOME_BINDING = 5001
@@ -1855,6 +1855,9 @@ do
   moveToKitchen()
   moveHome()
   T.eq("the panel is given no wait", wait(), nil)
+  imports = 0
+  action("return")
+  T.eq("asked to go back after, it stays", imports, 0)
 
   T.section("Return to Room: Room, set while the panel is moved")
   moveToKitchen()

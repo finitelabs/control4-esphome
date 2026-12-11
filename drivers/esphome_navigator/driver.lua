@@ -174,7 +174,7 @@ local function updateReturn()
 end
 
 navigator:onMove(function(room)
-  movedTo = room
+  movedTo = room ~= ownRoomId() and room or nil
   watchRoom()
   requestImports()
   updateReturn()
