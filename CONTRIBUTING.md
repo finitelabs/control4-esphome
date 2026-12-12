@@ -303,10 +303,10 @@ Revisions tab, every released `CHANGELOG.md` section as the DriverCentral build
 shows it. The product card, the banners and the listing photos are copied from
 `resources/drivercentral/`. A tag build's drivercentral CI artifact is the whole
 upload. `make dc-release` downloads the newest release's into
-`dist/release/<tag>/`, or another's with `TAG=v20261111`, and stops if any
-`.c4z` in it is not encrypted. It needs the GitHub CLI, signed in. When the
-artifact has expired, run the Build workflow on the tag again from the Actions
-tab.
+`dist/release/<tag>/`, or another's with `TAG=v20261111`, from the Build run of
+the tag's push, or of a manual run on the tag, and stops if any `.c4z` in it is
+not encrypted. It needs the GitHub CLI, signed in. When the artifact has
+expired, run the Build workflow on the tag again from the Actions tab.
 
 While `description.md` still has `FACTS-STRIP-URL` for the facts strip,
 `description.html` leaves the strip out and the build prints a warning. Upload
@@ -728,10 +728,11 @@ Monitoring. A driver's own go in the copier answer `extra_build_secrets`
 a single line.
 
 A name with no value builds as an empty string with a warning, so a pull request
-from a fork, which gets no secrets, still builds. A tag build sets
-`REQUIRE_SECRETS`, and a missing value fails it when the distribution it builds
-holds that name's placeholder, so a release never ships without the secrets its
-code reads. The build log says only whether each name was set.
+from a fork, which gets no secrets, still builds. A Dependabot pull request gets
+none either, whoever pushes to it. A tag build sets `REQUIRE_SECRETS`, and a
+missing value fails it when the distribution it builds holds that name's
+placeholder, so a release never ships without the secrets its code reads. The
+build log says only whether each name was set.
 
 When a build substitutes any placeholder, every driver in it is packaged
 encrypted (`encryption="2"` on its `<script>`, set in the build copy of

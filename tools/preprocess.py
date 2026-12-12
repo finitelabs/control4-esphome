@@ -657,8 +657,10 @@ def resolve_build_secrets(repo_root: Path, build_dir: Path) -> dict[str, str]:
     return secrets
 
 
-# A secret the Build workflow passes: `NAME: ${{ secrets.NAME }}`.
-WORKFLOW_SECRET = re.compile(r"\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+# A secret the Build workflow passes: `NAME: ${{ ... && secrets.NAME || '' }}`.
+WORKFLOW_SECRET = re.compile(
+    r"\$\{\{[^}]*?\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)[^}]*\}\}"
+)
 
 
 def check_build_secrets(repo_root: Path) -> int:
