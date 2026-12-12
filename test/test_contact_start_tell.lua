@@ -104,7 +104,7 @@ local OPEN, CLOSED = { position = 1.0 }, { position = 0.0 }
 --- Discover a cover and return its entity and its Open and Closed contact bindings.
 local function newCover(CoverEntity)
   local cover = CoverEntity:new(client)
-  local entity = { key = 960, ref = "960", name = "Garage", supports_stop = true }
+  local entity = { key = 960, ref = "960", name = "Garage", device_class = "garage", supports_stop = true }
   cover:discovered(entity)
   local open = bindings:getDynamicBinding(CoverEntity.TYPE, "cover_open_" .. entity.ref).bindingId
   local closed = bindings:getDynamicBinding(CoverEntity.TYPE, "cover_closed_" .. entity.ref).bindingId

@@ -8,18 +8,18 @@ ESPHome.*
 Integrate [ESPHome-based devices](https://devices.esphome.io/) into Control4.
 ESPHome is an open-source system that turns common microcontrollers into smart
 home devices through simple YAML configuration. This driver connects to each
-ESPHome device on your local network and brings its lights, fans, locks, climate
-controls, switches, sensors and buttons into Control4, with no cloud service in
-between. An ESPHome device can also serve as a Bluetooth proxy, so Bluetooth
-devices near it join the project too.
+ESPHome device on your local network and brings its lights, fans, locks, shades,
+climate controls, switches, sensors and buttons into Control4, with no cloud
+service in between. An ESPHome device can also serve as a Bluetooth proxy, so
+Bluetooth devices near it join the project too.
 
 ## Features
 
 - Local control over your network, with no cloud service, encrypted when the
   device has an encryption key
 - Real-time updates from every supported entity on the device
-- Lights, fans, locks, climate and water heaters as native Control4 devices
-  through the included sub-drivers
+- Lights, fans, locks, shades, climate and water heaters as native Control4
+  devices through the included sub-drivers
 - Switches and covers as Control4 relays, and binary sensors as contact sensors
 - Device events as keypad buttons that drive loads, with a light on the device
   as the button's LED
@@ -32,14 +32,15 @@ devices near it join the project too.
 ### ESPHome
 
 Add one for each ESPHome device. It connects to the device and brings in its
-switches, covers, sensors, buttons and events, and its light, fan, lock and
-climate entities bind to the drivers below.
+switches, covers, sensors, buttons and events, and its light, fan, lock, cover
+and climate entities bind to the drivers below.
 
-### ESPHome Light, Fan, Lock and Climate
+### ESPHome Light, Fan, Lock, Blind and Climate
 
-A native Control4 light, fan, lock or thermostat for one of the device's
-entities, bound to the ESPHome driver. ESPHome Climate also covers water
-heaters.
+A native Control4 light, fan, lock, shade or thermostat for one of the device's
+entities, bound to the ESPHome driver. ESPHome Blind takes covers other than
+garage doors, gates and doors, with tilt for covers with slats. ESPHome Climate
+also covers water heaters.
 
 ### ESPHome Bluetooth Coordinator
 

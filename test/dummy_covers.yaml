@@ -1,0 +1,76 @@
+# Host-mode ESPHome mock for the ESPHome Blind driver.
+#
+# Four covers, one for each way a cover reaches Control4:
+#   - Shade        time-based travel with an assumed state, as esphome-somfy's Somfy RTS covers
+#                  move: a level by timing, a stop, intermediate positions while moving
+#   - Tilt Blind   a position and a tilt, both taken at once (a template cover)
+#   - Awning       open, close and stop with no position (a template cover)
+#   - Garage Door  device class garage: keeps its relays and contacts and gets no blind connection
+#
+# Usage:
+#   esphome compile test/dummy_covers.yaml
+#   .esphome/build/dummy-covers/.pioenvs/dummy-covers/program
+
+esphome:
+  name: dummy-covers
+  friendly_name: Dummy Covers
+
+host:
+
+logger:
+  level: DEBUG
+
+api:
+  port: 6056
+
+cover:
+  - platform: time_based
+    name: Shade
+    open_action:
+      - logger.log: "Shade: up"
+    close_action:
+      - logger.log: "Shade: down"
+    stop_action:
+      - logger.log: "Shade: stop"
+    open_duration: 20s
+    close_duration: 18s
+
+  - platform: template
+    name: Tilt Blind
+    optimistic: true
+    has_position: true
+    position_action:
+      - logger.log:
+          format: "Tilt Blind: position %.2f"
+          args: [pos]
+    tilt_action:
+      - logger.log:
+          format: "Tilt Blind: tilt %.2f"
+          args: [tilt]
+    open_action:
+      - logger.log: "Tilt Blind: open"
+    close_action:
+      - logger.log: "Tilt Blind: close"
+    stop_action:
+      - logger.log: "Tilt Blind: stop"
+
+  - platform: template
+    name: Awning
+    optimistic: true
+    open_action:
+      - logger.log: "Awning: open"
+    close_action:
+      - logger.log: "Awning: close"
+    stop_action:
+      - logger.log: "Awning: stop"
+
+  - platform: template
+    name: Garage Door
+    device_class: garage
+    optimistic: true
+    open_action:
+      - logger.log: "Garage Door: open"
+    close_action:
+      - logger.log: "Garage Door: close"
+    stop_action:
+      - logger.log: "Garage Door: stop"
