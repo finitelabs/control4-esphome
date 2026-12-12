@@ -411,7 +411,9 @@ dc-release: ## Download a release's DriverCentral upload into dist/release/<tag>
 	@tag="$(TAG)"; \
 	[ -n "$$tag" ] || tag=$$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty'); \
 	[ -n "$$tag" ] || { echo "Error: no release found; pass TAG=v<date>" >&2; exit 1; }; \
-	run=$$(gh run list --workflow build.yml --branch "$$tag" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'); \
+	sha=$$(gh api "repos/{owner}/{repo}/commits/$$tag" --jq .sha) || { echo "Error: no commit for $$tag" >&2; exit 1; }; \
+	run=$$(gh run list --workflow build.yml --branch "$$tag" --commit "$$sha" --status success --limit 20 --json databaseId,event \
+		--jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0].databaseId // empty'); \
 	[ -n "$$run" ] || { echo "Error: $$tag has no successful Build run yet" >&2; exit 1; }; \
 	out="dist/release/$$tag"; rm -rf "$$out"; mkdir -p "$$out"; \
 	gh run download "$$run" --name drivercentral --dir "$$out" || { \

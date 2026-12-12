@@ -32,7 +32,7 @@ jobs:
         run: python3 tools/package.py tag-version "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
       - name: Setup Lua
-        uses: leafo/gh-actions-lua@v12
+        uses: leafo/gh-actions-lua@8c9e175e7a3d77e21f809eefbee34a19b858641b # v12.0.0
         with:
           luaVersion: 'luajit-2.1'
 
@@ -48,10 +48,16 @@ jobs:
           node-version-file: .node-version
 
       # Pinned: a new StyLua release can reformat committed Lua with no change in the repo.
+      # A version bump takes both zips' sha256 sums from the release page.
       - name: Setup stylua
         run: |
+          case "$(uname -m)" in
+            x86_64) sum=a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895 ;;
+            aarch64) sum=8e67539e5fdf7a81cd03cf592b0df18d3bb96ee17a5ea5d9bf67b86387b903b0 ;;
+          esac
           curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/stylua.zip" \
             "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-$(uname -m).zip"
+          echo "${sum:-unknown}  $RUNNER_TEMP/stylua.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/stylua.zip" -d "$RUNNER_TEMP/stylua"
           echo "$RUNNER_TEMP/stylua" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/stylua/stylua" --version
@@ -82,19 +88,21 @@ jobs:
       - name: Test
         run: make test
 
-      # Each build secret by name, so make build sees no other secret (CONTRIBUTING.md, Build Secrets).
+      # Each build secret by name, so make build sees no other secret, and none on a Dependabot PR,
+      # whoever pushed to it (CONTRIBUTING.md, Build Secrets).
       - name: Build
+        id: build
         # Pass the tag version on make's command line so it takes precedence over Makefile.local.
         run: make build ${DRIVER_VERSION:+DRIVER_VERSION="$DRIVER_VERSION"}
         env:
           REQUIRE_SECRETS: ${{ github.ref_type == 'tag' && '1' || '' }}
-          SUPPORT_CODE_SECRET: ${{ secrets.SUPPORT_CODE_SECRET }}
-          SUPPORT_PHONE: ${{ secrets.SUPPORT_PHONE }}
-          SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
-          INFLUXDB_URL: ${{ secrets.INFLUXDB_URL }}
-          INFLUXDB_TOKEN: ${{ secrets.INFLUXDB_TOKEN }}
-          INFLUXDB_METRICS_DB: ${{ secrets.INFLUXDB_METRICS_DB }}
-          INFLUXDB_LOGS_DB: ${{ secrets.INFLUXDB_LOGS_DB }}
+          SUPPORT_CODE_SECRET: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.SUPPORT_CODE_SECRET || '' }}
+          SUPPORT_PHONE: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.SUPPORT_PHONE || '' }}
+          SUPPORT_EMAIL: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.SUPPORT_EMAIL || '' }}
+          INFLUXDB_URL: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.INFLUXDB_URL || '' }}
+          INFLUXDB_TOKEN: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.INFLUXDB_TOKEN || '' }}
+          INFLUXDB_METRICS_DB: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.INFLUXDB_METRICS_DB || '' }}
+          INFLUXDB_LOGS_DB: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.INFLUXDB_LOGS_DB || '' }}
 
       - name: Verify the build
         run: make verify ${DRIVER_VERSION:+DRIVER_VERSION="$DRIVER_VERSION"}
@@ -103,9 +111,10 @@ jobs:
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
       # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
       # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
-      # that made nothing, so skipping an absent one hides no broken build.
+      # that made nothing, so skipping an absent one hides no broken build. Only a finished make build uploads:
+      # packaging removes an encrypted build's plain-text source/ at its end.
       - name: Upload drivercentral artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/drivercentral/**') != ''
+        if: always() && steps.build.outcome == 'success' && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/drivercentral/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: drivercentral
@@ -117,9 +126,10 @@ jobs:
       # A public repo's Actions storage is free, so a PR build keeps 3 days and the rest 14, the most the organization allows.
       # A repo with no driver yet builds nothing to upload, and one that narrows DISTRIBUTIONS in Makefile.local
       # doesn't build this distribution at all. make verify has already failed any distribution the Makefile builds
-      # that made nothing, so skipping an absent one hides no broken build.
+      # that made nothing, so skipping an absent one hides no broken build. Only a finished make build uploads:
+      # packaging removes an encrypted build's plain-text source/ at its end.
       - name: Upload oss artifacts
-        if: always() && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/oss/**') != ''
+        if: always() && steps.build.outcome == 'success' && hashFiles('drivers/*/driver.xml') != '' && hashFiles('dist/oss/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: oss
