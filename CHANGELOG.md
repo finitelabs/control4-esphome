@@ -26,7 +26,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   shade with its level, open, close and stop, and its tilt for covers with
   slats. Garage doors, gates and doors keep only their relays and contacts.
 - Added a Somfy RTS Configuration Guide for Somfy shades driven by an ESP32 with
-  a CC1101 radio.
+  a 433 MHz radio.
 
 ### Fixed
 

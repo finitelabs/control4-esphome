@@ -871,8 +871,8 @@ entities:
 
 # <span style="color:#17BCF2">Somfy RTS Configuration Guide</span>
 
-This guide sets up Somfy RTS shades through an ESP32 with a 433 MHz CC1101
-radio, running the open-source
+This guide sets up Somfy RTS shades through an ESP32 with a 433 MHz radio,
+running the open-source
 [esphome-somfy](https://github.com/solidifiedco/esphome-somfy) component, and
 shows them in Control4 as shades with the ESPHome Blind driver. Each shade in
 the device's configuration acts as its own Somfy remote. The same Control4 steps
@@ -882,8 +882,11 @@ apply to any ESPHome cover that is not a garage door, gate or door.
 
 - An ESP32 on the ESP-IDF framework. Wired Ethernet with PoE is the most
   reliable choice for a device in a wall or ceiling.
-- A CC1101 module on the ESP32's SPI bus, with its GDO0 pin as the transmitter
-  and its GDO2 pin as the receiver.
+- A radio that transmits OOK at 433.42 MHz, such as a CC1101 or an SX1278
+  (AI-Thinker RA-02). A receiver is optional: it lets Control4 follow the
+  shade's own remote. The example below uses a CC1101 on the SPI bus, with its
+  GDO0 pin as the transmitter and its GDO2 pin as the receiver; another radio
+  takes its own ESPHome component in place of `cc1101`.
 - An antenna made for 433 MHz. A 2.4 GHz Wi-Fi antenna will not reach the
   motors.
 
@@ -945,6 +948,10 @@ text_sensor:
   - platform: template
     id: last_remote
     name: "Last Detected Remote"
+  - platform: template
+    id: living_room_rolling_code
+    name: "Living Room Shade Rolling Code"
+    entity_category: diagnostic
 
 cover:
   - platform: somfy
@@ -953,6 +960,7 @@ cover:
     open_duration: 22s
     close_duration: 20s
     prog_button: living_room_pair
+    rolling_code_sensor: living_room_rolling_code
     allowed_remotes: [] # physical remotes, see below
 ```
 
@@ -960,8 +968,10 @@ Time `open_duration` and `close_duration` with a stopwatch from one end to the
 other: the shade's level in Control4 is worked out from them.
 
 > **Note:** Each shade's rolling code is kept in the ESP32's flash. Updates and
-> reflashing keep it, but erasing the flash loses it, and every shade must then
-> be paired again.
+> reflashing keep it. Before erasing the flash or replacing the device, note
+> each shade's `Rolling Code` sensor, then set that shade's
+> `initial_rolling_code` to it in the new configuration, keeping the same
+> `remote_code`: the shade answers without being paired again.
 
 ## Pairing a Shade
 
@@ -977,9 +987,9 @@ Do this once per shade, at the shade, with its existing Somfy remote:
 With a receiver configured, a press on a physical remote listed in a shade's
 `allowed_remotes` keeps its level in Control4 up to date:
 
-1. Press a button on the remote and read its address from the
-   `Last Detected Remote` variable on the ESPHome driver: the first of its three
-   values.
+1. Press a button on the remote and read its address from
+   `Last Detected Remote`, on the device's web page or as a variable on the
+   ESPHome driver: the first of its three values.
 1. Add it to the shade's `allowed_remotes` and update the device.
 
 A press on a remote that isn't listed moves the shade without Control4 knowing,
@@ -996,6 +1006,11 @@ A stop is sent only while the shade is moving. Somfy RTS has no stop command:
 the component sends the remote's "My" button, which on a still shade would send
 it to its favorite position. The favorite position itself is not offered in
 Control4.
+
+> **Tip:** For a favorite position, use Control4 instead: a level in
+> programming, a scene or a keypad button. Clearing the favorite position from
+> the motor's memory with its remote keeps the remote's My button from moving
+> the shade somewhere Control4 doesn't expect.
 
 # <span style="color:#17BCF2">Bluetooth Proxy Configuration Guide</span>
 
