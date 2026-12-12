@@ -5,8 +5,12 @@ local entityValues = require("esphome.entity_values")
 local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
 local StateTell = require("esphome.state_tell")
+local BlindAdapter = require("esphome.blind_adapter")
 
 local told = StateTell:new("CoverContactStates")
+
+-- Blind connection keys start so; the cover's relays and contacts share its namespace.
+local BLIND_KEY_PREFIX = "blind_"
 
 --- Trigger relays told they read open this load, by binding ID.
 --- @type table<number, boolean>
@@ -184,6 +188,52 @@ function CoverEntity:discovered(entity)
       SendToProxy(triggerId, "STATE_OPENED", {}, "NOTIFY")
     end
   end
+
+  if BlindAdapter.isBlind(entity) then
+    self:addBlindBinding(entity, BLIND_KEY_PREFIX .. entity.ref, entity.name .. " Blind")
+    if toboolean(entity.supports_tilt) then
+      self:addBlindBinding(entity, BLIND_KEY_PREFIX .. "tilt_" .. entity.ref, entity.name .. " Tilt")
+    end
+  end
+end
+
+--- Add a connection an ESPHome Blind binds to, for the cover's lift or its tilt, and take what that driver sends.
+--- @param entity table<string, any> The entity data received from the ESPHome client.
+--- @param key string The binding's key.
+--- @param name string The connection's name.
+--- @return void
+function CoverEntity:addBlindBinding(entity, key, name)
+  local bindingId =
+    assert(bindings:getOrAddDynamicBinding(self.TYPE, key, "PROXY", true, name, BlindAdapter.CLASS)).bindingId
+  RFP[bindingId] = function(idBinding, strCommand, tParams, args)
+    log:trace("RFP idBinding=%s strCommand=%s tParams=%s args=%s", idBinding, strCommand, tParams, args)
+    if strCommand == "REFRESH_STATE" then
+      RefreshState(idBinding)
+    elseif strCommand == "ENTITY_COMMAND" then
+      local body = DeserializeSafe(Select(tParams, "body")) or {}
+      body.key = entity.key
+      body.device_id = entity.device_id
+      self.client:callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.cover_command, body):next(function()
+        log:debug("Command %s sent to %s", body, ESPHomeClient.describeEntity(entity))
+      end, function(error)
+        log:error("An error occurred sending command %s to %s; %s", body, ESPHomeClient.describeEntity(entity), error)
+      end)
+    end
+  end
+  OBC[bindingId] = RefreshStatus
+end
+
+--- Tell each ESPHome Blind that the ESPHome device has disconnected; the relays and contacts are not told.
+--- @param suspended? boolean The driver dropped the connection itself, at a lapse or to resubscribe the device
+--- logs: the device was not lost.
+--- @return void
+function CoverEntity:disconnected(suspended)
+  log:trace("CoverEntity:disconnected(%s)", suspended)
+  for key, binding in pairs(bindings:getDynamicBindings(self.TYPE)) do
+    if key:sub(1, #BLIND_KEY_PREFIX) == BLIND_KEY_PREFIX then
+      SendToProxy(binding.bindingId, "UPDATE_DISCONNECT", { suspended = suspended or nil }, "NOTIFY")
+    end
+  end
 end
 
 --- Handle updates to the cover entity state.
@@ -233,6 +283,18 @@ function CoverEntity:updated(entity, state)
     local coverClosedState = coverClosed and "CLOSED" or "OPENED"
     entityValues.update(entity.name .. " Closed", coverClosedState)
     told:tell("closed_" .. entity.ref, coverClosedBinding.bindingId, coverClosedState)
+  end
+
+  for aspect, key in pairs({ lift = BLIND_KEY_PREFIX .. entity.ref, tilt = BLIND_KEY_PREFIX .. "tilt_" .. entity.ref }) do
+    local blindBinding = bindings:getDynamicBinding(self.TYPE, key)
+    local takes = BlindAdapter.isBlind(entity) and (aspect == "lift" or entity.supports_tilt)
+    if blindBinding ~= nil and takes then
+      SendToProxy(blindBinding.bindingId, "UPDATE_STATE", {
+        entity = SerializeSafe(entity),
+        state = SerializeSafe(state),
+        aspect = aspect,
+      }, "NOTIFY")
+    end
   end
 end
 

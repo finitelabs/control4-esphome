@@ -20,6 +20,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added the ESPHome Blind driver, which shows an ESPHome cover as a Control4
+  shade with its level, open, close and stop, and its tilt for covers with
+  slats. Garage doors, gates and doors keep only their relays and contacts.
+- Added a Somfy RTS Configuration Guide for Somfy shades driven by an ESP32 with
+  a CC1101 radio.
+
 ### Fixed
 
 - Fixed an ESPHome thermostat set to Celsius in a Fahrenheit project switching

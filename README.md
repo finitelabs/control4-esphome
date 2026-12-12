@@ -38,6 +38,7 @@ ESPHome devices directly from your Control4 system.
   - [Programming Reference](#programming-reference)
 - [Configuration Guides](#configuration-guides)
   - [Garage Door Configuration Guide](#garage-door-configuration-guide)
+  - [Somfy RTS Configuration Guide](#somfy-rts-configuration-guide)
   - [Bluetooth Proxy Configuration Guide](#bluetooth-proxy-configuration-guide)
 - [Support](#support)
 - [Changelog](#changelog)
@@ -162,13 +163,14 @@ See the individual sub-driver documentation for device-specific details.
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
 
-1. To control climate, lights, fans, locks, and/or water heaters, use the
+1. To control climate, lights, fans, locks, shades and/or water heaters, use the
    "Search" tab to find the "ESPHome Climate", "ESPHome Light", "ESPHome Fan",
-   and/or "ESPHome Lock" driver. For fans, choose the speed variant that matches
-   your fan (e.g., "ESPHome Fan (3 Speed)"). Water heater entities use the
-   "ESPHome Climate" driver. Add one driver instance for each exposed entity in
-   your project. In the "Connections" tab, select the "ESPHome" driver and bind
-   the entities to the newly added drivers.
+   "ESPHome Lock" and/or "ESPHome Blind" driver. For fans, choose the speed
+   variant that matches your fan (e.g., "ESPHome Fan (3 Speed)"). Water heater
+   entities use the "ESPHome Climate" driver, and covers other than garage
+   doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
+   instance for each exposed entity in your project. In the "Connections" tab,
+   select the "ESPHome" driver and bind the entities to the newly added drivers.
 
 ## Driver Setup
 
@@ -468,8 +470,8 @@ the matching read-only Device Info properties.
 > **Tip:** Every sub-driver publishes its own `Connected` variable too, tracking
 > the entity it is bound to. Use it in Programming to drive a custom Navigator
 > element, send a notification, or trigger anything else when a device drops
-> off. Thermostats, lights and fans additionally report their connection state
-> to their proxy, so Navigator greys them out on its own.
+> off. Thermostats, lights, fans and shades additionally report their connection
+> state to their proxy, so Navigator greys them out on its own.
 
 ### Variables by Entity Type
 
@@ -511,6 +513,7 @@ offline, or a date or time in another format, goes back to the device's value.
 | Switch        | `RELAY`                         | Control via Relay proxy                                           |
 | Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                        |
 | Cover         | `RELAY`                         | Open/close/stop control relays                                    |
+| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver [\*\*\*](#cover-blind-note)      |
 | Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                            |
 | Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices             |
 | Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver [\*\*](#climate-services-note) |
@@ -530,6 +533,12 @@ offline, or a date or time in another format, goes back to the device's value.
 > **Note:** Water Heater entities share the `ESPHOME_CLIMATE` binding class and
 > are controlled via the ESPHome Climate sub-driver. Device modes (such as Eco,
 > Heat Pump, Gas) are exposed as presets.
+
+<a id="cover-blind-note"></a>
+
+> \*\*\* **Covers as shades:** A cover that is not a garage door, gate or door
+> gets a `{name} Blind` connection for an ESPHome Blind, and one with tilt also
+> gets a `{name} Tilt` connection. Its relays and contacts stay as they are.
 
 <a id="climate-services-note"></a>
 
@@ -594,7 +603,9 @@ Garage Door Opener.
 The driver names the relay and contact bindings after the cover entity, so the
 labels in Composer Pro depend on the device. ratgdo names its cover "Door", so
 you will see "Open Door" and "Door Closed". konnected defaults to "Garage Door".
-Substitute your device's cover name throughout this guide.
+Substitute your device's cover name throughout this guide. For a shade, blind or
+curtain, bind an ESPHome Blind instead; see the
+[Somfy RTS Configuration Guide](#somfy-rts-configuration-guide).
 
 ## Add Relay Controller Driver
 
@@ -701,6 +712,134 @@ entities:
 - ratgdo: https://ratgdo.github.io/esphome-ratgdo/webui_documentation.html
 - konnected:
   https://support.konnected.io/esphome-on-the-konnected-garage-door-opener
+
+# <span style="color:#17BCF2">Somfy RTS Configuration Guide</span>
+
+This guide sets up Somfy RTS shades through an ESP32 with a 433 MHz CC1101
+radio, running the open-source
+[esphome-somfy](https://github.com/solidifiedco/esphome-somfy) component, and
+shows them in Control4 as shades with the ESPHome Blind driver. Each shade in
+the device's configuration acts as its own Somfy remote. The same Control4 steps
+apply to any ESPHome cover that is not a garage door, gate or door.
+
+## Hardware
+
+- An ESP32 on the ESP-IDF framework. Wired Ethernet with PoE is the most
+  reliable choice for a device in a wall or ceiling.
+- A CC1101 module on the ESP32's SPI bus, with its GDO0 pin as the transmitter
+  and its GDO2 pin as the receiver.
+- An antenna made for 433 MHz. A 2.4 GHz Wi-Fi antenna will not reach the
+  motors.
+
+## Device Configuration
+
+ESPHome 2026.10 or later. Set the pins to your board's wiring; each shade gets a
+unique `remote_code` and the time it takes to open and to close:
+
+```yaml
+esp32:
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://solidifiedco/esphome-somfy
+
+web_server: # for pairing from the device's web page
+
+spi:
+  clk_pin: GPIOXX
+  mosi_pin: GPIOXX
+  miso_pin: GPIOXX
+
+cc1101:
+  frequency: 433.42MHz
+  cs_pin: GPIOXX
+
+remote_transmitter:
+  id: rts_tx
+  pin: GPIOXX # CC1101 GDO0
+  carrier_duty_percent: 100%
+  non_blocking: true
+  on_transmit:
+    then:
+      - cc1101.begin_tx
+  on_complete:
+    then:
+      - cc1101.begin_rx
+
+remote_receiver:
+  id: rts_rx
+  pin: GPIOXX # CC1101 GDO2
+  tolerance: 50%
+  filter: 250us
+  idle: 10ms
+  buffer_size: 2kb
+
+somfy:
+  remote_transmitter: rts_tx
+  remote_receiver: rts_rx
+  detected_remote: last_remote
+
+button:
+  - platform: template
+    id: living_room_pair
+    name: "Living Room Shade Pair"
+
+text_sensor:
+  - platform: template
+    id: last_remote
+    name: "Last Detected Remote"
+
+cover:
+  - platform: somfy
+    name: "Living Room Shade"
+    remote_code: 0x1A2B01
+    open_duration: 22s
+    close_duration: 20s
+    prog_button: living_room_pair
+    allowed_remotes: [] # physical remotes, see below
+```
+
+Time `open_duration` and `close_duration` with a stopwatch from one end to the
+other: the shade's level in Control4 is worked out from them.
+
+> **Note:** Each shade's rolling code is kept in the ESP32's flash. Updates and
+> reflashing keep it, but erasing the flash loses it, and every shade must then
+> be paired again.
+
+## Pairing a Shade
+
+Do this once per shade, at the shade, with its existing Somfy remote:
+
+1. Hold the remote's PROG button until the shade jogs up and down.
+1. Press the shade's Pair button: on the device's web page, or with the ESPHome
+   driver's `Press Button` command in programming.
+1. The shade jogs again to confirm. It now answers to the ESP32.
+
+## Following the Shade's Own Remote
+
+With a receiver configured, a press on a physical remote listed in a shade's
+`allowed_remotes` keeps its level in Control4 up to date:
+
+1. Press a button on the remote and read its address from the
+   `Last Detected Remote` variable on the ESPHome driver: the first of its three
+   values.
+1. Add it to the shade's `allowed_remotes` and update the device.
+
+A press on a remote that isn't listed moves the shade without Control4 knowing,
+until the next full open or close.
+
+## Composer Pro
+
+1. Add an ESPHome Blind driver to the shade's room.
+1. Bind its `ESPHome Blind` connection to the shade's `{cover} Blind` connection
+   on the ESPHome driver (`Living Room Shade Blind` in the example).
+1. The shade shows in Navigator with a level slider, open, close and stop.
+
+A stop is sent only while the shade is moving. Somfy RTS has no stop command:
+the component sends the remote's "My" button, which on a still shade would send
+it to its favorite position. The favorite position itself is not offered in
+Control4.
 
 # <span style="color:#17BCF2">Bluetooth Proxy Configuration Guide</span>
 
@@ -946,6 +1085,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- Added the ESPHome Blind driver, which shows an ESPHome cover as a Control4
+  shade with its level, open, close and stop, and its tilt for covers with
+  slats. Garage doors, gates and doors keep only their relays and contacts.
+- Added a Somfy RTS Configuration Guide for Somfy shades driven by an ESP32 with
+  a CC1101 radio.
 
 ### Fixed
 
