@@ -44,7 +44,6 @@ a cover: its lift, or the tilt of its slats.
   - [Programming Variables](#programming-variables)
   - [Connections](#connections)
   <!-- #ifdef DRIVERCENTRAL -->
-  - [Driver Actions](#driver-actions)
 - [Developer Information](#developer-information)
 
 <!-- #endif -->
@@ -79,16 +78,16 @@ a cover: its lift, or the tilt of its slats.
 
 Refer to the main ESPHome driver documentation for setup instructions. Once the
 main driver is configured and connected to your ESPHome device, each cover that
-is not a garage door, gate or door has a `<cover> Blind` connection on the main
-driver, and a cover with tilt also has a `<cover> Tilt` connection.
+is not a garage door, gate or door has a `{cover} Blind` connection on the main
+driver, and a cover with tilt also has a `{cover} Tilt` connection.
 
 ## Adding the Driver
 
 1. In Composer Pro, add the ESPHome Blind driver to the room the shade is in.
-1. Bind its `ESPHome Blind` connection to the cover's `<cover> Blind` connection
+1. Bind its `ESPHome Blind` connection to the cover's `{cover} Blind` connection
    on the main ESPHome driver.
 1. For a cover with slats, add a second ESPHome Blind and bind it to the cover's
-   `<cover> Tilt` connection.
+   `{cover} Tilt` connection.
 1. The driver will automatically synchronize its state once bound.
 
 ## Driver Properties
@@ -158,6 +157,9 @@ the error message and where in the driver it happened. Before a message is sent,
 anything in it that looks like a password, token, key, network address or email
 address is removed.
 
+The Diagnostics Snapshot action prints a report in the Lua output, and sends it
+only while Cloud Monitoring is Enabled.
+
 <!-- #endif -->
 
 ### Device Settings
@@ -185,17 +187,10 @@ and provides the shade to Control4.
 
 ### ESPHome Blind (consumer)
 
-Bind this connection to a cover's `<cover> Blind` or `<cover> Tilt` connection
+Bind this connection to a cover's `{cover} Blind` or `{cover} Tilt` connection
 on the main ESPHome driver.
 
 <!-- #ifdef DRIVERCENTRAL -->
-
-## Driver Actions
-
-### Diagnostics Snapshot
-
-Prints a report in the Lua output, and sends it to Finite Labs only while Cloud
-Monitoring is Enabled.
 
 # <span style="color:#17BCF2">Developer Information</span>
 

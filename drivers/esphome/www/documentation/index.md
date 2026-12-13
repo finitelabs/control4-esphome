@@ -266,9 +266,9 @@ for setting it up.
 
 Displays the DriverCentral cloud license status. Without an active license,
 Driver Status reads `No active license`: the driver disconnects from the device
-and shows its lights, fans, locks and thermostats offline, a light at the level
-it had, until a license is active again. The driver stops once five minutes pass
-without a license, and connects again as soon as one is active.
+and shows its lights, fans, locks, shades and thermostats offline, a light at
+the level it had, until a license is active again. The driver stops once five
+minutes pass without a license, and connects again as soon as one is active.
 
 <!-- #endif -->
 
@@ -627,7 +627,7 @@ the matching read-only Device Info properties.
 > the entity it is bound to. Use it in Programming to drive a custom Navigator
 > element, send a notification, or trigger anything else when a device drops
 > off. Thermostats, lights, fans and shades additionally report their connection
-> state to their proxy, so Navigator greys them out on its own.
+> state to their proxy, so Navigator grays them out on its own.
 
 ### Variables by Entity Type
 
