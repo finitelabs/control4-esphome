@@ -612,7 +612,7 @@ end
 --- proxies stop forwarding advertisements while the device may still be in the
 --- room; an Away then would run the Away, Left Room and Room Empty Programming.
 do
-  -- The rooms tests above set the flag for items added from this build; these were written without it.
+  -- Persist outlives H.boot, so the rooms tests above leave the flag set; these expect an item added before this build.
   require("lib.persist"):delete("ContactsReadOpened")
   local H = require("ble_driver_harness")
   local persist = require("lib.persist")
