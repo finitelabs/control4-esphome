@@ -885,8 +885,8 @@ function Ledger:_asKelvin(value, color)
   return math.abs(value.x - x) <= tolerance and math.abs(value.y - y) <= tolerance
 end
 
---- Whether two values of an aspect are one: an on exactly, a level at the device's steps, a color in the same
---- mode and within Color.TOLERANCE in xy (a white and a full color at one xy are two).
+--- Whether two values of an aspect are one: an on exactly, a level at the device's steps, a color as Color.alike
+--- (a white and a full color at one xy are two).
 --- @private
 --- @param aspect LightAspect
 --- @param a LightAspectValue|nil
@@ -907,7 +907,7 @@ function Ledger:_same(aspect, a, b)
   end
   --- @cast a LightColor
   --- @cast b LightColor
-  return a.mode == b.mode and math.abs(a.x - b.x) <= Color.TOLERANCE and math.abs(a.y - b.y) <= Color.TOLERANCE
+  return Color.alike(a, b)
 end
 
 --- Whether a value is, in its own form, what the light showed before the window or an older command sent.

@@ -18,6 +18,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Fixed
+
+- Fixed an ESPHome light showing a color temperature a few Kelvin off from the
+  light's after the light was changed outside Control4 or set to a nearby color
+  temperature.
+
 ## v20261212 - 2026-12-12
 
 ### Added
