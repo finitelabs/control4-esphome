@@ -2328,7 +2328,7 @@ function EC.Request_Verification_Code()
 end
 
 function EC.Verify_And_Fetch_Keys(params)
-  log:trace("EC.Verify_And_Fetch_Keys(%s)", params)
+  log:trace("EC.Verify_And_Fetch_Keys(<redacted>)")
   verifyAndFetchKeys(Select(params, "Verification Code")):next(function(result)
     applyKeys(result)
     lastKeyCheckAt = os.time()

@@ -30,6 +30,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Fixed the Yale driver writing the Yale verification code to the Lua output
+  when Log Level was set to Trace.
 - Fixed an ESPHome thermostat set to Celsius in a Fahrenheit project switching
   back to Fahrenheit after a driver update or a controller restart. The
   thermostat now keeps the scale chosen in Navigator.
