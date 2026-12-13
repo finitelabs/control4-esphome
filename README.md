@@ -471,7 +471,7 @@ the matching read-only Device Info properties.
 > the entity it is bound to. Use it in Programming to drive a custom Navigator
 > element, send a notification, or trigger anything else when a device drops
 > off. Thermostats, lights, fans and shades additionally report their connection
-> state to their proxy, so Navigator greys them out on its own.
+> state to their proxy, so Navigator grays them out on its own.
 
 ### Variables by Entity Type
 

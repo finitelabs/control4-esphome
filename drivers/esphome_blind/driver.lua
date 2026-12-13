@@ -32,9 +32,17 @@ local ESPHOME_BINDING = 5002
 local MOVE_GRACE_MS = 3000
 -- A read is answered from the last state, a moment later so it reaches the blind as a report of its own.
 local READ_DELAY_MS = 10
+-- The Reverse Direction property's values, as lib.blind's directions.
+local DIRECTIONS = { No = "normal", Yes = "reversed" }
 
---- The last state the ESPHome driver sent, { entity, state, aspect }, nil while the cover can't be reached.
---- @type { entity: table<string, any>, state: table<string, any>, aspect: BlindAspect }|nil
+--- The last state the ESPHome driver sent.
+--- @class ESPHomeBlindLast
+--- @field entity ProtoListEntitiesCoverResponse The cover.
+--- @field state ProtoCoverStateResponse The cover's state.
+--- @field aspect BlindAspect The aspect this driver shows.
+
+--- The last state the ESPHome driver sent, nil while the cover can't be reached.
+--- @type ESPHomeBlindLast|nil
 local gLast = nil
 --- Whether the ESPHome driver has sent a state since the last load, bind or loss.
 local gConnected = false
@@ -216,8 +224,6 @@ function OPC.Log_Level(propertyValue)
   log:trace("OPC.Log_Level('%s')", propertyValue)
   log:setLogLevel(propertyValue)
 end
-
-local DIRECTIONS = { No = "normal", Yes = "reversed" }
 
 function OPC.Reverse_Direction(propertyValue)
   log:trace("OPC.Reverse_Direction('%s')", propertyValue)

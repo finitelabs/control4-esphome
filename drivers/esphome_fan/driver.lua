@@ -44,7 +44,7 @@ local TOGGLE_DIRECTION_BINDING = 305
 local PROXY_BINDING = 5001
 local ESPHOME_BINDING = 5002
 
----@diagnostic disable-next-line: undefined-global
+--- @diagnostic disable-next-line: undefined-global
 local DISCRETE_LEVELS = __FAN_SPEED_COUNT__
 
 -- The fan proxy's CURRENT_SPEED variable, 0 while it shows the fan off.

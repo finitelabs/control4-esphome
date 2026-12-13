@@ -12,6 +12,13 @@ local told = StateTell:new("CoverContactStates")
 -- Blind connection keys start so; the cover's relays and contacts share its namespace.
 local BLIND_KEY_PREFIX = "blind_"
 
+--- The dynamic binding keys of a cover's blind connections, by aspect.
+--- @param entity table<string, any> The cover's ListEntitiesCoverResponse.
+--- @return table<BlindAspect, string> keys The lift and tilt keys.
+local function blindKeys(entity)
+  return { lift = BLIND_KEY_PREFIX .. entity.ref, tilt = BLIND_KEY_PREFIX .. "tilt_" .. entity.ref }
+end
+
 --- Trigger relays told they read open this load, by binding ID.
 --- @type table<number, boolean>
 local triggersTold = {}
@@ -190,9 +197,9 @@ function CoverEntity:discovered(entity)
   end
 
   if BlindAdapter.isBlind(entity) then
-    self:addBlindBinding(entity, BLIND_KEY_PREFIX .. entity.ref, entity.name .. " Blind")
+    self:addBlindBinding(entity, blindKeys(entity).lift, entity.name .. " Blind")
     if toboolean(entity.supports_tilt) then
-      self:addBlindBinding(entity, BLIND_KEY_PREFIX .. "tilt_" .. entity.ref, entity.name .. " Tilt")
+      self:addBlindBinding(entity, blindKeys(entity).tilt, entity.name .. " Tilt")
     end
   end
 end
@@ -285,7 +292,7 @@ function CoverEntity:updated(entity, state)
     told:tell("closed_" .. entity.ref, coverClosedBinding.bindingId, coverClosedState)
   end
 
-  for aspect, key in pairs({ lift = BLIND_KEY_PREFIX .. entity.ref, tilt = BLIND_KEY_PREFIX .. "tilt_" .. entity.ref }) do
+  for aspect, key in pairs(blindKeys(entity)) do
     local blindBinding = bindings:getDynamicBinding(self.TYPE, key)
     local takes = BlindAdapter.isBlind(entity) and (aspect == "lift" or entity.supports_tilt)
     if blindBinding ~= nil and takes then

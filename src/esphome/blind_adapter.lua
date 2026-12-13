@@ -6,6 +6,14 @@ local ESPHomeProtoSchema = require("esphome.proto_schema")
 
 local CoverOperation = ESPHomeProtoSchema.Enum.CoverOperation
 
+-- Device classes that move a door, not a blind: these keep only their relays and contacts.
+local NOT_BLINDS = { door = true, garage = true, gate = true }
+
+local MOVING = {
+  [CoverOperation.COVER_OPERATION_IS_OPENING] = "opening",
+  [CoverOperation.COVER_OPERATION_IS_CLOSING] = "closing",
+}
+
 --- @alias BlindAspect "lift"|"tilt"
 
 --- What lib.blind's declare takes.
@@ -31,25 +39,17 @@ local M = {}
 
 M.CLASS = "ESPHOME_BLIND"
 
--- Device classes that move a door, not a blind: these keep only their relays and contacts.
-local NOT_BLINDS = { door = true, garage = true, gate = true }
-
-local MOVING = {
-  [CoverOperation.COVER_OPERATION_IS_OPENING] = "opening",
-  [CoverOperation.COVER_OPERATION_IS_CLOSING] = "closing",
-}
-
 --- Whether a cover is a blind: anything but a door, garage door or gate.
---- @param entity table<string, any> The cover's ListEntitiesCoverResponse.
---- @return boolean
+--- @param entity ProtoListEntitiesCoverResponse The cover.
+--- @return boolean blind True unless the cover is a door, garage door or gate.
 function M.isBlind(entity)
   return not NOT_BLINDS[string.lower(entity.device_class or "")]
 end
 
 --- What an aspect of a cover has. A tilt takes no stop: ESPHome's tilt stop is newer than this API.
---- @param entity table<string, any> The cover's ListEntitiesCoverResponse.
---- @param aspect BlindAspect
---- @return BlindFeatures
+--- @param entity ProtoListEntitiesCoverResponse The cover.
+--- @param aspect BlindAspect The aspect, lift or tilt.
+--- @return BlindFeatures features What the aspect has.
 function M.features(entity, aspect)
   if aspect == "tilt" then
     local tilt = toboolean(entity.supports_tilt)
@@ -60,17 +60,17 @@ function M.features(entity, aspect)
 end
 
 --- Whether a state says the cover is moving.
---- @param state table<string, any>|nil The cover's CoverStateResponse.
---- @return boolean
+--- @param state ProtoCoverStateResponse|nil The cover's state.
+--- @return boolean moving True while the cover is opening or closing.
 function M.isMoving(state)
   return MOVING[tointeger(Select(state, "current_operation")) or 0] ~= nil
 end
 
 --- What a state says of an aspect. A 0 is left off the wire; NaN is a level the device has not reported.
 --- The cover's operation is its lift's, so a tilt is never told moving by it.
---- @param state table<string, any> The cover's CoverStateResponse.
---- @param aspect BlindAspect
---- @return BlindState
+--- @param state ProtoCoverStateResponse The cover's state.
+--- @param aspect BlindAspect The aspect, lift or tilt.
+--- @return BlindState blindState The aspect's level and movement.
 function M.state(state, aspect)
   local raw = state[aspect == "tilt" and "tilt" or "position"]
   local value = tofinite(raw == nil and 0 or raw)
@@ -79,9 +79,9 @@ function M.state(state, aspect)
 end
 
 --- The CoverCommandRequest fields for a blind command, key and device_id left to the ESPHome driver.
---- @param command BlindCommand
---- @param aspect BlindAspect
---- @return table<string, any>|nil body Nil for a command the aspect does not take.
+--- @param command BlindCommand The blind command.
+--- @param aspect BlindAspect The aspect, lift or tilt.
+--- @return ProtoCoverCommandRequest|nil body Nil for a command the aspect does not take.
 function M.body(command, aspect)
   local value
   if command.op == "open" then
