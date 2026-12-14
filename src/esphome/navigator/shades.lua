@@ -3,6 +3,8 @@
 
 require("lib.utils")
 
+local Xml = require("esphome.navigator.xml")
+
 --- @class ShadeInfo
 --- @field hasLevel boolean Can be sent to a level rather than only up and down.
 --- @field discrete boolean Can be sent to any level, not only to its named ones.
@@ -23,14 +25,6 @@ Shades.WATCHED = { 1001, 1002, 1003, 1004, 1005, 1008, 1009 }
 
 local VAR = { FULLY_CLOSED = 1001, FULLY_OPEN = 1003, LEVEL = 1004, TARGET = 1005, OPENING = 1008, CLOSING = 1009 }
 
---- A document's tree.
---- @param xml string The document.
---- @return table<string, any> tree Each element by its name, as ParseXml gives it; empty where it is not one.
-local function parse(xml)
-  local ok, tree = pcall(ParseXml, xml)
-  return ok and type(tree) == "table" and tree or {}
-end
-
 --- Whether one of a shade's variables is set.
 --- @param shade integer The shade.
 --- @param id integer The variable.
@@ -43,12 +37,11 @@ end
 --- @param shade integer The shade.
 --- @return ShadeInfo info What a panel shows of it.
 function Shades.read(shade)
-  local _, setup = next(parse(tostring(SendUIRequest(shade, "GET_SETUP", {}) or "")))
+  local setup = Xml.root(SendUIRequest(shade, "GET_SETUP", {}))
   setup = type(setup) == "table" and setup or {}
   local capabilities = GetDeviceData(shade, "capabilities")
   capabilities = type(capabilities) == "table" and capabilities or {}
-  local levels = Select(setup, "levels", "level") or {}
-  levels = IsList(levels) and levels or { levels }
+  local levels = Xml.list(Select(setup, "levels", "level"))
   --- One of the setup's flags, or its default where the setup does not say.
   local function yes(name, default)
     local value = setup[name]

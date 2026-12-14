@@ -38,6 +38,7 @@ local Schedule = require("esphome.navigator.schedule")
 local Security = require("esphome.navigator.security")
 local Sensors = require("esphome.navigator.sensors")
 local Shades = require("esphome.navigator.shades")
+local Xml = require("esphome.navigator.xml")
 
 --- @class NavigatorRow
 --- @field id? string
@@ -468,41 +469,13 @@ local function nameOf(device)
   return (tostring(C4:GetDeviceDisplayName(device) or ""):gsub("%s+", " "))
 end
 
---- The elements ParseXml gives for a tag that can repeat, as a list: one alone is a list of one.
---- @param node any What ParseXml gives for the tag, or nil for none.
---- @return any[] nodes The elements, in their order.
-local function xmlList(node)
-  if node == nil then
-    return {}
-  end
-  return IsList(node) and node or { node }
-end
-
---- An element's text: ParseXml gives an empty element as a table, and one with attributes keeps its text at 1.
---- @param node any What ParseXml gives for the element.
---- @return string text Its text, or "" for none.
-local function xmlText(node)
-  if type(node) == "table" then
-    node = node[1]
-  end
-  return node ~= nil and tostring(node) or ""
-end
-
---- What a reply holds under its one top-level element, whatever that is named.
---- @param reply string|nil The reply, as XML.
---- @return any root What ParseXml gives for the element, or nil for an empty reply.
-local function xmlRoot(reply)
-  local _, root = next(ParseXml(reply))
-  return root
-end
-
 --- What an experience button shows: the words beside its icon, and what its state gives as that icon.
 --- @param button integer The experience button.
 --- @return string description The words beside its icon, or "".
 --- @return string icon Its state's icon, or "".
 local function buttonState(button)
-  local state = xmlRoot(SendUIRequest(button, "GetState", {}))
-  return xmlText(Select(state, "icon_description")), xmlText(Select(state, "icon"))
+  local state = Xml.root(SendUIRequest(button, "GetState", {}))
+  return Xml.text(Select(state, "icon_description")) or "", Xml.text(Select(state, "icon")) or ""
 end
 
 --- Whether an experience button's driver declares a web view. Such a button is left out: the panel has nowhere to
@@ -518,12 +491,12 @@ end
 --- @param light integer The light.
 --- @return boolean dims True where it can be set to a level.
 local function dims(light)
-  local now = xmlText(Select(xmlRoot(variable(light, LIGHT.DYNAMIC_CAPABILITIES)), "dimmer"))
+  local now = Xml.text(Select(Xml.root(variable(light, LIGHT.DYNAMIC_CAPABILITIES)), "dimmer")) or ""
   if now ~= "" then
     return toboolean(now)
   end
   for _, capability in ipairs({ "dimmer", "set_level", "ramp_level" }) do
-    if toboolean(xmlText(GetDeviceData(light, "capabilities", capability))) then
+    if toboolean(Xml.text(GetDeviceData(light, "capabilities", capability))) then
       return true
     end
   end
@@ -960,19 +933,19 @@ function Navigator:places()
     --- Take a list of the project's items in order, each before the items under it.
     --- @param items any What ParseXml gives for the items, or nil for none.
     local function visit(items)
-      for _, item in ipairs(xmlList(items)) do
-        local id, kind = tointeger(xmlText(Select(item, "id"))), xmlText(Select(item, "type"))
+      for _, item in ipairs(Xml.list(items)) do
+        local id, kind = tointeger(Xml.text(Select(item, "id"))), Xml.text(Select(item, "type")) or ""
         if id == nil then
           kind = nil
         end
         if kind == "3" then
-          building = { id = id, name = xmlText(Select(item, "name")), floors = 0 }
+          building = { id = id, name = Xml.text(Select(item, "name")) or "", floors = 0 }
         elseif kind == "4" then
-          floor, floorName = id, xmlText(Select(item, "name"))
+          floor, floorName = id, Xml.text(Select(item, "name")) or ""
         elseif kind == "8" then
           building = building or { id = 0, name = "", floors = 0 }
           places.of[id] = building.id
-          local hidden = tonumber(xmlText(xmlRoot(SendUIRequest(id, "IS_ROOM_HIDDEN_V2", {}))))
+          local hidden = tonumber(Xml.text(Xml.root(SendUIRequest(id, "IS_ROOM_HIDDEN_V2", {}))))
           if (hidden or 0) == 0 then
             table.insert(places.rooms, { room = id, floor = floorName, building = building.id })
             if places.buildings[#places.buildings] ~= building then
@@ -987,7 +960,7 @@ function Navigator:places()
         visit(Select(item, "subitems", "item"))
       end
     end
-    visit(Select(ParseXml(C4:GetProjectItems("LOCATIONS", "LIMIT_DEVICE_DATA", "NO_ROOT_TAGS")), "item"))
+    visit(Select(Xml.parse(C4:GetProjectItems("LOCATIONS", "LIMIT_DEVICE_DATA", "NO_ROOT_TAGS")), "item"))
     self.lists.places = places
   end
   return self.lists.places
@@ -1637,10 +1610,10 @@ function Navigator:scenes()
   if self.lists.scenes == nil then
     self.lists.scenes = {}
     local reply = SendToDevice(self.room, "GET_LIGHT_SCENES", {})
-    for _, item in ipairs(xmlList(Select(xmlRoot(reply), "item"))) do
-      local id = tonumber(xmlText(Select(item, "id")))
+    for _, item in ipairs(Xml.list(Select(Xml.root(reply), "item"))) do
+      local id = tonumber(Xml.text(Select(item, "id")))
       if id ~= nil then
-        table.insert(self.lists.scenes, { id = id, name = xmlText(Select(item, "name")) })
+        table.insert(self.lists.scenes, { id = id, name = Xml.text(Select(item, "name")) or "" })
       end
     end
   end
@@ -1660,10 +1633,10 @@ local function activeScenes()
   local agent = lightingAgent()
   if agent ~= nil then
     local reply = SendUIRequest(agent, "GET_SCENE_LIST", {})
-    for _, scene in ipairs(xmlList(Select(xmlRoot(reply), "scene_info"))) do
-      local id = tonumber(xmlText(Select(scene, "scene_id")))
+    for _, scene in ipairs(Xml.list(Select(Xml.root(reply), "scene_info"))) do
+      local id = tonumber(Xml.text(Select(scene, "scene_id")))
       if id ~= nil then
-        active[id] = toboolean(xmlText(Select(scene, "is_active")))
+        active[id] = toboolean(Xml.text(Select(scene, "is_active")))
       end
     end
   end
@@ -2376,7 +2349,7 @@ end
 --- is set to hide its temperature.
 --- @return integer|nil thermostat The thermostat, or nil.
 function Navigator:roomThermostat()
-  if xmlText(xmlRoot(SendUIRequest(self.room, "IS_TEMP_HIDDEN", {}))) == "1" then
+  if Xml.text(Xml.root(SendUIRequest(self.room, "IS_TEMP_HIDDEN", {}))) == "1" then
     return nil
   end
   local thermostat = tointeger(C4:GetBoundProviderDevice(self.room, ROOM_TEMPERATURE))
@@ -2671,14 +2644,14 @@ function Navigator:systemEvent(event)
   -- The Identity agent tells its navigators when a room's favorites or wallpaper change, and the Home Screen agent
   -- when its chips' order or lights do.
   local device, name, room
-  for _, param in ipairs(xmlList(Select(xmlRoot(event), "param"))) do
+  for _, param in ipairs(Xml.list(Select(Xml.root(event), "param"))) do
     local which = Select(param, "_attr", "name")
     if which == "iddevice" then
-      device = tonumber(xmlText(param))
+      device = tonumber(Xml.text(param))
     elseif which == "data" and type(param) == "table" then
       for key, payload in pairs(param) do
         if key ~= "_attr" and type(key) == "string" then
-          name, room = key, tonumber(xmlText(Select(payload, "location_id")))
+          name, room = key, tonumber(Xml.text(Select(payload, "location_id")))
           break
         end
       end
@@ -4292,7 +4265,7 @@ function Navigator:browse(service, tab)
   for _, source in ipairs(self.media:allSources()) do
     if source.id == service and self.browser:open(self.room, service, source.video, tab) then
       -- Some services expect the navigator to select them in the room as it opens them.
-      if toboolean(xmlText(GetDeviceData(service, "capabilities", "ui_selects_device"))) then
+      if toboolean(Xml.text(GetDeviceData(service, "capabilities", "ui_selects_device"))) then
         self.media:select(source)
       end
       self:show("browse:" .. service)

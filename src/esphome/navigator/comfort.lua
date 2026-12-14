@@ -4,6 +4,8 @@
 
 require("lib.utils")
 
+local Xml = require("esphome.navigator.xml")
+
 --- @class ThermostatLimits
 --- @field min number The lowest it can be set to.
 --- @field max number The highest it can be set to.
@@ -154,8 +156,7 @@ local DEFAULT_LIMITS = { f = { min = -40, max = 120 }, c = { min = -40, max = 48
 --- @param request string What it is asked for, as `GET_SETUP`.
 --- @return table<string, any> answer Each element by its name; empty when it answers nothing.
 local function ask(thermostat, request)
-  local ok, tree = pcall(ParseXml, tostring(SendUIRequest(thermostat, request, {}) or ""))
-  local _, answer = next(ok and tree or {})
+  local answer = Xml.root(SendUIRequest(thermostat, request, {}))
   return type(answer) == "table" and answer or {}
 end
 

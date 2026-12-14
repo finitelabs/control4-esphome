@@ -4530,4 +4530,23 @@ do
   os.time = realTime
 end
 
+-- Tests reading the XML that Director, its agents and the devices answer with.
+do
+  local Xml = require("esphome.navigator.xml")
+
+  T.section("Reading XML")
+  local root = Xml.root('<reply><name>Den</name><empty/><zone id="7">Door</zone><id>1</id><id>2</id></reply>')
+  T.eq("an element's text", Xml.text(root.name), "Den")
+  T.eq("an empty element's is empty", Xml.text(root.empty), "")
+  T.eq("one with attributes keeps its text", Xml.text(root.zone), "Door")
+  T.eq("a repeated one gives the first's", Xml.text(root.id), "1")
+  T.eq("there is none for an element not there", Xml.text(root.missing), nil)
+  T.eq("a repeated element is a list", #Xml.list(root.id), 2)
+  T.eq("a lone one is a list of one", #Xml.list(root.name), 1)
+  T.eq("and one not there an empty list", #Xml.list(root.missing), 0)
+  T.eq("a reply that holds only text is that text", Xml.root("<hidden>1</hidden>"), "1")
+  T.eq("a reply that is not XML holds nothing", Xml.root("<reply><unclosed>"), nil)
+  T.eq("nor does no reply", Xml.root(nil), nil)
+end
+
 T.finish()

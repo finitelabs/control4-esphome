@@ -9,6 +9,7 @@ require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
 local log = require("lib.logging")
+local Xml = require("esphome.navigator.xml")
 --#ifdef DRIVERCENTRAL
 local diagnostics = require("lib.diagnostics")
 --#endif
@@ -97,26 +98,6 @@ local function try(what, action)
     return nil
   end
   return result
-end
-
---- The text of an element, the first one's where it repeats.
---- @param value any The element, as ParseXml gives it.
---- @return string|nil text Empty for an empty element; nil where there is none.
-local function text(value)
-  if type(value) == "table" then
-    value = value[1] or (next(value) == nil and "" or nil)
-  end
-  return type(value) == "string" and value or nil
-end
-
---- The elements of a list, a lone one as a list of one.
---- @param value any The element or elements, as ParseXml gives them.
---- @return any[] elements Empty where there are none.
-local function each(value)
-  if value == nil then
-    return {}
-  end
-  return IsList(value) and value or { value }
 end
 
 --- Creates a new instance of the MediaBrowser class, browsing nothing.
@@ -237,12 +218,11 @@ function MediaBrowser:systemEvent(event)
   if self.library == nil then
     return
   end
-  local ok, tree = pcall(ParseXml, event)
   local device, kind, payload
-  for _, param in ipairs(each(ok and Select(tree, "c4soap", "param") or nil)) do
+  for _, param in ipairs(Xml.list(Select(Xml.parse(event), "c4soap", "param"))) do
     local name = Select(param, "_attr", "name")
     if name == "iddevice" then
-      device = tonumber(text(param))
+      device = tonumber(Xml.text(param))
     elseif name == "data" and type(param) == "table" then
       for key, value in pairs(param) do
         if key ~= "_attr" then
@@ -256,7 +236,7 @@ function MediaBrowser:systemEvent(event)
   end
   local fields = {}
   for key, value in pairs(payload) do
-    fields[key] = text(value) or ""
+    fields[key] = Xml.text(value) or ""
   end
   if fields.NAVID ~= self.navId then
     return

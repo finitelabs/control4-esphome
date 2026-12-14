@@ -5,6 +5,7 @@
 require("lib.utils")
 
 local Devices = require("esphome.navigator.devices")
+local Xml = require("esphome.navigator.xml")
 
 local Pictures = {}
 
@@ -33,16 +34,6 @@ function Pictures.address(address, secure)
   return nil
 end
 
---- The elements of a list, a lone one as a list of one.
---- @param value any The element or elements, as ParseXml gives them.
---- @return any[] elements Empty where there are none.
-local function each(value)
-  if value == nil then
-    return {}
-  end
-  return IsList(value) and value or { value }
-end
-
 --- What a device's driver says of itself, among its capabilities.
 --- @param device integer The device.
 --- @return table<string, any> capabilities Each element by its name; empty where it says nothing.
@@ -59,7 +50,7 @@ local function option(capabilities, name)
   if capabilities[name] ~= nil then
     return capabilities[name]
   end
-  for _, entry in ipairs(each(capabilities.navigator_display_option)) do
+  for _, entry in ipairs(Xml.list(capabilities.navigator_display_option)) do
     if type(entry) == "table" and entry[name] ~= nil then
       return entry[name]
     end
@@ -75,7 +66,7 @@ end
 local function nearest(block, wanted)
   wanted = wanted or SIZE
   local best, bestWidth
-  for _, icon in ipairs(each(type(block) == "table" and block.Icon or nil)) do
+  for _, icon in ipairs(Xml.list(type(block) == "table" and block.Icon or nil)) do
     local size = tonumber(type(icon) == "table" and Select(icon, "_attr", "width") or nil)
     local address = type(icon) == "table" and icon[1] or nil
     if
@@ -104,7 +95,7 @@ function Pictures.icon(device, state, size)
   if icons ~= nil then
     local block = icons
     if not IsEmpty(state) then
-      for _, entry in ipairs(each(type(icons) == "table" and icons.state or nil)) do
+      for _, entry in ipairs(Xml.list(type(icons) == "table" and icons.state or nil)) do
         if Select(entry, "_attr", "id") == state then
           block = entry
           break
@@ -117,7 +108,7 @@ function Pictures.icon(device, state, size)
   if driver == nil or driver == 0 then
     return nil
   end
-  local screens, name = each(capabilitiesOf(driver).UI), nil
+  local screens, name = Xml.list(capabilitiesOf(driver).UI), nil
   for _, ui in ipairs(screens) do
     name = name or (type(ui) == "table" and type(ui.DeviceIcon) == "string" and ui.DeviceIcon or nil)
   end
@@ -125,7 +116,7 @@ function Pictures.icon(device, state, size)
     return nil
   end
   for _, ui in ipairs(screens) do
-    for _, group in ipairs(each(Select(ui, "Icons", "IconGroup"))) do
+    for _, group in ipairs(Xml.list(Select(ui, "Icons", "IconGroup"))) do
       if Select(group, "_attr", "id") == name then
         return Pictures.address(nearest(group, size))
       end
@@ -292,7 +283,7 @@ function Pictures.source(source, size)
   local capabilities = capabilitiesOf(source)
   local binding = tointeger(C4:GetBoundProviderBinding(source, 5001))
   if binding ~= nil then
-    for _, entry in ipairs(each(capabilities.navigator_display_option)) do
+    for _, entry in ipairs(Xml.list(capabilities.navigator_display_option)) do
       if tointeger(Select(entry, "_attr", "proxybindingid")) == binding and Select(entry, "display_icons") ~= nil then
         local found = Pictures.address(nearest(entry.display_icons, size))
         if found ~= nil then

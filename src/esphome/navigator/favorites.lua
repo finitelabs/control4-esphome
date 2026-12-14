@@ -3,6 +3,8 @@
 
 require("lib.utils")
 
+local Xml = require("esphome.navigator.xml")
+
 --- @class RoomFavorite
 --- @field category string What it points at: a menu (watch, listen, lights, shades, comfort, security), `items` for a
 ---   device, `scenes` for a lighting scene, `mediaservicetab` for a tab of a media service, and more.
@@ -34,19 +36,8 @@ end
 --- @param params table<string, string|integer> The request's parameters.
 --- @return table<string, any> answer Each element by its name; empty when it answers nothing.
 local function ask(agent, request, params)
-  local ok, tree = pcall(ParseXml, tostring(SendUIRequest(agent, request, params) or ""))
-  local _, answer = next(ok and tree or {})
+  local answer = Xml.root(SendUIRequest(agent, request, params))
   return type(answer) == "table" and answer or {}
-end
-
---- The text of an element.
---- @param value any The element, as ParseXml gives it.
---- @return string|nil text Empty for an empty element; nil where there is none.
-local function text(value)
-  if type(value) == "table" and next(value) == nil then
-    return ""
-  end
-  return type(value) == "string" and value or nil
 end
 
 --- A room's favorites, in the order its users put them.
@@ -58,18 +49,17 @@ function Favorites.read(room)
     return {}
   end
   local entries = Select(ask(agent, "GET_LOCATION", { USERNAME = USER, LOCATION_ID = room }), "favorites", "favorite")
-    or {}
   local favorites = {}
-  for _, entry in ipairs(IsList(entries) and entries or { entries }) do
+  for _, entry in ipairs(Xml.list(entries)) do
     entry = type(entry) == "table" and entry or {}
-    local path = (text(entry.path) or ""):match("/rooms/%d+/(.+)$")
+    local path = (Xml.text(entry.path) or ""):match("/rooms/%d+/(.+)$")
     local category, data = (path or ""):match("^([%w_%-]+)[/?]?(.*)$")
     if category ~= nil and #favorites < MOST then
       table.insert(favorites, {
         category = category,
         data = data,
-        menu = text(entry.menu),
-        type = text(entry.type),
+        menu = Xml.text(entry.menu),
+        type = Xml.text(entry.type),
       })
     end
   end
@@ -91,7 +81,7 @@ function Favorites.wallpaper(room)
   })
   --- A preference's value; nil where it is empty.
   local function value(id)
-    local found = text(preferences[id])
+    local found = Xml.text(preferences[id])
     return not IsEmpty(found) and found or nil
   end
   if toboolean(value("use_user_wallpaper")) and value("user_wallpaper") ~= nil then

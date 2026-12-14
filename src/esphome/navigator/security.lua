@@ -4,6 +4,7 @@
 
 require("lib.utils")
 require("drivers-common-public.global.lib")
+local Xml = require("esphome.navigator.xml")
 
 local Security = {}
 
@@ -42,33 +43,12 @@ local STATES = {
 --- @field device integer|nil The device that sent it.
 --- @field data table<string, any> What it sent, each element by its name, as ParseXml gives it.
 
---- The text of an element.
---- @param value any The element, as ParseXml gives it.
---- @return string|nil text Empty for an empty element; nil where there is none.
-local function text(value)
-  if type(value) == "table" and next(value) == nil then
-    return ""
-  end
-  return type(value) == "string" and value or nil
-end
-
---- The elements of a list, a lone one as a list of one.
---- @param value any The element or elements, as ParseXml gives them.
---- @return any[] elements Empty where there are none.
-local function each(value)
-  if value == nil then
-    return {}
-  end
-  return IsList(value) and value or { value }
-end
-
 --- What a partition answers a request with, below the answer's outer element.
 --- @param panel integer The partition.
 --- @param request string What it is asked for, as `GET_SETUP`.
 --- @return table<string, any> answer Each element by its name; empty when it answers nothing.
 local function ask(panel, request)
-  local ok, tree = pcall(ParseXml, tostring(SendUIRequest(panel, request, {}) or ""))
-  local _, answer = next(ok and tree or {})
+  local answer = Xml.root(SendUIRequest(panel, request, {}))
   return type(answer) == "table" and answer or {}
 end
 
@@ -77,8 +57,7 @@ end
 --- @return OnDataToUIEvent sent What it holds.
 local function received(event)
   local sent = { data = {} }
-  local ok, tree = pcall(ParseXml, event)
-  for _, param in ipairs(each(ok and Select(tree, "c4soap", "param") or nil)) do
+  for _, param in ipairs(Xml.list(Select(Xml.parse(event), "c4soap", "param"))) do
     local name = Select(param, "_attr", "name")
     if name == "iddevice" then
       sent.device = tointeger(param[1])
@@ -148,7 +127,7 @@ end
 function Security.setup(panel)
   local answer = ask(panel, "GET_SETUP")
   local setup = { armTypes = {}, codeToArm = toboolean(answer.code_required_to_arm) }
-  for name in (text(answer.arm_types) or ""):gmatch("[^,]+") do
+  for name in (Xml.text(answer.arm_types) or ""):gmatch("[^,]+") do
     name = name:match("^%s*(.-)%s*$")
     if not IsEmpty(name) then
       table.insert(setup.armTypes, name)
@@ -210,16 +189,16 @@ function Security.openZones(panel, rooms)
   local zones = {}
   --- @type table<OpenZone, number[]>
   local keys = {}
-  for _, zone in ipairs(each(ask(panel, "GET_ZONE_LIST").zone)) do
+  for _, zone in ipairs(Xml.list(ask(panel, "GET_ZONE_LIST").zone)) do
     zone = type(zone) == "table" and zone or {}
-    local id = tointeger(text(zone.id))
-    if id ~= nil and toboolean(text(zone.is_open)) then
+    local id = tointeger(Xml.text(zone.id))
+    if id ~= nil and toboolean(Xml.text(zone.is_open)) then
       local open = {
         id = id,
-        name = text(zone.name) or "",
-        text = ZONE_TEXTS[tointeger(text(zone.type_id))] or "Open",
+        name = Xml.text(zone.name) or "",
+        text = ZONE_TEXTS[tointeger(Xml.text(zone.type_id))] or "Open",
       }
-      keys[open] = { places[tointeger(text(zone.room_id))] or math.huge, #zones }
+      keys[open] = { places[tointeger(Xml.text(zone.room_id))] or math.huge, #zones }
       table.insert(zones, open)
     end
   end
@@ -252,11 +231,11 @@ function Security.armFailed(event)
   end
   failed = type(failed) == "table" and failed or {}
   -- A panel that does not say whose arm it was answers every touch screen.
-  local interface = tointeger(text(failed.interface_id))
+  local interface = tointeger(Xml.text(failed.interface_id))
   if interface ~= nil and interface ~= tointeger(C4:GetDeviceID()) then
     return nil, nil
   end
-  return panel, text(failed.action) or ""
+  return panel, Xml.text(failed.action) or ""
 end
 
 --- The partition one of whose zones opened, closed or was bypassed, from what it sent its navigators; nil for

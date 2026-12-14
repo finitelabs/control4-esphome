@@ -11,6 +11,7 @@ require("drivers-common-public.global.lib")
 local log = require("lib.logging")
 local Devices = require("esphome.navigator.devices")
 local Pictures = require("esphome.navigator.pictures")
+local Xml = require("esphome.navigator.xml")
 
 --- @class RoomMediaSource
 --- @field id integer The source.
@@ -193,50 +194,22 @@ function RoomMedia:watch(room)
   RegisterVariableListener(self.DIGITAL_MEDIA, self.QUEUE_STATUS, changed)
 end
 
---- A document's tree.
---- @param xml string The document.
---- @return table<string, any> tree Each element by its name, as ParseXml gives it; empty where it is not one.
-local function parse(xml)
-  local ok, tree = pcall(ParseXml, xml)
-  return ok and type(tree) == "table" and tree or {}
-end
-
---- The text of an element, the first one's where it repeats.
---- @param value any The element, as ParseXml gives it.
---- @return string|nil text Empty for an empty element; nil where there is none.
-local function text(value)
-  if type(value) == "table" then
-    value = value[1] or (next(value) == nil and "" or nil)
-  end
-  return type(value) == "string" and value or nil
-end
-
---- The elements of a list, a lone one as a list of one.
---- @param value any The element or elements, as ParseXml gives them.
---- @return any[] elements Empty where there are none.
-local function each(value)
-  if value == nil then
-    return {}
-  end
-  return IsList(value) and value or { value }
-end
-
 --- One field of the room's media info. The rest of it is never read out: it holds secrets.
 --- @param field string The field, as `title`.
 --- @return string value Empty where it has none.
 function RoomMedia:mediaField(field)
-  local _, info = next(parse(self:variable(self.VAR.MEDIA_INFO)))
-  return type(info) == "table" and text(info[field]) or ""
+  local _, info = next(Xml.parse(self:variable(self.VAR.MEDIA_INFO)))
+  return type(info) == "table" and Xml.text(info[field]) or ""
 end
 
 --- The state of the Digital Media queue the room is in: "Play", "Pause", or nil when it is in none.
 --- @return string|nil state As the queue gives it.
 function RoomMedia:queueState()
   local raw = tostring(C4:GetDeviceVariable(self.DIGITAL_MEDIA, self.QUEUE_STATUS) or "")
-  for _, queue in ipairs(each(Select(parse(raw), "queues", "queue"))) do
-    for _, id in ipairs(each(Select(queue, "rooms", "id"))) do
-      if tonumber(text(id)) == self.room then
-        return text(queue.state)
+  for _, queue in ipairs(Xml.list(Select(Xml.parse(raw), "queues", "queue"))) do
+    for _, id in ipairs(Xml.list(Select(queue, "rooms", "id"))) do
+      if tonumber(Xml.text(id)) == self.room then
+        return Xml.text(queue.state)
       end
     end
   end
@@ -266,21 +239,21 @@ local function definedButtons(definition, chosen)
   if not definition:find("<button_bar", 1, true) then
     definition = XMLDecode(definition)
   end
-  local tree = parse(definition)
+  local tree = Xml.parse(definition)
   local _, root = next(tree)
   local bar = tree.button_bar or Select(root, "button_bar") or {}
   local defined, order = {}, {}
-  for _, button in ipairs(each(Select(bar, "buttons", "button"))) do
-    local id = text(Select(button, "id")) or ""
-    local command = text(Select(button, "command")) or ""
-    local kind = (text(Select(button, "type")) or "PROXY"):upper()
+  for _, button in ipairs(Xml.list(Select(bar, "buttons", "button"))) do
+    local id = Xml.text(Select(button, "id")) or ""
+    local command = Xml.text(Select(button, "command")) or ""
+    local kind = (Xml.text(Select(button, "type")) or "PROXY"):upper()
     if not IsEmpty(id) and not IsEmpty(command) and kind == "PROXY" and defined[id] == nil then
-      local name = text(Select(button, "name")) or ""
+      local name = Xml.text(Select(button, "name")) or ""
       defined[id] = { id = id, name = not IsEmpty(name) and name or id, command = command }
       table.insert(order, id)
     end
   end
-  local listed = chosen or text(Select(bar, "default_buttons"))
+  local listed = chosen or Xml.text(Select(bar, "default_buttons"))
   if listed ~= nil then
     order = {}
     for id in listed:gmatch("[^,%s]+") do

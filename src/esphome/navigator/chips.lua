@@ -5,6 +5,7 @@
 require("lib.utils")
 local JSON = require("JSON")
 local Security = require("esphome.navigator.security")
+local Xml = require("esphome.navigator.xml")
 
 local Chips = {}
 
@@ -54,8 +55,7 @@ end
 --- @param room integer The room it is asked about.
 --- @return HomeScreenAnswer|nil answer Nil where it answers nothing that decodes.
 local function ask(agent, request, room)
-  local ok, tree = pcall(ParseXml, tostring(SendUIRequest(agent, request, { RoomID = tostring(room) }) or ""))
-  local body = ok and Select(tree, "json_data") or nil
+  local body = Select(Xml.parse(SendUIRequest(agent, request, { RoomID = tostring(room) })), "json_data")
   if type(body) ~= "string" then
     return nil
   end
