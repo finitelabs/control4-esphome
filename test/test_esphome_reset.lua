@@ -12,14 +12,12 @@ require("lib.utils")
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
 
--- Resolved against this file rather than the working directory: run_test.sh cds into test/, make test runs from the
--- repo root, and dofile takes a path rather than going through LUA_PATH.
-local HERE = debug.getinfo(1, "S").source:match("^@(.*)/") or "."
-local DRIVER = HERE .. "/../drivers/esphome/driver.lua"
+local F = require("c4_fixtures")
+
+local DRIVER = F.repoRoot() .. "/drivers/esphome/driver.lua"
 local COMPANION_BINDING = 5001
 local BRIDGE_BINDING = 4001
 
-local F = require("c4_fixtures")
 local file = assert(io.open(F.repoRoot() .. "/drivers/esphome/driver.xml", "r"))
 F.seedProperties(file:read("*a"))
 file:close()
