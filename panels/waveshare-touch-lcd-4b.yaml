@@ -1,0 +1,277 @@
+# Waveshare ESP32-S3-Touch-LCD-4B as a Control4 panel: 4" 480x480 ST7701 RGB panel, GT911 touch, ESP32-S3 N16R8.
+#
+# This file is the panel's hardware; what it shows is the navigator every panel shares (common/navigator.yaml). A
+# device's own file names it, gives it Wi-Fi and the API, and includes this one.
+#
+# Pins and init values from Waveshare's BSP (waveshare/esp32_s3_touch_lcd_4b 2.0.0).
+# EXIO5 resets the GT911 as well as the panel.
+
+substitutions:
+  screen_width: 480
+  screen_height: 480
+  screen_diagonal: 4
+  # The backlight dims once the screen has not been touched for this long, and comes back at a touch. Below about 20%
+  # this board's backlight shimmers, at any PWM frequency.
+  dim_after: 60s
+  dim_brightness: 20%
+
+packages:
+  navigator: !include common/navigator.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    # Built for speed rather than size, with the largest caches, so the screen draws faster.
+    advanced:
+      compiler_optimization: PERF
+      # Fetching a cover over TLS and decoding it takes more than the loop's default 8 KB stack.
+      loop_task_stack_size: 16384
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+      # The screen is read out of PSRAM: these keep it fed while the flash is written, as when settings are saved,
+      # and read PSRAM in larger lines.
+      CONFIG_LCD_RGB_ISR_IRAM_SAFE: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+i2c:
+  sda: GPIO47
+  scl: GPIO48
+  frequency: 400kHz
+
+pca9554:
+  - id: exio
+    address: 0x20
+
+# The ST7701 takes its init commands over 3-wire SPI on expander pins.
+spi:
+  - id: lcd_spi
+    interface: software
+    clk_pin:
+      pca9554: exio
+      number: 2
+      allow_other_uses: true
+    mosi_pin:
+      pca9554: exio
+      number: 1
+      allow_other_uses: true
+
+display:
+  - platform: mipi_rgb
+    id: panel
+    model: ST7701S
+    spi_id: lcd_spi
+    cs_pin:
+      pca9554: exio
+      number: 0
+      allow_other_uses: true
+    reset_pin:
+      pca9554: exio
+      number: 5
+    dimensions:
+      width: 480
+      height: 480
+    pixel_mode: 18bit
+    invert_colors: true
+    color_order: RGB
+    # About 45 frames a second. The processor that draws also copies each frame out of PSRAM, so a slower refresh
+    # leaves it more time to draw.
+    pclk_frequency: 12MHz
+    pclk_inverted: false
+    hsync_pulse_width: 10
+    hsync_back_porch: 10
+    hsync_front_porch: 20
+    vsync_pulse_width: 10
+    vsync_back_porch: 10
+    vsync_front_porch: 10
+    de_pin: GPIO17
+    pclk_pin: GPIO9
+    hsync_pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+    vsync_pin:
+      number: GPIO3
+      ignore_strapping_warning: true
+    data_pins:
+      red: [GPIO10, GPIO11, GPIO12, GPIO13, GPIO14]
+      green: [GPIO21, GPIO8, GPIO18, GPIO45, GPIO38, GPIO39]
+      blue: [GPIO40, GPIO41, GPIO42, GPIO2, GPIO1]
+    # Appended to the ST7701S defaults: the panel's own values from the BSP.
+    init_sequence:
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x10]
+      - [0xC0, 0x3B, 0x00]
+      - [0xC1, 0x0D, 0x02]
+      - [0xC2, 0x21, 0x08]
+      - [0xCD, 0x08]
+      - [0xB0, 0x00, 0x11, 0x18, 0x0E, 0x11, 0x06, 0x07, 0x08, 0x07, 0x22, 0x04, 0x12, 0x0F, 0xAA, 0x31, 0x18]
+      - [0xB1, 0x00, 0x11, 0x19, 0x0E, 0x12, 0x07, 0x08, 0x08, 0x08, 0x22, 0x04, 0x11, 0x11, 0xA9, 0x32, 0x18]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x11]
+      - [0xB0, 0x60]
+      - [0xB1, 0x30]
+      - [0xB2, 0x87]
+      - [0xB3, 0x80]
+      - [0xB5, 0x49]
+      - [0xB7, 0x85]
+      - [0xB8, 0x21]
+      - [0xC1, 0x78]
+      - [0xC2, 0x78]
+      - [0xE0, 0x00, 0x1B, 0x02]
+      - [0xE1, 0x08, 0xA0, 0x00, 0x00, 0x07, 0xA0, 0x00, 0x00, 0x00, 0x44, 0x44]
+      - [0xE2, 0x11, 0x11, 0x44, 0x44, 0xED, 0xA0, 0x00, 0x00, 0xEC, 0xA0, 0x00, 0x00]
+      - [0xE3, 0x00, 0x00, 0x11, 0x11]
+      - [0xE4, 0x44, 0x44]
+      - [0xE5, 0x0A, 0xE9, 0xD8, 0xA0, 0x0C, 0xEB, 0xD8, 0xA0, 0x0E, 0xED, 0xD8, 0xA0, 0x10, 0xEF, 0xD8, 0xA0]
+      - [0xE6, 0x00, 0x00, 0x11, 0x11]
+      - [0xE7, 0x44, 0x44]
+      - [0xE8, 0x09, 0xE8, 0xD8, 0xA0, 0x0B, 0xEA, 0xD8, 0xA0, 0x0D, 0xEC, 0xD8, 0xA0, 0x0F, 0xEE, 0xD8, 0xA0]
+      - [0xEB, 0x02, 0x00, 0xE4, 0xE4, 0x88, 0x00, 0x40]
+      - [0xEC, 0x3C, 0x00]
+      - [0xED, 0xAB, 0x89, 0x76, 0x54, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x20, 0x45, 0x67, 0x98, 0xBA]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x00]
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    display: panel
+    on_touch:
+      - light.turn_on:
+          id: backlight
+          brightness: 100%
+
+lvgl:
+  # An eighth of the screen at a time, drawn in internal RAM, which is much quicker to draw in than PSRAM.
+  buffer_size: 12%
+  on_idle:
+    timeout: ${dim_after}
+    then:
+      - light.turn_on:
+          id: backlight
+          brightness: ${dim_brightness}
+          transition_length: 1s
+
+output:
+  # Software SPI sets up its expander lines before the expander itself starts,
+  # so after a cold start the panel never gets its init (esphome/esphome#11748)
+  # and the backlight lights a black screen. These outputs start after the
+  # expander and before the display, parking CS high and SDA/SCL low.
+  - platform: gpio
+    id: lcd_cs_idle
+    pin:
+      pca9554: exio
+      number: 0
+      allow_other_uses: true
+    inverted: true
+  - platform: gpio
+    id: lcd_sda_idle
+    pin:
+      pca9554: exio
+      number: 1
+      allow_other_uses: true
+  - platform: gpio
+    id: lcd_scl_idle
+    pin:
+      pca9554: exio
+      number: 2
+      allow_other_uses: true
+
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO4
+    inverted: true
+    frequency: 5000Hz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Backlight"
+    output: backlight_pwm
+    internal: true
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+    # Brightness is the share of time the backlight is lit. Gamma correction would turn a dim level into a few
+    # percent, too short a pulse for the backlight to light steadily.
+    gamma_correct: 1.0
+
+# Programming's Wake Screen lights the screen as a touch does.
+control4_navigator:
+  on_wake:
+    - light.turn_on:
+        id: backlight
+        brightness: 100%
+
+# The two side buttons, as events for Control4 programming (Volume Up on a press, say) or to bind to a load as a
+# keypad button is. A press lights the screen as a touch does.
+event:
+  - platform: template
+    id: top_button
+    name: "Top Button"
+    event_types: [press, long_press]
+  - platform: template
+    id: bottom_button
+    name: "Bottom Button"
+    event_types: [press, long_press]
+
+binary_sensor:
+  # PWR, read on the expander. Held for several seconds, the board's power chip turns the panel off.
+  - platform: gpio
+    id: top_button_pin
+    internal: true
+    pin:
+      pca9554: exio
+      number: 4
+      mode: INPUT
+    on_press:
+      - light.turn_on:
+          id: backlight
+          brightness: 100%
+    on_click:
+      max_length: 600ms
+      then:
+        - event.trigger:
+            id: top_button
+            event_type: press
+    on_multi_click:
+      - timing:
+          - ON for at least 800ms
+        then:
+          - event.trigger:
+              id: top_button
+              event_type: long_press
+  # BOOT. Held while the panel powers up, it starts the chip for flashing instead.
+  - platform: gpio
+    id: bottom_button_pin
+    internal: true
+    pin:
+      number: GPIO0
+      inverted: true
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: true
+    on_press:
+      - light.turn_on:
+          id: backlight
+          brightness: 100%
+    on_click:
+      max_length: 600ms
+      then:
+        - event.trigger:
+            id: bottom_button
+            event_type: press
+    on_multi_click:
+      - timing:
+          - ON for at least 800ms
+        then:
+          - event.trigger:
+              id: bottom_button
+              event_type: long_press

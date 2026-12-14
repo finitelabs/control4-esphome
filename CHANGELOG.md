@@ -20,6 +20,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added the ESPHome Navigator driver, which makes an ESPHome touch panel a
+  room's remote with its favorites, media, lights, shades, thermostats and
+  security, in the OS 3 or X4 look.
+- Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B and the Elecrow
+  CrowPanel Advance 7.0" as ESPHome Navigator panels.
+
 ### Fixed
 
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the

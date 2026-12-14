@@ -35,6 +35,7 @@ ESPHome devices directly from your Control4 system.
       - [Bluetooth Proxy Settings](#bluetooth-proxy-settings)
       - [Device Info](#device-info)
     - [Driver Actions](#driver-actions)
+  - [Connections](#connections)
   - [Programming Reference](#programming-reference)
 - [Configuration Guides](#configuration-guides)
   - [Garage Door Configuration Guide](#garage-door-configuration-guide)
@@ -56,6 +57,7 @@ ESPHome devices directly from your Control4 system.
   exposed by the device
 - Supports encrypted connections using the device encryption key
 - Variable Programming Support
+- ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 # <span style="color:#17BCF2">Compatibility</span>
 
@@ -171,6 +173,11 @@ See the individual sub-driver documentation for device-specific details.
    doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
    instance for each exposed entity in your project. In the "Connections" tab,
    select the "ESPHome" driver and bind the entities to the newly added drivers.
+
+1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
+   driver to that room and bind its `ESPHome Device` connection to this driver's
+   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
+   Navigator's documentation covers the panel's firmware.
 
 ## Driver Setup
 
@@ -447,6 +454,13 @@ are stale connections or variables.
 **Parameters:**
 
 - **Are You Sure?** \[ **_No_** | Yes \] - Confirmation to reset the driver.
+
+## Connections
+
+### Companion Drivers (provider)
+
+Bind an **ESPHome Navigator** driver's `ESPHome Device` connection here to make
+this device's touch panel a room's remote.
 
 ## Programming Reference
 
@@ -1100,6 +1114,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- Added the ESPHome Navigator driver, which makes an ESPHome touch panel a
+  room's remote with its favorites, media, lights, shades, thermostats and
+  security, in the OS 3 or X4 look.
+- Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B and the Elecrow
+  CrowPanel Advance 7.0" as ESPHome Navigator panels.
 
 ### Fixed
 

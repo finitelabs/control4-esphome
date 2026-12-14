@@ -1,0 +1,14 @@
+# The host-mode panel (test/dummy_panel.yaml) in a window you can click.
+#
+# Usage:
+#   esphome compile test/dummy_panel_window.yaml
+#   .esphome/build/dummy-panel/.pioenvs/dummy-panel/program
+
+substitutions:
+  headless: "false"
+
+packages:
+  panel: !include dummy_panel.yaml
+
+touchscreen:
+  - platform: sdl

@@ -51,6 +51,7 @@ ESPHome devices directly from your Control4 system.
       - [Bluetooth Proxy Settings](#bluetooth-proxy-settings)
       - [Device Info](#device-info)
     - [Driver Actions](#driver-actions)
+  - [Connections](#connections)
   - [Programming Reference](#programming-reference)
 - [Configuration Guides](#configuration-guides)
   - [Garage Door Configuration Guide](#garage-door-configuration-guide)
@@ -75,6 +76,7 @@ ESPHome devices directly from your Control4 system.
   exposed by the device
 - Supports encrypted connections using the device encryption key
 - Variable Programming Support
+- ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 # <span style="color:#17BCF2">Compatibility</span>
 
@@ -218,6 +220,11 @@ for setting it up.
    instance for each exposed entity in your project. In the "Connections" tab,
    select the "ESPHome" driver and bind the entities to the newly added drivers.
 
+1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
+   driver to that room and bind its `ESPHome Device` connection to this driver's
+   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
+   Navigator's documentation covers the panel's firmware.
+
 <!-- #else -->
 
 1. Download the latest `control4-esphome.zip` from
@@ -251,6 +258,11 @@ for setting it up.
    doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
    instance for each exposed entity in your project. In the "Connections" tab,
    select the "ESPHome" driver and bind the entities to the newly added drivers.
+
+1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
+   driver to that room and bind its `ESPHome Device` connection to this driver's
+   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
+   Navigator's documentation covers the panel's firmware.
 
 <!-- #endif -->
 
@@ -603,6 +615,13 @@ Prints a report in the Lua output, and sends it to Finite Labs only while Cloud
 Monitoring is Enabled.
 
 <!-- #endif -->
+
+## Connections
+
+### Companion Drivers (provider)
+
+Bind an **ESPHome Navigator** driver's `ESPHome Device` connection here to make
+this device's touch panel a room's remote.
 
 ## Programming Reference
 
