@@ -803,6 +803,12 @@ function EC.Reset_Driver(params)
   end
   log:print("Resetting driver to initial state")
 
+  -- A fresh install has no companion driver on its Companion Drivers connection.
+  local wired = GetDeviceBindings(tointeger(C4:GetDeviceID()))
+  for _, consumer in pairs(Select(wired, CompanionLink.BINDING, "boundconsumers") or {}) do
+    C4:Unbind(tointeger(consumer.deviceid), tointeger(consumer.bindingid))
+  end
+
   -- Reset all dynamic bindings
   bindings:reset()
 

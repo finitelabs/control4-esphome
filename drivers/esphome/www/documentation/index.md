@@ -591,11 +591,12 @@ the current version.
 > events, along with any programming on them.
 
 Resets the driver to its initial state, removing all dynamically created
-connections, variables and events. It forgets the Bluetooth proxy's restart
-button and returns the settings to their defaults. The device's address and
-login stay. The update settings stay as they are too, since every ESPHome item
-shares them. This is useful if you change the connected ESPHome device or there
-are stale connections or variables.
+connections, variables and events. It disconnects every ESPHome Navigator from
+the Companion Drivers connection, forgets the Bluetooth proxy's restart button
+and returns the settings to their defaults. The device's address and login stay.
+The update settings stay as they are too, since every ESPHome item shares them.
+This is useful if you change the connected ESPHome device or there are stale
+connections or variables.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
