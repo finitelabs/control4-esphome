@@ -4535,10 +4535,12 @@ do
   local Xml = require("esphome.navigator.xml")
 
   T.section("Reading XML")
-  local root = Xml.root('<reply><name>Den</name><empty/><zone id="7">Door</zone><id>1</id><id>2</id></reply>')
+  local root =
+    Xml.root('<reply><name>Den</name><empty/><zone id="7">Door</zone><mark id="8"/><id>1</id><id>2</id></reply>')
   T.eq("an element's text", Xml.text(root.name), "Den")
   T.eq("an empty element's is empty", Xml.text(root.empty), "")
   T.eq("one with attributes keeps its text", Xml.text(root.zone), "Door")
+  T.eq("one with attributes and no text has an empty one", Xml.text(root.mark), "")
   T.eq("a repeated one gives the first's", Xml.text(root.id), "1")
   T.eq("there is none for an element not there", Xml.text(root.missing), nil)
   T.eq("a repeated element is a list", #Xml.list(root.id), 2)

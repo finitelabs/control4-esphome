@@ -27,10 +27,7 @@ end
 --- @return string|nil text Empty for an element with no text; nil where there is no element.
 function Xml.text(node)
   if type(node) == "table" then
-    if next(node) == nil then
-      return ""
-    end
-    node = node[1]
+    node = node[1] or ""
   end
   return type(node) == "string" and node or nil
 end
