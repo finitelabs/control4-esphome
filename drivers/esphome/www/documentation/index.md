@@ -319,7 +319,7 @@ Sets the logging level. Default is `3 - Info`.
 
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
-Sets the logging mode. Default is `Off`.
+Sets the logging mode. Default is `Off`. It goes back to `Off` after 3 hours.
 
 ##### Device Log Forwarding \[ **_Off_** | On \]
 
