@@ -1144,6 +1144,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
 
+### Changed
+
+- Changed ESPHome door, window, motion, occupancy and presence sensors,
+  SwitchBot motion sensors and the Bluetooth Coordinator's Present and Occupied
+  to read Opened while open, detected, present or occupied on items added from
+  this release. Items added before keep their reading, with a Contact When
+  Active setting to switch.
+
 ## v20261212 - 2026-12-12
 
 ### Added
@@ -1178,14 +1186,6 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   set to Production.
 - Fixed a failed driver update leaving the driver file empty or cut short. The
   old driver file now stays in place.
-
-### Changed
-
-- Changed ESPHome door, window, motion, occupancy and presence sensors,
-  SwitchBot motion sensors and the Bluetooth Coordinator's Present and Occupied
-  to read Opened while open, detected, present or occupied on items added from
-  this release. Items added before keep their reading, with a Contact When
-  Active setting to switch.
 
 ### Removed
 
