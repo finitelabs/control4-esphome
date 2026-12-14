@@ -30,6 +30,7 @@ local bleScanner = require("esphome.ble.scanner")
 local bleScannerProperties = require("esphome.ble.scanner_properties")
 
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
+local CompanionLink = require("esphome.companion_link")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
 local ButtonEntity = require("esphome.entities.button")
@@ -58,6 +59,16 @@ local localScannerNode = LocalScannerNode:new(esphome)
 bleScanner:addNode(localScannerNode)
 
 local bluetoothProxyCapability = BluetoothProxyCapability:new(esphome)
+local companionLink = CompanionLink:new(esphome)
+
+RFP[CompanionLink.BINDING] = function(_idBinding, strCommand, tParams)
+  companionLink:received(strCommand, tParams)
+end
+OBC[CompanionLink.BINDING] = function(_idBinding, _strClass, bIsBound)
+  if toboolean(bIsBound) then
+    companionLink:announce()
+  end
+end
 
 --- @type table<EntityType, Entity>
 local Entities = {
@@ -468,6 +479,7 @@ function Connect()
 
   --- @param suspend? boolean The driver dropped the connection itself; the device was not lost.
   local function notifyEntitiesDisconnected(suspend)
+    companionLink:disconnected()
     local ok, proxyErr = pcall(bluetoothProxyCapability.disconnected, bluetoothProxyCapability, suspend)
     if not ok then
       log:error("Bluetooth proxy disconnected handler failed: %s", proxyErr or "unknown error")
@@ -655,6 +667,16 @@ function RefreshStatus()
         end
 
         local success, ret = xpcall(function()
+          companionLink:connected()
+        end, debug.traceback)
+        if not success then
+          log:error("Companion link setup failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.CompanionLinkConnected")
+          --#endif
+        end
+
+        success, ret = xpcall(function()
           bluetoothProxyCapability:setRestartButtons(entities)
         end, debug.traceback)
         if not success then
