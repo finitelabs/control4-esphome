@@ -303,8 +303,7 @@ Sets the logging level. Default is `3 - Info`.
 
 #### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
-Sets the logging mode. Logging automatically turns off after 3 hours to prevent
-excessive log output. Default is `Off`.
+Sets the logging mode. Default is `Off`. It goes back to `Off` after 3 hours.
 
 #### Connection Mode \[ Persistent | **_Poll_** \]
 
