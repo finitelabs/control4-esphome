@@ -40,6 +40,10 @@ esp32:
       CONFIG_LCD_RGB_ISR_IRAM_SAFE: "y"
       CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
 
+# With power saving on, the panel's replies can stall for seconds at a time.
+wifi:
+  power_save_mode: none
+
 psram:
   mode: octal
   speed: 80MHz
