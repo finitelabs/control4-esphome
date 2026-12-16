@@ -33,6 +33,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
+- Fixed an ESPHome Blind staying shown as moving after it had stopped.
+- Fixed an ESPHome Blind showing the wrong direction, or stopped too soon, after
+  a turn or a stop on the way.
+- Fixed an ESPHome Blind connected to another cover keeping the last one's blind
+  type, stop and level control.
+- Fixed an ESPHome Climate connected to another entity showing the last one's
+  readings until the new one reported its own.
 
 ## v20261212 - 2026-12-12
 

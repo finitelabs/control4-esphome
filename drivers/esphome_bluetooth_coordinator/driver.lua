@@ -720,9 +720,9 @@ function OnDriverLateInit()
   log:info("Bluetooth Coordinator initialized")
 
   --#ifdef DRIVERCENTRAL
-  drivercentral:startGate(function(licensed)
+  drivercentral:startGate(diagnostics:wrap(function(licensed)
     updateStatus(licensed and "Running" or drivercentral.UNLICENSED_STATUS, licensed)
-  end)
+  end, "LicenseGate"))
   --#endif
 
   --#ifndef DRIVERCENTRAL

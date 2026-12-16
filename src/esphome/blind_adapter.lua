@@ -23,6 +23,7 @@ local MOVING = {
 --- @field go boolean Whether the cover takes a level for the aspect.
 --- @field stop boolean Whether the cover takes a stop for the aspect.
 --- @field ends boolean Whether the cover takes open and close of their own.
+--- @field motion boolean|nil Whether the cover says it is opening or closing only while it moves.
 
 --- What lib.blind's report takes, less its answer flag.
 --- @class BlindState
@@ -56,7 +57,14 @@ function M.features(entity, aspect)
     return { aspect = "tilt", position = tilt, go = tilt, stop = false, ends = false }
   end
   local position = toboolean(entity.supports_position)
-  return { aspect = "lift", position = position, go = position, stop = toboolean(entity.supports_stop), ends = true }
+  return {
+    aspect = "lift",
+    position = position,
+    go = position,
+    stop = toboolean(entity.supports_stop),
+    ends = true,
+    motion = true,
+  }
 end
 
 --- Whether a state says the cover is moving.

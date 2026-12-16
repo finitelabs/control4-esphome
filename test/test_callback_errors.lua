@@ -1,5 +1,5 @@
--- lib.logging's error hooks: a Lua error that a vendored dispatcher or timer, or deferred, catches in a driver's
--- callback goes to the driver's log at the Error level, once, and only while the log is on.
+-- lib.logging's error hooks: a Lua error that a vendored dispatcher, timer or WebSocket, or deferred, catches in a
+-- driver's callback goes to the driver's log at the Error level, once, and only while the log is on.
 --
 -- Run from the driver root:
 --   make test
@@ -11,6 +11,7 @@ local T = require("testlib")
 require("c4_shim")
 require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.timer")
+local WebSocket = require("drivers-common-public.module.websocket")
 local deferred = require("deferred")
 local log = require("lib.logging")
 
@@ -60,6 +61,19 @@ end)
 T.contains("from ExpireTimer", out, "[ERROR]: Timer Expired Lua error:")
 T.eq("once", count(out, "callback failed"), 1)
 T.excludes("without the timer's print", out, "Force Expire")
+
+T.section("A WebSocket callback's error is logged, without the frame it was handed")
+local ws = assert(WebSocket:new("ws://192.0.2.10/rpc"))
+for _, name in ipairs({ "ProcessMessage", "ClosedByRemote", "Established", "Offline" }) do
+  ws["Set" .. name .. "Function"](ws, raise)
+  _, _, out = T.capture(function()
+    ws[name](ws, "a frame")
+  end)
+  T.contains(name, out, "[ERROR]: WebSocket." .. name .. " Lua error:")
+  T.eq("once", count(out, "callback failed"), 1)
+  T.contains("with its traceback", out, "stack traceback")
+  T.excludes("and not the frame", out, "a frame")
+end
 
 T.section("An unhandled rejection is logged")
 _, _, out = T.capture(function()

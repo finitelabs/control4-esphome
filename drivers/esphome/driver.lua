@@ -162,9 +162,9 @@ function OnDriverLateInit()
   --#endif
   --#ifdef DRIVERCENTRAL
   -- The heartbeat drops the connection while the gate holds the driver stopped, and reconnects at its next tick.
-  drivercentral:startGate(function(licensed)
+  drivercentral:startGate(diagnostics:wrap(function(licensed)
     log:info(licensed and "License active; reconnecting" or "No active license; disconnecting")
-  end)
+  end, "LicenseGate"))
   --#endif
 end
 

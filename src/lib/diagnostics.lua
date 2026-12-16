@@ -3,7 +3,8 @@
 --- names, so an OSS build, or any build missing one of them, reports nothing.
 ---
 --- While enabled it wraps ON_HANDLER_ERROR, ON_TIMER_ERROR and ON_UNHANDLED_REJECTION, the hooks the vendored
---- dispatchers, timers and deferred call on an error, so an error lib.logging logs is reported too. A driver adds its own points to each report with onReport.
+--- dispatchers, timers and WebSocket, and deferred, call on an error, so an error lib.logging logs is reported too. A
+--- driver adds its own points to each report with onReport.
 ---
 --- A report a person asks for, with sendReport, goes to the logs database whether Cloud Monitoring is enabled or not.
 ---

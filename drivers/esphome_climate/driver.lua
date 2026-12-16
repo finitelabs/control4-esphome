@@ -618,7 +618,10 @@ OBC[ESPHOME_BINDING] = function(_idBinding, _strClass, isBound)
   ENTITY = nil
   USER_SERVICES_DISCOVERED = false
   if isBound then
-    SendToProxy(ESPHOME_BINDING, "REFRESH_STATE", {}, "NOTIFY")
+    -- Another climate may be bound: what the last one reported goes, and the state is asked for. At a start, late init asks.
+    if gInitialized then
+      thermostat:bound()
+    end
   else
     updateStatus("Disconnected")
     thermostat:lost()

@@ -27,12 +27,12 @@ do
   T.eq(
     "a lift with position and stop",
     BlindAdapter.features({ supports_position = true, supports_stop = true }, "lift"),
-    { aspect = "lift", position = true, go = true, stop = true, ends = true }
+    { aspect = "lift", position = true, go = true, stop = true, ends = true, motion = true }
   )
   T.eq(
     "a lift with neither",
     BlindAdapter.features({}, "lift"),
-    { aspect = "lift", position = false, go = false, stop = false, ends = true }
+    { aspect = "lift", position = false, go = false, stop = false, ends = true, motion = true }
   )
   T.eq(
     "a tilt, which takes no stop",

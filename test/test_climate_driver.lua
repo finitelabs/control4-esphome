@@ -486,4 +486,18 @@ test("a lost ESPHome connection is told, and a refresh on rebinding", function()
   h.done()
 end)
 
+test("another entity bound does not show what the last one read", function()
+  local h = load(singleEntity(), { mode = Mode.CLIMATE_MODE_HEAT, current_temperature = 21, target_temperature = 20 })
+  T.truthy("the first one's temperature shows", h.proxy:last("TEMPERATURE_CHANGED"))
+  OBC[ESPHOME](ESPHOME, "ESPHOME_CLIMATE", false)
+  h.clock.run(100)
+  h.state = { mode = Mode.CLIMATE_MODE_HEAT, current_temperature = NAN, target_temperature = 18 }
+  h.proxy:mark()
+  OBC[ESPHOME](ESPHOME, "ESPHOME_CLIMATE", true)
+  h.clock.run(200)
+  T.eq("the next one connects", h.proxy.connected, true)
+  T.eq("with no temperature until it gives one", h.proxy:told("TEMPERATURE_CHANGED"), {})
+  h.done()
+end)
+
 T.finish()

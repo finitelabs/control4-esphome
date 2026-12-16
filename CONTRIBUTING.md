@@ -56,6 +56,8 @@ then pull the change in with `copier update`.
   [Log Level](#log-level))
 - `lru.lua`: LRU cache utility
 - `persist.lua`: persistent storage abstraction
+- `proxy-capabilities.lua`: reads what `driver.xml` declares for the driver's
+  proxy
 - `redact.lua`: masks credentials in log lines below Ultra and in diagnostics
   reports
 - `support-code.lua`: the Support Code that opens a DriverCentral build's Lua
@@ -68,6 +70,7 @@ then pull the change in with `copier update`.
 - `values.lua`: value parsing, coercion, and formatting
 - `light.lua` and `light/`: the Light V2 library, which a light driver is an
   adapter over (see [Writing a Light Driver](#writing-a-light-driver))
+- `blind.lua`: the blind proxy library, which a shade driver is an adapter over
 - `thermostat.lua` and `thermostat/`: the thermostatV2 library, which a
   thermostat driver is an adapter over (see
   [Writing a Thermostat Driver](#writing-a-thermostat-driver))
@@ -97,26 +100,36 @@ then pull the change in with `copier update`.
   `#ifdef`/`#ifndef` branch took away, such as a `local function` inside
   `--#ifndef DRIVERCENTRAL` that shared code calls. The tests load the source
   with every branch in, so they can't see it.
+- `globals.lua`: reads the globals out of each Lua file for `globals.py`
 - `package.py`: packaging helpers (driver.xml stamping, zip bundling)
 - `deps.py`: build preflight, checks the `.venv` against `requirements.txt`
 - `gen-squishy.lua`: auto-generates squishy files from driver.c4zproj
 - `github-markdown.css`: vendored stylesheet for the rendered docs
 - `github-setup`: checks the GitHub repo against the standard settings and
   prints the drift; `--apply` fixes it
-- `test_preprocess.py`: tests for `preprocess.py`'s `#embed` and
-  `#driver-filenames` directives
+- `icons.py`: `make icons`, which exports the icons from the repo's Sketch file
+- `support_code.py`: `make support-code`, which prints the day's Support Code
+- `test_globals.py`, `test_package.py`, `test_preprocess.py` and
+  `test_support_code.py`: these tools' tests, which `make test` runs
 
 **Other:**
 
 - `.gitignore`, `LICENSE`, `CONTRIBUTING.md`
 - `requirements.txt`, the build-time Python dependency list
 - `test/testlib.lua`, `test/c4_fixtures.lua`, `test/c4_shim.lua`,
-  `test/run_test.sh`, `test/driver_restores_probe.lua`, and the
-  `test/test_*.lua` suites covering shared code
+  `test/run_test.sh`, `test/driver_restores_probe.lua`,
+  `test/values_harness.lua`, and the `test/test_*.lua` suites covering shared
+  code
+- `test/dc_cloud.lua`, a fake DriverCentral Cloud driver
 - `test/light_proxy_fake.lua`, `test/light_rig.lua`, `test/light_group_rig.lua`,
   `test/light_drivers.lua`, `test/light_conformance.lua`,
   `test/test_light_conformance.lua`, `test/light_contract_cases.lua` and
   `test/light_setup/`, the Light V2 conformance kit
+- `test/blind_rig.lua`, `test/blind_fake_proxy.lua` and
+  `test/test_blind_proxy.lua`, the blind library's tests
+- `test/thermostat_proxy_fake.lua`, `test/thermostat_rig.lua`,
+  `test/thermostat_drivers.lua`, `test/thermostat_conformance.lua` and
+  `test/test_thermostat_conformance.lua`, the thermostatV2 conformance kit
 - `.copier-answers.yml`, which Copier maintains; never edit it by hand
 
 ### What's Driver-Specific (Yours to Edit)
@@ -604,10 +617,13 @@ at any time, and never makes the thermostat connected.
 
 `Thermostat.new(adapter, profile)` runs once, at the driver chunk's top level.
 `thermostat:start()` runs in `OnDriverLateInit`, and `thermostat:reset()` from
-Reset Driver. Every temperature the library takes or gives is in degrees
-Celsius. A device whose own unit is Fahrenheit declares `reportScale = "F"`, so
-the proxy is told its readings and setpoints in Fahrenheit, to two decimals
-rather than the display's resolution, and converts them once.
+Reset Driver. A driver that gets its device over a connection calls
+`thermostat:bound()` when that is bound, so nothing the last device reported is
+told as the new one's. Every temperature the library takes or gives is in
+degrees Celsius. A device whose own unit is Fahrenheit declares
+`reportScale = "F"`, so the proxy is told its readings and setpoints in
+Fahrenheit, to two decimals rather than the display's resolution, and converts
+them once.
 
 The library reads `driver.xml`'s capabilities from its proxy the first time it
 needs them, and holds them to its checks: each capability the thermostat needs
@@ -776,6 +792,7 @@ and the gate at the end of `OnDriverLateInit`:
 ```lua
 --#ifdef DRIVERCENTRAL
 local drivercentral = require("lib.drivercentral")
+local diagnostics = require("lib.diagnostics")
 --#endif
 
 function OnDriverInit()
@@ -788,12 +805,16 @@ end
 
 function OnDriverLateInit()
   --#ifdef DRIVERCENTRAL
-  drivercentral:startGate(function(licensed)
+  drivercentral:startGate(diagnostics:wrap(function(licensed)
     -- Stop or start the connection, and show why in Driver Status.
-  end)
+  end, "LicenseGate"))
   --#endif
 end
 ```
+
+The cloud client runs that function when a license comes back, and reports no
+error in it, so it goes through `diagnostics:wrap` (see
+[Cloud Monitoring](#cloud-monitoring)).
 
 A driver that talks to a device or a cloud checks `drivercentral:licensed()` at
 the one place every command passes on its way out, and shows
