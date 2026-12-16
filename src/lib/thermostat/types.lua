@@ -248,7 +248,7 @@ Types.API = 2
 ---   one it cannot deliver is logged and dropped, or refused with thermostat:refused(cmd.id), here or later.
 ---   Called only while online, except an "extra" command on an object of the profile's own sections.
 --- @field refresh fun(self: ThermostatAdapter) Ask for the whole state, which comes back through
----   thermostat:report. Called once by start and by reset.
+---   thermostat:report. Called once by start, by reset and by bound.
 
 -----------------------------------------------------------------------------------------------------
 -- The driver's calls
@@ -285,7 +285,8 @@ Types.API = 2
 --
 -- thermostat:show(shown)
 --   Any time, connected or not, before start too: the values of the profile's own Extras objects and the
---   banner. Told even while not connected; it never makes the thermostat connected, and lost and reset keep it.
+--   banner. Told even while not connected; it never makes the thermostat connected, and lost, reset and bound
+--   keep it.
 --
 -- thermostat:lost()
 --   The connection is gone. The proxy is told so and keeps the values it shows; commands are refused until
@@ -294,6 +295,10 @@ Types.API = 2
 -- thermostat:reset()
 --   Reset Driver. Ends the windows, tells the proxy the thermostat is not connected until the next report,
 --   and asks refresh() once. Presets, the schedule and the display scale stay.
+--
+-- thermostat:bound()
+--   At a bind, in a driver whose device is on a connection: another one may follow, so the readings, modes and
+--   setpoints reported are forgotten. The rest is as reset, and show's values stay.
 --
 -----------------------------------------------------------------------------------------------------
 -- What the library owns, and a driver never does

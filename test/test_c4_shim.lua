@@ -1188,7 +1188,7 @@ T.eq("Decode HEX of an odd length returns nil and a message", { C4:Decode("012",
 T.eq("GetGeoSettings answers a country code and name", { C4:GetGeoSettings() }, { "US", "United States" })
 
 --------------------------------------------------------------------------------
-T.section("C4:AddEvent / C4:DeleteEvent / C4:FireEventByID")
+T.section("C4:AddEvent / C4:DeleteEvent / C4:FireEventByID / C4:FireEvent")
 --------------------------------------------------------------------------------
 
 C4:AddEvent(7, "Button: press", "Fired on a press")
@@ -1221,8 +1221,17 @@ T.raisesAt("a rejected event blames the caller, not the shim", function()
   C4:AddEvent(9, nil, "Fired on a press")
 end)
 
+C4:FireEvent("Button: press")
+C4:FireEvent("Offline Warning")
+T.eq("firing by name is recorded in order", ShimFiredEvents(), { "Button: press", "Offline Warning" })
+
+local firedHeld = ShimFiredEvents()
 ShimResetEvents()
 T.eq("reset clears every declaration", next(ShimEvents()), nil)
+T.eq("and every event fired, in the list a test holds", firedHeld, {})
+C4:FireEvent("Back Online")
+T.eq("which goes on recording", firedHeld, { "Back Online" })
+ShimResetEvents()
 
 T.section("C4:ParseXml")
 --------------------------------------------------------------------------------
@@ -1899,6 +1908,36 @@ T.section("C4:GetControllerNetworkAddress answers a fixed address")
 T.eq("a string", type(C4:GetControllerNetworkAddress()), "string")
 T.eq("the same one each time", C4:GetControllerNetworkAddress(), C4:GetControllerNetworkAddress())
 T.eq("any argument is ignored", C4:GetControllerNetworkAddress("x"), C4:GetControllerNetworkAddress())
+
+T.section("C4:CreateServer and its clients")
+T.eq("a port is opened", C4:CreateServer(8080, "", false), true)
+T.eq("and listed", ShimServers()[8080], true)
+T.eq(
+  "a port already open is refused, with why",
+  { C4:CreateServer(8080, "", false) },
+  { false, "Address already in use" }
+)
+C4:ServerSend(3, "hello")
+C4:ServerCloseClient(3)
+local _, toClients = ShimServers()
+T.eq(
+  "what a client was sent, and its close, in order",
+  toClients,
+  { { handle = 3, data = "hello" }, { handle = 3, closed = true } }
+)
+C4:DestroyServer(8080)
+T.eq("a destroyed server is closed", ShimServers()[8080], nil)
+T.eq("and its port may open again", C4:CreateServer(8080, "", false), true)
+local open, sent = ShimServers()
+ShimResetServers()
+T.eq(
+  "reset closes every server and forgets what was sent, in the tables a test holds",
+  { next(open), #sent },
+  { nil, 0 }
+)
+C4:ServerSend(4, "again")
+T.eq("which go on recording", #sent, 1)
+ShimResetServers()
 
 T.section("C4:SendWOL is recorded, not sent")
 -- Argument checks measured on a controller.

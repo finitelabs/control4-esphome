@@ -1,6 +1,8 @@
 -- Tests for the local fork deltas in vendor/drivers-common-public/module/websocket.lua:
 --   1. per-endpoint network binding reuse
 --   2. delete(onComplete), with a second delete() chaining its callback
+--   7. connectAddress: the connection opens to that address, and the Host header
+--      stays the URL host
 --
 -- And for upstream fixes the fork carried before upstream took them: the zero-padded
 -- 64-bit length (v17), the pong echo and the split frame header (v18), the missed-pong
@@ -45,7 +47,7 @@ local WebSocket = require("drivers-common-public.module.websocket")
 --- through the real delete() path instead.
 local function simulateClose(ws)
   if WebSocket.Sockets then
-    WebSocket.Sockets[ws.url] = nil
+    WebSocket.Sockets[ws.socketKey or ws.url] = nil
     WebSocket.Sockets[ws.netBinding] = nil
   end
   ws.connected = false
@@ -245,6 +247,96 @@ do
   T.check("ws default 80 omits port", hostHeaderOf("ws://b.example.com/ws") == "b.example.com")
   T.check("wss non-default keeps port", hostHeaderOf("wss://c.example.com:8443/ws") == "c.example.com:8443")
   T.check("ws non-default keeps port", hostHeaderOf("ws://d.example.com:8081/ws") == "d.example.com:8081")
+end
+
+--------------------------------------------------------------------------------
+T.section("connectAddress opens the connection there; the Host header stays the URL host")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  -- The URL names the server. connectAddress is only where the socket opens.
+  local url = "wss://name.example:8443/ws"
+  local ws = WebSocket:new(url, nil, nil, nil, "192.0.2.10")
+  local headers = ws:MakeHeaders()
+  if type(headers) == "table" then
+    headers = table.concat(headers, "\r\n")
+  end
+  T.check(
+    "binding opens to connectAddress",
+    bindingAddress[ws.netBinding] == "192.0.2.10",
+    tostring(bindingAddress[ws.netBinding])
+  )
+  T.check("port still comes from the URL", bindingPort[ws.netBinding] == 8443, tostring(bindingPort[ws.netBinding]))
+  T.check(
+    "Host header stays the URL host",
+    tostring(headers):match("Host: ([^\r\n]+)") == "name.example:8443",
+    tostring(headers):match("Host: ([^\r\n]+)")
+  )
+
+  local again = WebSocket:new(url, { "X-Test: 1" }, nil, nil, "192.0.2.10")
+  T.check("same URL and connectAddress returns the same socket", again == ws)
+  T.check("and refreshes additional headers", again.additionalHeaders[1] == "X-Test: 1")
+
+  local other = WebSocket:new(url, nil, nil, nil, "192.0.2.11")
+  T.check("a different connectAddress is a different socket", other ~= ws)
+  T.check(
+    "and opens its own binding to that address",
+    other.netBinding ~= ws.netBinding and bindingAddress[other.netBinding] == "192.0.2.11",
+    tostring(other.netBinding) .. " -> " .. tostring(bindingAddress[other.netBinding])
+  )
+
+  local named = WebSocket:new(url)
+  T.check(
+    "no connectAddress still opens to the URL host",
+    named ~= ws and bindingAddress[named.netBinding] == "name.example",
+    tostring(bindingAddress[named.netBinding])
+  )
+
+  local plain = WebSocket:new("wss://plain.example/ws")
+  local plainAgain = WebSocket:new("wss://plain.example/ws", nil, nil, nil, "plain.example")
+  T.check("connectAddress equal to the URL host is that same socket", plainAgain == plain)
+  T.check("and that socket opened to the URL host", bindingAddress[plain.netBinding] == "plain.example")
+
+  local ignored = WebSocket:new("wss://ignored.example/ws", nil, nil, nil, 15)
+  local blank = WebSocket:new("wss://blank.example/ws", nil, nil, nil, "")
+  T.check("a non-string connectAddress is ignored", bindingAddress[ignored.netBinding] == "ignored.example")
+  T.check("an empty connectAddress is ignored", bindingAddress[blank.netBinding] == "blank.example")
+
+  simulateClose(ws)
+  simulateClose(other)
+  simulateClose(named)
+  simulateClose(plain)
+  simulateClose(ignored)
+  simulateClose(blank)
+end
+
+--------------------------------------------------------------------------------
+T.section("A connectAddress reuses its own binding across delete()")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  -- Same shape as the reconnect case above: the close timer releases the binding
+  -- before the callback opens the replacement. A second address must not take it.
+  local url = "wss://addressed.example/ws"
+  local first = WebSocket:new(url, nil, nil, nil, "192.0.2.20")
+  local binding = first.netBinding
+  local reused, taken
+  first.connected = false
+  first:delete(function()
+    local second = WebSocket:new(url, nil, nil, nil, "192.0.2.20")
+    reused = second.netBinding
+    local third = WebSocket:new(url, nil, nil, nil, "192.0.2.21")
+    taken = third.netBinding
+    simulateClose(second)
+    simulateClose(third)
+  end)
+  fireTimers()
+  T.check(
+    "reconnect to the same connectAddress reuses the binding",
+    reused == binding,
+    tostring(reused) .. " vs " .. tostring(binding)
+  )
+  T.check("a different connectAddress does not take it", taken ~= binding, tostring(taken))
 end
 
 --------------------------------------------------------------------------------

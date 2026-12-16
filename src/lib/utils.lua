@@ -1050,6 +1050,27 @@ function TableDeepCopy(t, seen)
   return copy
 end
 
+--- Shallow-merges keys from `overlay` onto a copy of `base`.
+--- Neither input is modified. Nested tables are assigned by reference.
+--- A non-table argument is treated as empty. Keys in `overlay` replace keys in `base`.
+--- @param base? table Table whose keys are copied first.
+--- @param overlay? table Table whose keys replace those from `base`.
+--- @return table merged A new table containing the merged keys.
+function TableMerge(base, overlay)
+  local merged = {}
+  if type(base) == "table" then
+    for k, v in pairs(base) do
+      merged[k] = v
+    end
+  end
+  if type(overlay) == "table" then
+    for k, v in pairs(overlay) do
+      merged[k] = v
+    end
+  end
+  return merged
+end
+
 --- Produces a list containing only unique values from the input table.
 --- Removes duplicate values while maintaining the original order.
 --- @param t table Array-like table to process

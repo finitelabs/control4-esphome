@@ -255,10 +255,10 @@ function OnDriverLateInit()
   requestImports()
   navigator:begin()
   --#ifdef DRIVERCENTRAL
-  drivercentral:startGate(function()
+  drivercentral:startGate(diagnostics:wrap(function()
     showLink()
     setWeather()
-  end)
+  end, "LicenseGate"))
   --#endif
   --#ifndef DRIVERCENTRAL
   mainDriverCatchup.schedule()
