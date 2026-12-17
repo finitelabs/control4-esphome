@@ -210,10 +210,10 @@ end
 
 --- @class DriverPackage
 --- @field name string The driver's file name, such as `example_light.c4z`.
---- @field body? string The .c4z file's contents. When nil, the copy this driver carries in its package is used.
+--- @field body? string The .c4z file's contents. When nil, the copy this driver embeds in its package is used.
 
--- The folder in a host's package where `make package` puts the drivers it carries.
-local CARRIED_DIR = "c4z"
+-- The folder in a host's package where `make package` puts the drivers it embeds.
+local EMBEDDED_DIR = "c4z"
 
 --- Returns a driver version as a number. Versions are build dates, such as 20261125.
 --- @param version string|nil
@@ -231,13 +231,13 @@ local function bodyToInstall(package)
     return package.body
   end
   local unpacked = versionNumber(GetDriverVersion(package.name))
-  local carried = versionNumber(C4:GetDriverConfigInfo("version"))
+  local embedded = versionNumber(C4:GetDriverConfigInfo("version"))
   UnlockC4ZRoot()
   C4:FileSetDir("C4Z_ROOT")
-  if C4:FileExists(package.name) and (unpacked == nil or carried == nil or unpacked >= carried) then
+  if C4:FileExists(package.name) and (unpacked == nil or embedded == nil or unpacked >= embedded) then
     return nil
   end
-  C4:FileSetDir("C4Z", CARRIED_DIR)
+  C4:FileSetDir("C4Z", EMBEDDED_DIR)
   local body = FileRead(package.name)
   return not IsEmpty(body) and body or nil
 end
@@ -265,7 +265,7 @@ end
 
 --- Installs drivers the same way an update in Composer does. Each package is written to the controller's driver store,
 --- then Director is asked (on port 5020) to update the project's devices that use each file. A package with no body is
---- the copy this driver carries in its own package. It is installed only when the store doesn't have it, or when the
+--- the copy this driver embeds in its own package. It is installed only when the store doesn't have it, or when the
 --- project's devices run an older version than this driver. A file being replaced is first copied to `<name>.bak` in
 --- the store. If the new file doesn't read back, the old contents are put back and nothing is sent to Director; the
 --- copy is kept, and the error names it, only when the old contents don't read back either. Director is
@@ -445,20 +445,132 @@ end
 
 local ROOM_C4I_NAME = "roomdevice.c4i"
 
---- Shows a proxy in the Navigators of one room and hides it in every other.
+-- A room's own connections for its thermostat, and the thermostat proxy's end of both.
+local ROOM_THERMOSTAT_BINDINGS = {
+  { id = 12, class = "TEMPERATURE", name = "Temperature" },
+  { id = 13, class = "TEMPERATURE_CONTROL", name = "Temperature Control" },
+}
+local THERMOSTAT_ROOM_BINDING = 7000
+
+--- @return integer[] roomIds Every room in the project.
+local function allRooms()
+  local ids = {}
+  for key in pairs(C4:GetDevicesByC4iName(ROOM_C4I_NAME) or {}) do
+    ids[#ids + 1] = tointeger(key)
+  end
+  return ids
+end
+
+--- Shows a proxy in the Navigators of one room and hides it in every other. Use KeepOnlyInRoom instead: this tells
+--- every room, and a room that is told stores for every light in the project whether it shows there, so each of those
+--- lights is hidden in a room it is moved to later.
 --- @param proxyId integer The proxy to show.
 --- @param roomId integer The room to show it in.
 function ShowOnlyInRoom(proxyId, roomId)
-  for key in pairs(C4:GetDevicesByC4iName(ROOM_C4I_NAME) or {}) do
-    local id = tointeger(key)
-    if id then
-      SendToDevice(
-        id,
-        "SET_DEVICE_HIDDEN_STATE",
-        { PROXY_GROUP = "ALL", DEVICE_ID = proxyId, IS_HIDDEN = id ~= roomId }
-      )
+  for _, id in ipairs(allRooms()) do
+    SendToDevice(id, "SET_DEVICE_HIDDEN_STATE", { PROXY_GROUP = "ALL", DEVICE_ID = proxyId, IS_HIDDEN = id ~= roomId })
+  end
+end
+
+-- The lists a room's Navigators show devices in, as the room answers GET_<list>_DEVICES: what it hides is left out.
+local ROOM_LISTS = { "LIGHT", "BLIND", "COMFORT", "SECURITY", "WATCH", "LISTEN", "CAMERA", "POOL" }
+
+--- @param proxyId integer
+--- @param roomId integer
+--- @return boolean shown Whether one of the room's lists has the proxy.
+local function isShownIn(proxyId, roomId)
+  local entry = string.format("<id>%d</id>", proxyId)
+  for _, list in ipairs(ROOM_LISTS) do
+    if tostring(SendUIRequest(roomId, "GET_" .. list .. "_DEVICES", {})):find(entry, 1, true) then
+      return true
     end
   end
+  return false
+end
+
+--- Shows a proxy in a room's Navigators when none of the room's lists has it, as for a button tile, which shows in no
+--- room by itself. No other room is told anything, so a thermostat still shows in every room. A room that is told also
+--- stores every light's state, as ShowOnlyInRoom says, so one that already shows the proxy is not told.
+--- @param proxyId integer The proxy to show.
+--- @param roomId integer The room to show it in.
+function ShowInRoom(proxyId, roomId)
+  if not isShownIn(proxyId, roomId) then
+    SendToDevice(roomId, "SET_DEVICE_HIDDEN_STATE", { PROXY_GROUP = "ALL", DEVICE_ID = proxyId, IS_HIDDEN = false })
+  end
+end
+
+--- Keeps a proxy to one room: shown in its Navigators and in no other room's, and connected to no other room, so every
+--- other room's Temperature and Temperature Control connection bound to it is freed. One bound to another thermostat is
+--- left alone, as are the given room's own. Only a room that shows it wrongly is told, as a room keeps what it is told
+--- when the item is moved, and then also stores every light's state, as ShowOnlyInRoom says.
+--- @param proxyId integer The proxy to keep to the room.
+--- @param roomId integer The room to keep it to.
+function KeepOnlyInRoom(proxyId, roomId)
+  for _, id in ipairs(allRooms()) do
+    local hidden = id ~= roomId
+    if isShownIn(proxyId, id) == hidden then
+      SendToDevice(id, "SET_DEVICE_HIDDEN_STATE", { PROXY_GROUP = "ALL", DEVICE_ID = proxyId, IS_HIDDEN = hidden })
+    end
+    for _, binding in ipairs(ROOM_THERMOSTAT_BINDINGS) do
+      if hidden and tointeger(C4:GetBoundProviderDevice(id, binding.id)) == proxyId then
+        log:debug("Freeing room %s's %s connection from %s", id, binding.class, proxyId)
+        C4:Unbind(id, binding.id)
+      end
+    end
+  end
+end
+
+--- Keeps this driver's thermostat proxy, the first if it has several, only in the room the item is in now, as
+--- KeepOnlyInRoom does, connects it to that room where the room has no thermostat, and refreshes Navigators, which show
+--- a room change only then. It prints what it did, and what keeps the room from using the thermostat: another one it
+--- has, or no room connection on this driver, as on a floor thermostat, which it then doesn't try to connect. A driver
+--- with no proxy or no room changes nothing and prints that. For the thermostat's action "Show Only in This Room",
+--- which the integrator runs.
+function KeepOnlyInThisRoom()
+  local proxyId, roomId = tointeger((C4:GetProxyDevices())), tointeger(C4:RoomGetId())
+  local missing = (proxyId or 0) == 0 and "proxy" or (roomId or 0) == 0 and "room"
+  if missing then
+    log:print("No room was changed: this driver has no %s", missing)
+    return
+  end
+  KeepOnlyInRoom(proxyId, roomId)
+  if GetDeviceBindings(proxyId)[THERMOSTAT_ROOM_BINDING] == nil then
+    RefreshNavs()
+    log:print(
+      "%s now shows only in %s; it has no connection for a room, so no room uses it as its thermostat",
+      C4:GetDeviceDisplayName(proxyId),
+      C4:GetDeviceDisplayName(roomId)
+    )
+    return
+  end
+  local others, unconnected = {}, false
+  for _, binding in ipairs(ROOM_THERMOSTAT_BINDINGS) do
+    if tointeger(C4:GetBoundProviderDevice(roomId, binding.id)) == 0 then
+      C4:Bind(proxyId, THERMOSTAT_ROOM_BINDING, roomId, binding.id, binding.class)
+    end
+    local bound = tointeger(C4:GetBoundProviderDevice(roomId, binding.id))
+    if bound == 0 then
+      unconnected = true
+    elseif bound ~= proxyId then
+      others[#others + 1] = binding.name
+    end
+  end
+  RefreshNavs()
+  local but = ""
+  if unconnected then
+    but = "; the room couldn't be connected to it"
+  elseif #others > 0 then
+    but = string.format(
+      "; another thermostat has this room's %s, so change it in Composer if this one should",
+      table.concat(others, " and ")
+    )
+  end
+  log:print(
+    "%s now shows only in %s and is connected to no other room%s",
+    C4:GetDeviceDisplayName(proxyId),
+    C4:GetDeviceDisplayName(roomId),
+    but
+  )
 end
 
 --- @type LRUCache<string,table<string,ExtendedDeviceDefinition>>

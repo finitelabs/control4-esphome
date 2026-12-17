@@ -55,6 +55,7 @@ local DEVICE_FIELDS = {
   dims = true,
   color = true,
   cct = true,
+  members = true,
   colorWhileOff = true,
   levelSteps = true,
   extras = true,
@@ -438,6 +439,31 @@ local function capabilities(errors, d, profile, out)
   end
 end
 
+--- What each light of a group can show.
+--- @param errors string[]
+--- @param list table|nil
+--- @return LightGamut[]|nil
+local function members(errors, list)
+  if list == nil then
+    return nil
+  end
+  if type(list) ~= "table" then
+    errors[#errors + 1] = "members must be a list; ignored"
+    return nil
+  end
+  local out = {}
+  for _, member in ipairs(list) do
+    local given = type(member) == "table" and member or {}
+    local cct = cctRange(given.cct)
+    if type(given.color) == "boolean" and (given.cct == nil or cct) then
+      out[#out + 1] = { color = given.color, cct = cct }
+    else
+      errors[#errors + 1] = "a member must be { color, cct }, its cct { minK, maxK } or nil; ignored"
+    end
+  end
+  return out
+end
+
 --- @param errors string[]
 --- @param f table|nil
 --- @param profile LightCaps
@@ -623,6 +649,7 @@ function Caps.device(d, profile)
   --- @type LightDevice
   local out = {}
   capabilities(errors, d, profile, out)
+  out.members = members(errors, d.members)
   out.colorWhileOff = "send"
   if d.colorWhileOff ~= nil then
     if COLOR_WHILE_OFF[d.colorWhileOff] then

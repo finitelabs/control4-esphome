@@ -284,7 +284,7 @@ function Light:report(report)
     -- A new light's setup lists no colors until the proxy has heard its capabilities.
     self.settings:readSetup(self.proxy:readSetup())
   end
-  self:_heard(self.ledger:heard(inForms(report, self.device), self.motion:now()))
+  self:_heard(self.ledger:heard(inForms(report, self.device), self.motion:now(), self.settings:dimToWarm()))
 end
 
 --- The connection is gone. The proxy shows offline and keeps the level until the first report after it.
@@ -438,7 +438,7 @@ end
 --- Ledger's deadline for an aspect.
 --- @param aspect LightAspect
 function Light:_due(aspect)
-  self:_heard(self.ledger:due(aspect, self.motion:now()))
+  self:_heard(self.ledger:due(aspect, self.motion:now(), self.settings:dimToWarm()))
 end
 
 --- The wait for what the connection's first report left out ended.
@@ -479,7 +479,13 @@ function Light:_move(intent, decided)
   self.buttons:noted(intent, self.motion:now())
   self.ledger:taken(intent)
   self.motion:assumeLit(self.ledger:lit())
-  local choice = not decided and OnColor.choose(intent, self:_onInputs()) or nil
+  local inputs = self:_onInputs()
+  local choice = not decided and OnColor.choose(intent, inputs) or nil
+  self.ledger.inDimToWarm = inputs.settings.dimToWarm ~= false
+  local dimToWarm = OnColor.sendsDimToWarm(intent, choice, inputs)
+  if dimToWarm ~= nil then
+    self.settings:setDimToWarm(dimToWarm)
+  end
   return self.motion:command(intent, choice, self.settings:forMotion())
 end
 
@@ -509,11 +515,28 @@ local function rampsEnded(before, aspects)
   return ended
 end
 
+--- Whether the color the light now shows leaves it in Dim-To-Warm. The mix for its level puts it there, whoever set
+--- it, as when the lights of a group each follow their own; another hand's color ends it.
+--- @private
+--- @param others boolean|nil The color is another hand's.
+--- @param kept LightColor|nil The color kept while off, which another hand lit the light in.
+function Light:_weighColor(others, kept)
+  local inputs = self:_onInputs()
+  local mix, last = OnColor.showsMix(inputs), inputs.settings.dimToWarm
+  if mix then
+    self.settings:setDimToWarm(mix)
+  elseif others or (kept and not (last and (Color.alike(kept, last) or self.ledger:hasSent(kept)))) then
+    self.settings:setDimToWarm(false)
+  end
+end
+
 --- Ledger's verdict on a report or a deadline, carried out.
 --- @private
 --- @param heard LightHeard
 function Light:_heard(heard)
   local before = self.motion:now()
+  -- A light another hand lights while a color is held lights in the one it kept.
+  local kept = before.colorHeld and heard.settle.on and self.motion.keptColor or nil
   if #heard.foreign > 0 and (self.device.fade.retimes or self.device.fade.kind == "walk") then
     -- Another client's command restarts every channel of a device that re-times, and ends a fade the library
     -- walks, so no ramp of ours runs on.
@@ -528,7 +551,12 @@ function Light:_heard(heard)
   end
   if #heard.foreign > 0 then
     self.scenes:foreign(rampsEnded(before, heard.foreign))
-    self.picks:foreign(heard.foreign)
+    self.picks:foreign(heard.foreign, not heard.others)
+  end
+  -- A report of the color already held is no news: only its level may have changed.
+  local news = heard.settle.color and not (before.color and Color.alike(before.color, heard.settle.color))
+  if news or heard.others or kept then
+    self:_weighColor(heard.others, kept)
   end
   -- A connection's first word on each aspect is told whatever it is, as at every start and reconnect.
   self.proxy:resay(heard.first or {})

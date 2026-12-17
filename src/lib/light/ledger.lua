@@ -32,6 +32,9 @@ local ASPECTS = { "on", "level", "color" }
 ---   told them from what the library holds until a report carries them, a command sets them, or the device's
 ---   wait for them ends.
 --- @field levelSet boolean|nil A command has set the level since construction or reset.
+--- @field inDimToWarm boolean|nil The light was in Dim-To-Warm before the newest command, from Light.
+--- @field colorWindow LightWindow|nil The window of the newest color command, open or closed. A reset keeps it: the
+---   first report after one may still answer it.
 local Ledger = {}
 Ledger.__index = Ledger
 
@@ -107,8 +110,9 @@ end
 --- A device report, weighed per aspect it carries.
 --- @param report LightReport
 --- @param now LightNow
+--- @param dimToWarm LightColor|false|nil The Dim-To-Warm color the light was last sent, from Settings.
 --- @return LightHeard
-function Ledger:heard(report, now)
+function Ledger:heard(report, now, dimToWarm)
   local out = { settle = {}, foreign = {}, ask = false, first = {} }
   local opening = self.unheard.on and self.unheard.level and self.unheard.color
   self.libraryOn = self:_onHeld(now.on)
@@ -174,6 +178,7 @@ function Ledger:heard(report, now)
   if out.settle.on ~= nil then
     self.libraryOn = out.settle.on
   end
+  self:_whose(out, now, dimToWarm)
   self.libraryOn = self:_onHeld(self.libraryOn)
   self.walkUnheard = false
   if report.on ~= nil then
@@ -233,8 +238,9 @@ end
 --- An aspect's deadline.
 --- @param aspect LightAspect
 --- @param now LightNow
+--- @param dimToWarm LightColor|false|nil The Dim-To-Warm color the light was last sent, from Settings.
 --- @return LightHeard
-function Ledger:due(aspect, now)
+function Ledger:due(aspect, now, dimToWarm)
   local out = { settle = {}, foreign = {}, ask = false, first = {} }
   self.libraryOn = self:_onHeld(now.on)
   local window = self.windows[aspect]
@@ -289,7 +295,22 @@ function Ledger:due(aspect, now)
   if out.settle.on ~= nil then
     self.libraryOn = out.settle.on
   end
+  self:_whose(out, now, dimToWarm, true)
   return out
+end
+
+--- Whether the newest color window sent a color: a fade the library walks to off leaves the light in one of its steps.
+--- @param color LightColor
+--- @return boolean
+function Ledger:hasSent(color)
+  for _, sent in ipairs(self.colorWindow and self.colorWindow.sent or {}) do
+    if
+      Color.alike(color, sent.value --[[@as LightColor]])
+    then
+      return true
+    end
+  end
+  return false
 end
 
 --- Close every window, telling nothing.
@@ -603,6 +624,10 @@ function Ledger:_open(aspect, value, before, landing)
       deadline = 0,
     }
     self.windows[aspect] = window
+    if aspect == "color" then
+      self.colorWindow = window
+      window.inDimToWarm = self.inDimToWarm
+    end
   end
   -- A command into a learning or asked window makes it a command's: a read under way predates it.
   window.kind = "command"
@@ -883,6 +908,51 @@ function Ledger:_asKelvin(value, color)
   end
   local x, y = Color.kelvinToXY(math.max(Color.WHITE_MIN_K, math.min(Color.WHITE_MAX_K, k)))
   return math.abs(value.x - x) <= tolerance and math.abs(value.y - y) <= tolerance
+end
+
+--- Say so when the color settled is another hand's: news that no color sent explains. The newest sent does, as the
+--- light or any of a group's lights shows it, and after a reload or a loss Dim-To-Warm's last. Until the light echoes
+--- it, so do the Dim-To-Warm color from before and, for a full color, whatever a light that can't show it answers with by the
+--- deadline. A white has no such answer: a light shows the whites it says it can.
+--- @private
+--- @param out LightHeard
+--- @param now LightNow
+--- @param dimToWarm LightColor|false|nil
+--- @param due boolean|nil It settles at the deadline, so it was heard before that.
+function Ledger:_whose(out, now, dimToWarm, due)
+  local color, window = out.settle.color, self.colorWindow
+  if color == nil then
+    return
+  end
+  local newest = window and window.sent[#window.sent].value or dimToWarm or nil --[[@as LightColor|nil]]
+  if self:_echoes("color", color, newest) then
+    if window then
+      window.echoed = true
+    end
+    return
+  elseif self:_echoes("color", color, now.color) then
+    return
+  elseif dimToWarm and now.color == nil then
+    -- The proxy gives no color when the driver reloaded part way through a fade: the light is somewhere along it.
+    return
+  end
+  for _, member in ipairs(newest and self.device.members or {}) do
+    if Color.alike(color, Color.forDevice(newest, member)) then
+      return
+    end
+  end
+  if window and not window.echoed then
+    if window.inDimToWarm and self:_echoes("color", color, window.before) then
+      return
+    elseif
+      (due or C4:GetTime() < window.deadline)
+      and newest.mode ~= Color.CCT
+      and not Color.onLocus(newest.x, newest.y, Color.WHITE_MIN_K, Color.WHITE_MAX_K)
+    then
+      return
+    end
+  end
+  out.others = true
 end
 
 --- Whether two values of an aspect are one: an on exactly, a level at the device's steps, a color as Color.alike

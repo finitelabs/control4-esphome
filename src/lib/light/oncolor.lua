@@ -21,6 +21,8 @@ local Range = require("lib.light.range")
 --- @field onPresetId integer|nil The On preset the mode names.
 --- @field onPresetOrigin integer|nil
 --- @field previousColor LightColor|nil The color the light last went off in.
+--- @field dimToWarm LightColor|false|nil The Dim-To-Warm color the light was last sent or showed; false: it is in another
+---   color; nil: it has been sent none yet.
 
 --- A color Control4 chose, with the preset that set it.
 --- @class LightPick
@@ -40,6 +42,7 @@ local Range = require("lib.light.range")
 --- @class LightOnColorChoice : LightOnChoice
 --- @field presetId integer|nil
 --- @field presetOrigin integer|nil
+--- @field dimToWarm boolean|nil The color is Dim-To-Warm's.
 
 local OnColor = {}
 
@@ -101,7 +104,7 @@ end
 
 --- The Dim-To-Warm color at a level, in the device's form; nil without Dim-To-Warm or one of its ends.
 --- @param level integer A C4 level.
---- @param device LightDevice
+--- @param device LightGamut
 --- @param settings LightOnSettings
 --- @return LightColor|nil
 function OnColor.dimToWarm(level, device, settings)
@@ -109,6 +112,47 @@ function OnColor.dimToWarm(level, device, settings)
     return nil
   end
   return Color.forDevice(Color.dimToWarm(settings.dimColor, settings.onColor, level), device)
+end
+
+--- The Dim-To-Warm color for a lit light's level, when the light or one of a group's shows it, in any mode; else nil.
+--- @param inputs LightOnInputs
+--- @return LightColor|nil
+function OnColor.showsMix(inputs)
+  local now, device, settings = inputs.now, inputs.device, inputs.settings
+  local shown = now.color
+  if not now.on or not shown or not device then
+    return nil
+  end
+  local mix = OnColor.dimToWarm(Range.toLevel(now.level, settings.onLo, settings.onHi), device, settings)
+  if not mix then
+    return nil
+  end
+  if Color.same(mix.x, mix.y, mix.mode, shown.x, shown.y, mix.mode) then
+    return mix
+  end
+  for _, member in ipairs(device.members or {}) do
+    local form = Color.forDevice(mix, member)
+    if form and Color.same(form.x, form.y, form.mode, shown.x, shown.y, form.mode) then
+      return mix
+    end
+  end
+  return nil
+end
+
+--- The Dim-To-Warm color a lit light takes with a level, or with an off at level 0: none while it holds a pick or is
+--- in another color. One sent no color yet is in Dim-To-Warm if it shows the mix for its level.
+--- @param level integer A C4 level.
+--- @param inputs LightOnInputs
+--- @return LightColor|nil
+local function carried(level, inputs)
+  local device, settings = inputs.device, inputs.settings
+  if inputs.picks.picked or not device or settings.dimToWarm == false then
+    return nil
+  end
+  if settings.dimToWarm == nil and inputs.now.color and not OnColor.showsMix(inputs) then
+    return nil
+  end
+  return OnColor.dimToWarm(level, device, settings)
 end
 
 --- The color an on from off comes on in, by the color on mode. Previous On's color is no one's choice now.
@@ -179,18 +223,18 @@ function OnColor.choose(intent, inputs)
   elseif intent.kind == "on" or (lights and intent.kind == "toggle") then
     level = OnColor.onLevel(now, settings)
   elseif OnColor.darkens(intent, now) and now.on then
-    -- An off under Dim-To-Warm fades to the Dim color, the formula's color at level 0, unless a pick holds.
-    local dim = not picks.picked and device ~= nil and OnColor.dimToWarm(0, device, settings) or nil
+    -- An off under Dim-To-Warm fades to the Dim color, the formula's color at level 0.
+    local dim = carried(0, inputs)
     if not dim then
       return nil
     end
-    return { level = 0, color = dim, unchosen = true, followUp = false }
+    return { level = 0, color = dim, unchosen = true, followUp = false, dimToWarm = true }
   else
     return nil
   end
 
   local hasColor = device ~= nil and (device.color or device.cct ~= nil)
-  local color, unchosen, presetId, presetOrigin, from = nil, false, nil, nil, nil
+  local color, unchosen, presetId, presetOrigin, from, dimToWarm = nil, false, nil, nil, nil, false
   if hasColor then
     if lights and picks.picked then
       color = Color.forDevice(picks.picked.color, device)
@@ -203,12 +247,12 @@ function OnColor.choose(intent, inputs)
         presetId, presetOrigin = settings.onPresetId, settings.onPresetOrigin
         from = color
       elseif color then
-        from = OnColor.dimToWarm(0, device, settings)
+        from, dimToWarm = OnColor.dimToWarm(0, device, settings), true
       end
-    elseif not picks.picked then
+    else
       -- A level while on carries Dim-To-Warm's color, the light's own choice for no one now.
-      color = OnColor.dimToWarm(level, device, settings)
-      unchosen = color ~= nil
+      color = carried(level, inputs)
+      unchosen, dimToWarm = color ~= nil, color ~= nil
     end
   end
 
@@ -223,7 +267,31 @@ function OnColor.choose(intent, inputs)
     presetId = presetId,
     presetOrigin = presetOrigin,
     from = from,
+    dimToWarm = dimToWarm,
   }
+end
+
+--- The Dim-To-Warm color an intent sends the light: false when it sends another color, nil when it sends none. A
+--- group's command or a scene's step in the light's own mix for its level counts as Dim-To-Warm's.
+--- @param intent LightIntent
+--- @param choice LightOnColorChoice|nil
+--- @param inputs LightOnInputs
+--- @return LightColor|false|nil
+function OnColor.sendsDimToWarm(intent, choice, inputs)
+  if choice and choice.followUp then
+    return nil
+  elseif intent.color then
+    local device = inputs.device
+    local mix = device and intent.level and OnColor.dimToWarm(intent.level, device, inputs.settings)
+    return mix and Color.alike(mix, Color.forDevice(intent.color, device)) and mix or false
+  elseif choice and choice.color then
+    if choice.level == 0 and inputs.device.colorWhileOff == "hold" then
+      -- The light drops the Dim color an off carries, and stays in the one before.
+      return nil
+    end
+    return choice.dimToWarm and choice.color or false
+  end
+  return nil
 end
 
 return OnColor

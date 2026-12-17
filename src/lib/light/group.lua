@@ -301,11 +301,12 @@ function Group:_chosen()
   return best
 end
 
---- The group's device: what any online member can do, and the widest white range among them. Members fade
---- themselves over the time each command asks and tell where they head.
+--- The group's device: what any online member can do, and the widest white range among them, with what each one that
+--- shows colors can show. Members fade themselves over the time each command asks and tell where they head.
 --- @return LightDevice|nil
 function Group:_device()
-  local device = { dims = false, color = false, fade = { kind = "device" }, feedback = { shows = "target" } }
+  local device =
+    { dims = false, color = false, members = {}, fade = { kind = "device" }, feedback = { shows = "target" } }
   local any = false
   for _, id in ipairs(self.members) do
     local s = self.states[tostring(id)]
@@ -317,6 +318,9 @@ function Group:_device()
         local cct = device.cct
         device.cct = cct and { minK = math.min(cct.minK, s.cct.minK), maxK = math.max(cct.maxK, s.cct.maxK) }
           or { minK = s.cct.minK, maxK = s.cct.maxK }
+      end
+      if s.hasColor or s.cct then
+        device.members[#device.members + 1] = { color = s.hasColor, cct = s.cct }
       end
     end
   end

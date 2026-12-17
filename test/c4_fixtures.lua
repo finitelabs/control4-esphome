@@ -312,6 +312,45 @@ function F.repoRoot()
   return root
 end
 
+--- lib.embedded as the build writes it, loaded fresh, with `list` in place of its #embedded-drivers line: Lua table
+--- entries, as `["host.c4z"] = { "driver.c4z" },`. For a host's own tests of what it does at start.
+--- @param list string
+--- @return Embedded
+function F.builtEmbedded(list)
+  local file = assert(io.open(F.repoRoot() .. "/src/lib/embedded.lua"))
+  local source = file:read("*a")
+  file:close()
+  local filled, n = source:gsub("%-%- #embedded%-drivers", function()
+    return list
+  end)
+  assert(n == 1, "src/lib/embedded.lua has no #embedded-drivers line")
+  return assert(loadstring(filled, "@embedded.lua"))()
+end
+
+--- The hosts the embedded_drivers answer of an answers file names, each once, in order. The answers file folds a long
+--- answer onto indented lines, which are read as part of it.
+--- @param text string The answers file.
+--- @return string[]
+function F.embeddedHosts(text)
+  local found, value = false, {}
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    if found and line:match("^%s+%S") then
+      value[#value + 1] = line
+    elseif found then
+      break
+    elseif line:match("^embedded_drivers:") then
+      found, value[1] = true, line:sub(#"embedded_drivers:" + 1)
+    end
+  end
+  local hosts, seen = {}, {}
+  for host in table.concat(value, " "):gsub("['\"]", ""):gmatch("([^%s:]+):%S+") do
+    if not seen[host] then
+      seen[host], hosts[#hosts + 1] = true, host
+    end
+  end
+  return hosts
+end
+
 --- The capabilities of a driver.xml, by name, as C4:GetCapabilityById answers them: an element's text, a nested
 --- element's inner XML, "" for an empty one.
 --- @param xml string

@@ -99,13 +99,18 @@ Types.API = 2
 --- @field refresh boolean|nil Default false. refresh() is cheap enough for the library to call while a command
 ---   is out (false only where a refresh re-enumerates the device).
 
+--- The colors a light can show.
+--- @class LightGamut
+--- @field color boolean
+--- @field cct LightCctRange|nil
+
 --- The facts of one connection, given to light:declare before its first report and again on any change.
 --- A device offers no more than the proxy surface (LightCaps): a capability beyond it is dropped and an error
 --- logged.
---- @class LightDevice
+--- @class LightDevice : LightGamut
 --- @field dims boolean
---- @field color boolean
---- @field cct LightCctRange|nil
+--- @field members LightGamut[]|nil A group's only: what each of its lights can show, as the group reports the color
+---   one of them shows for the one it was sent. Default: none. Read by OnColor and Ledger.
 --- @field colorWhileOff LightColorWhileOff|nil Default "send". "hold": the device drops a color sent while off or
 ---   with an off, so such a color is told, not sent, and the next on carries it.
 --- @field levelSteps integer|nil The device's brightness steps from off to full. Default 255.
@@ -266,7 +271,8 @@ Types.API = 2
 -- Persist keys. An adapter's own keys never take one of these names:
 --   Settings: preset_level, click_rate_up, click_rate_down, hold_rate_up, hold_rate_down,
 --     brightness_rate_default, color_rate_default, brightness_on_mode, button_colors, brightness_presets,
---     color_presets, color_on_mode, previous_color, brightness_on_mode_preset, max_on_level, min_on_level
+--     color_presets, color_on_mode, previous_color, dim_to_warm_color, brightness_on_mode_preset,
+--     max_on_level, min_on_level
 --   Scenes: scenes
 --   Groups: load_groups, light_groups
 
@@ -392,6 +398,7 @@ Types.API = 2
 --- @field kind LightWindowKind
 --- @field sent LightSent[] Newest last; empty for a learning window.
 --- @field before boolean|number|LightColor|nil What the library held when the window opened.
+--- @field inDimToWarm boolean|nil The color's: the light was in Dim-To-Warm when it opened.
 --- @field held boolean|number|LightColor|nil The latest report held.
 --- @field heard boolean A report carrying the aspect arrived.
 --- @field echoed boolean The newest command's echo has come.
@@ -412,6 +419,7 @@ Types.API = 2
 --- @field foreign LightAspect[] The aspects another hand moved.
 --- @field ask boolean Call adapter:refresh() once.
 --- @field form LightColor|nil The running color ramp's end in the form the light echoed it.
+--- @field others boolean|nil The color settled is news that no command explains: another hand's, or changed while away.
 --- @field kept LightColor|nil The color a "hold" device reports while a color is held: where its next on lights from.
 --- @field first LightAspect[] The aspects this was the first report of since a start or a loss, a match included:
 ---   each is told to the proxy, changed or not.

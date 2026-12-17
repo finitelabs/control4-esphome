@@ -230,13 +230,9 @@ unavailable on its own.
 The Control4 Light proxy connection. This is automatically managed by the driver
 and provides the light functionality to Control4.
 
-> **Note:** With **Color On Mode** set to Dim-To-Warm, a color set while the
-> light is on, from a Navigator, programming, a color preset or an Advanced
-> Lighting Scene, stays when the light is dimmed or brightened. A scene step
-> that sets the level and the color together is the exception, and the light
-> follows Dim-To-Warm from the next level change. The light follows Dim-To-Warm
-> again the next time it turns on, and from its first level change after a
-> controller restart or a driver update.
+> **Note:** With **Color On Mode** set to Dim-To-Warm, a light shown in another
+> color, set from Control4 or elsewhere, keeps it when it is dimmed or
+> brightened. It follows Dim-To-Warm again the next time it turns on.
 
 > **Note:** A color set while the light is off is the color it next turns on in,
 > over its **Color On Mode**, whether it is turned on from a Navigator,

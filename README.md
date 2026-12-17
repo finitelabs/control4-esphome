@@ -1126,6 +1126,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Fixed an ESPHome light changing to its Dim-To-Warm color when it is dimmed,
+  after its color was set outside Control4 or the driver restarted.
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
