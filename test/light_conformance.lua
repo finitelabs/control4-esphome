@@ -505,6 +505,159 @@ function C.run(T, rig)
     end)
   end
 
+  if hasColor and profile.onModes and dims then
+    --- A white as the proxy's On and Dim colors give it, on a light with no color temperature too.
+    --- @param kelvin integer
+    --- @return LightRigColor
+    local function preset(kelvin)
+      local x, y = C4:ColorCCTtoXY(kelvin)
+      return { x = x, y = y, mode = 1 }
+    end
+
+    --- The proxy shows Dim-To-Warm's color for its level, and the device is in it. Not so for a light that shows every
+    --- white on a white channel of its own: read afresh, it may report that one white, which the proxy then shows.
+    --- @param h LightRigHarness
+    --- @param what string
+    --- @param dim LightRigColor
+    --- @param top LightRigColor
+    --- @param asked boolean The device shows both ends as asked.
+    --- @param afresh boolean|nil The light was read afresh in this on cycle.
+    local function inMix(h, what, dim, top, asked, afresh)
+      local want, shown = mixAt(dim, top, h.proxy.level or 0), xyOf(h.device.state().color)
+      T.check(
+        name .. ": " .. what .. ": the proxy shows the mix for its level",
+        (afresh and not asked) or sameXY(shownXY(h.proxy.color), want),
+        T.show({ shown = h.proxy.color, want = want })
+      )
+      T.check(
+        name .. ": " .. what .. ": and the device is in it, where it shows whites as asked",
+        not asked or sameXY(shown, want),
+        T.show({ device = shown, want = want })
+      )
+    end
+
+    --- The light on at 100 in Dim-To-Warm, and whether the device shows both its ends as asked.
+    --- @param dim LightRigColor
+    --- @param top LightRigColor
+    --- @return LightRigHarness h
+    --- @return boolean asked
+    local function onInMix(dim, top)
+      local h = fresh(rig)
+      local asked = true
+      colorOnMode(h.proxy, nil)
+      h.proxy:send("ON")
+      h.clock.run(ms)
+      for _, white in ipairs({ dim, top }) do
+        h.proxy:send("SET_COLOR_TARGET", colorParams(white, 0))
+        h.clock.run(ms)
+        asked = asked and sameXY(xyOf(h.device.state().color), white)
+      end
+      h.proxy:send("OFF")
+      h.clock.run(ms)
+      colorOnMode(h.proxy, top, dim)
+      h.proxy:send("SET_LEVEL", { LEVEL = 100 })
+      h.clock.run(ms)
+      return h, asked
+    end
+
+    local far = colorFor(device, 0.3, 0.5, 6000)
+    --- @param h LightRigHarness
+    --- @param color LightRigColor
+    local function pick(h, color)
+      h.proxy:send("SET_COLOR_TARGET", colorParams(color, 0))
+      h.clock.run(ms)
+    end
+    --- @param h LightRigHarness
+    --- @return LightRigHarness
+    local function outage(h)
+      h.device.drop()
+      h.clock.run(ms)
+      h.device.back()
+      h.clock.run(ms)
+      return h
+    end
+
+    for _, mode in ipairs({
+      { name = "the On and Dim colors the same", dim = preset(3200), top = preset(3200), other = far },
+      { name = "the On and Dim colors apart", dim = preset(2700), top = preset(4000), other = far },
+      { name = "a white between the On and Dim colors", dim = preset(2700), top = preset(4000), other = preset(3000) },
+    }) do
+      local other = mode.other
+      --- @param h LightRigHarness
+      --- @return LightRigHarness
+      local function reload(h)
+        h = restart(rig, h)
+        colorOnMode(h.proxy, mode.top, mode.dim)
+        return h
+      end
+      for _, way in ipairs({
+        {
+          "a color set outside Control4",
+          function(h)
+            local kelvin = device.cct and other.mode == 1 and C4:ColorXYtoCCT(other.x, other.y) or nil
+            local color = { x = other.x, y = other.y, mode = kelvin and "cct" or "xy", kelvin = kelvin }
+            h.device.set({ on = true, level = h.device.state().level, color = color })
+            h.clock.run(ms)
+            return h
+          end,
+        },
+        {
+          "a color shown as the driver reloads",
+          function(h)
+            pick(h, other)
+            return reload(h)
+          end,
+        },
+        {
+          "a color shown through a lost connection",
+          function(h)
+            pick(h, other)
+            return outage(h)
+          end,
+        },
+      }) do
+        T.section(
+          name .. ": Dim-To-Warm, " .. mode.name .. ": " .. way[1] .. " stays at a level, and ends with the next On"
+        )
+        C.case(T, name, function()
+          local h, asked = onInMix(mode.dim, mode.top)
+          h = way[2](h)
+          h.proxy:send("SET_LEVEL", { LEVEL = 40 })
+          h.clock.run(ms)
+          T.eq(name .. ": the device is at 40", percent(h), 40)
+          if asked or other == far then
+            local color = xyOf(h.device.state().color)
+            T.check(name .. ": still in the color", sameXY(color, other), T.show(color))
+            T.check(name .. ": as the proxy shows", sameXY(shownXY(h.proxy.color), other), T.show(h.proxy.color))
+          end
+          h.proxy:send("OFF")
+          h.clock.run(ms)
+          h.proxy:send("SET_LEVEL", { LEVEL = 60 })
+          h.clock.run(ms)
+          inMix(h, "on again", mode.dim, mode.top, asked)
+          finish(h)
+        end)
+      end
+
+      T.section(name .. ": Dim-To-Warm, " .. mode.name .. ": it follows the level, after a reload and an outage too")
+      C.case(T, name, function()
+        local h, asked = onInMix(mode.dim, mode.top)
+        for _, step in ipairs({
+          { "dimmed", 30 },
+          { "brighter after a reload", 80, reload },
+          { "dimmed after a lost connection", 20, outage },
+        }) do
+          h = step[3] and step[3](h) or h
+          h.proxy:send("SET_LEVEL", { LEVEL = step[2] })
+          h.clock.run(ms)
+          T.eq(name .. ": " .. step[1] .. ": the device is at " .. step[2], percent(h), step[2])
+          inMix(h, step[1], mode.dim, mode.top, asked, step[3] ~= nil)
+        end
+        finish(h)
+      end)
+    end
+  end
+
   if links then
     T.section(name .. ": a link's press and click turn the light on and off, and its LEDs follow the light")
     C.case(T, name, function()

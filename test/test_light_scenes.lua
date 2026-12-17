@@ -375,7 +375,7 @@ end
 --- A fresh light: clears what the process-wide store holds of the last one.
 --- @param modes table supported_color_modes.
 local function light(modes, on)
-  for _, key in ipairs({ "color_on_mode", "previous_color", "white_point" }) do
+  for _, key in ipairs({ "color_on_mode", "previous_color", "white_point", "dim_to_warm_color" }) do
     persist:delete(key)
   end
   proxyColor, proxyTarget, proxyLevel, proxyLevelTarget, proxyOnline = nil, nil, nil, nil, nil
@@ -2593,18 +2593,22 @@ do
     { ON[1] }
   )
   mixed("an Off before a rated on lit the light, then On")
-  -- A driver update or a controller restart ends it.
+  -- A driver update or a controller restart keeps it.
   lit()
   setColor(green)
   restart({ RGB })
-  mixed("a reload")
+  mark()
+  proxy("SET_LEVEL", { LEVEL = 50 })
+  kept("a reload, then a level")
   -- So does a rebind of the light's connection.
   lit()
   local sentGreen = setColor(green)
   OBC[ESPHOME](ESPHOME, "ESPHOME", false)
   OBC[ESPHOME](ESPHOME, "ESPHOME", true)
   report(sentGreen, 1.0)
-  mixed("a rebind")
+  mark()
+  proxy("SET_LEVEL", { LEVEL = 50 })
+  kept("a rebind, then a level")
   -- A fade to off sent on again as it reaches off has ended its on cycle: the on is in the On color.
   lit()
   setColor(green)
@@ -6570,6 +6574,17 @@ do
   )
   whiteOnly()
   fadeMode({ 0.5, 0.4 }, { 0.27, 0.4 }, CCT_MODE)
+  -- Dim-To-Warm set while the light is lit takes it from its next on, which the light reports in the same mode.
+  proxy("OFF")
+  proxy("ON")
+  local onWhite = {}
+  for k, v in pairs(WHITE_ONLY) do
+    onWhite[k] = v
+  end
+  onWhite.color_temperature = lastCommand().color_temperature
+  pushed({ RGBCT, CT }, onWhite, RANGE)
+  run(2000)
+  mark()
   proxy("SET_BRIGHTNESS_TARGET", { LIGHT_BRIGHTNESS_TARGET = 40, RATE = 3000 })
   T.eq(
     "the one a level carries: the mode the light is in",
@@ -8028,23 +8043,43 @@ do
     { lastCommand().color_mode, lengths() },
     { RGB, { 0 } }
   )
-  -- A level carrying a Dim-To-Warm white takes the light out of color mode too.
-  for _, case in ipairs({ { 1000, "a quarter", 0, FULL_MODE }, { 3000, "three quarters", 0.45, CCT_MODE } }) do
-    inRed({ RGB, CWWW })
-    fadeMode({ 0.5, 0.4 }, { 0.4, 0.4 }, CCT_MODE)
-    level(50, 4000)
+  --- A light with a Dim Color of red and an On Color of the 4000 K white, which it shows in its white mode, lit in
+  --- Dim-To-Warm at 30 %: in the mix for 30, which is in its color mode. Returns the mix as sent.
+  local function inDimToWarm(modes)
+    inRed(modes)
+    fadeMode({ 0.4, 0.4 }, RED, FULL_MODE)
+    proxy("OFF")
+    state.state = false
+    reported(modes)
+    proxy("ON")
+    state.state = true
+    reported(modes, modes[2])
+    run(2000)
+    mark()
+    level(30, 0)
+    local mix = colors()
+    reported(modes, RGB)
+    run(2000)
+    return mix
+  end
+  -- A level carrying a Dim-To-Warm white takes a light in Dim-To-Warm out of color mode too, where its mix crosses
+  -- from a color into a white.
+  for _, case in ipairs({ { 1000, "a quarter" }, { 3000, "three quarters" } }) do
+    inDimToWarm({ RGB, CWWW })
+    level(100, 4000)
     run(case[1])
     mark()
     colorTarget(BLUE, 2000)
     T.differs(
       "a color sent "
         .. case[2]
-        .. " into a level carrying a Dim-To-Warm white from red: told from the one the light is in",
+        .. " into a level from the mix for 30 to the 4000 K white: told from the one the light is in",
       BENIGN.ESTIMATE
     )
     run(5000)
   end
-  -- A level stop mid mode change is held as a color stop is.
+  -- Dim-To-Warm set while the light is lit in red leaves red for a level, so the level's stop is the level alone, at
+  -- once.
   for name, kind in pairs({
     ["a color temperature white mode"] = { RGB, CT },
     ["a cold and warm white mode"] = { RGB, CWWW },
@@ -8058,7 +8093,7 @@ do
     T.eq(
       "a light with a color mode and "
         .. name
-        .. ", a level carrying a Dim-To-Warm white from red stopped a quarter of the way: red, at the level stopped at",
+        .. ", a level from red with Dim-To-Warm set while lit, stopped a quarter of the way: the level stopped at alone, red kept",
       {
         lastCommand().color_mode,
         colors(),
@@ -8068,11 +8103,11 @@ do
         lastTold(),
         levelsTold(),
       },
-      { RGB, { { 1, 0, 0 } }, {}, true, 0.95, { 0, FULL_MODE }, { 95 } }
+      { nil, {}, {}, true, 0.95, { false, false }, { 95 } }
     )
-    T.eq("eased back up to it from the dip over half a second, in the one command", lengths(), { 500 })
-    reported(kind)
-    T.eq("and the light's report of the stop tells nothing more", { #colorsTold(), #levelsTold() }, { 1, 1 })
+    T.eq("at once, with no dip to come back from", lengths(), { 0 })
+    reported(kind, RGB)
+    T.eq("and the light's report of the stop tells nothing more", { #colorsTold(), #levelsTold() }, { 0, 1 })
     inRed(kind)
     fadeMode({ 0.5, 0.4 }, { 0.4, 0.4 }, CCT_MODE)
     level(50, 4000)
@@ -8080,14 +8115,62 @@ do
     mark()
     proxy("SET_BRIGHTNESS_STOP")
     T.eq(
-      "three quarters of the way: the level's white, which the light is in, at the level stopped at, over half a second",
+      "three quarters of the way: the level stopped at alone, red kept, at once",
       { colors(), kelvins(), brightnessSent(), lengths(), lastTold(), levelsTold() },
-      { {}, { 4500 }, 0.55, { 500 }, { 0.45, CCT_MODE }, { 55 } }
+      { {}, {}, 0.55, { 0 }, { false, false }, { 55 } }
+    )
+    reported(kind, RGB)
+    T.eq("and the light's report of that tells nothing more", { #colorsTold(), #levelsTold() }, { 0, 1 })
+  end
+  -- A level from the mix for 30 to the mix for 100 changes the light's mode, and its stop is held as a color stop is.
+  for name, kind in pairs({
+    ["a color temperature white mode"] = { RGB, CT },
+    ["a cold and warm white mode"] = { RGB, CWWW },
+  }) do
+    local mix = inDimToWarm(kind)
+    level(100, 4000)
+    T.eq(
+      "a light with a color mode and " .. name .. ", in Dim-To-Warm at 30 %: a level to 100 carries its white",
+      lastCommand().color_mode,
+      kind[2]
+    )
+    run(1000)
+    mark()
+    proxy("SET_BRIGHTNESS_STOP")
+    T.eq("stopped a quarter of the way: the mix for 30, in its color mode, at the level stopped at", {
+      lastCommand().color_mode,
+      colors(),
+      kelvins(),
+      lastCommand().has_brightness,
+      brightnessSent(),
+      lastTold(),
+      levelsTold(),
+    }, {
+      RGB,
+      mix,
+      {},
+      true,
+      fadeLevel(30, 100, 0.25) / 100,
+      { 0.12, FULL_MODE },
+      { fadeLevel(30, 100, 0.25) },
+    })
+    T.eq("eased back up to it from the dip over half a second, in the one command", lengths(), { 500 })
+    reported(kind, RGB)
+    T.eq("and the light's report of the stop tells nothing more", { #colorsTold(), #levelsTold() }, { 1, 1 })
+    inDimToWarm(kind)
+    level(100, 4000)
+    run(3000)
+    mark()
+    proxy("SET_BRIGHTNESS_STOP")
+    T.eq(
+      "three quarters of the way: the white, which the light is in, at the level stopped at, over half a second",
+      { colors(), kelvins(), brightnessSent(), lengths(), lastTold(), levelsTold() },
+      { {}, { 4000 }, fadeLevel(30, 100, 0.75) / 100, { 500 }, { 0.4, FULL_MODE }, { fadeLevel(30, 100, 0.75) } }
     )
     reported(kind, kind[2])
     T.eq("and the light's report of that tells nothing more", { #colorsTold(), #levelsTold() }, { 1, 1 })
   end
-  -- Above its Max On Level it is held where it has got to on the line.
+  -- Above its Max On Level it is held where it has got to on the line, in red.
   inRed({ RGB, CT })
   onLevels(80, 20)
   fadeMode({ 0.5, 0.4 }, { 0.4, 0.4 }, CCT_MODE)
@@ -8096,9 +8179,9 @@ do
   mark()
   proxy("SET_BRIGHTNESS_STOP")
   T.eq(
-    "with a Max On Level of 80, from red at full, a quarter of the way: red, where it has got to above the Max",
+    "with a Max On Level of 80, from red at full, a quarter of the way: the level alone, where it has got to above the Max, at once",
     { lastCommand().color_mode, brightnessSent(), lengths() },
-    { RGB, nine(1 + (at80(50) - 1) * eased(0.25)), { 500 } }
+    { nil, nine(1 + (at80(50) - 1) * eased(0.25)), { 0 } }
   )
   forgetOnLevels()
   -- A keypad hold let go and a scene's ramp stopped are level stops too.
@@ -8111,7 +8194,7 @@ do
   mark()
   proxy("BUTTON_ACTION", { BUTTON_ID = TOP, ACTION = RELEASE_HOLD })
   T.differs(
-    "Top held from 30 % in red with Dim-To-Warm, let go a third of the way up: red, at 45 %, over half a second",
+    "Top held from 30 % in red with Dim-To-Warm set while lit, let go a second later: the level the hold reached alone, red kept, at once",
     ROW.GATE_DIM
   )
   inRed({ RGB, CWWW })
@@ -8120,7 +8203,10 @@ do
   run(1000)
   mark()
   proxy("STOP_SCENE_RAMP", { SCENE_ID = 7 })
-  T.differs("a scene's ramp stopped a quarter of the way: red, over half a second", ROW.SCENE_STOP)
+  T.differs(
+    "Stop Scene Ramp a quarter of the way through a level from red with Dim-To-Warm set while lit: nothing sent, the level runs on",
+    ROW.SCENE_STOP
+  )
   inRed({ RGB, CWWW })
   state.state = false
   pushed({ RGB, CWWW }, state, RANGE)
@@ -8143,9 +8229,9 @@ do
   mark()
   proxy("SET_BRIGHTNESS_STOP")
   T.differs("and one stopped before it is lit: off, at once, as before", ROW.PRELIT)
-  -- A fade sent mid-change, in the light's current mode, starts from the dip;
-  -- a stop brings it back up from there too.
+  -- A hold, a scene step and a ramp sent in a level or a step from red, and their stops.
   local FOUR_K = "<colorEnabled>true</colorEnabled><colorX>0.4</colorX><colorY>0.4</colorY><colorMode>1</colorMode>"
+  -- A level from red with Dim-To-Warm set while lit has no mode change, so a hold let go in it is the level alone.
   inRed({ RGB, CWWW })
   fadeMode({ 0.5, 0.4 }, { 0.4, 0.4 }, CCT_MODE)
   level(50, 4000)
@@ -8155,9 +8241,9 @@ do
   mark()
   proxy("BUTTON_ACTION", { BUTTON_ID = TOP, ACTION = RELEASE_HOLD })
   T.eq(
-    "Top held past half way through a level carrying a Dim-To-Warm white from red, let go a second later: the white, over half a second",
+    "Top held past half way through a level from red with Dim-To-Warm set while lit, let go a second later: the level alone, red kept, at once",
     { lastCommand().color_mode, colors(), lengths() },
-    { CWWW, {}, { 500 } }
+    { nil, {}, { 0 } }
   )
   T.differs("at the level the hold reached", ROW.HOLD_SCALED)
   for name, color in pairs({ ["a level, with Dim-To-Warm,"] = "", ["a level and 4000 K"] = FOUR_K }) do
@@ -8177,7 +8263,7 @@ do
     T.differs(
       "a scene step of "
         .. name
-        .. " from red, stopped three quarters of the way: the level over the step's time left, then the white over half a second",
+        .. " from red, stopped three quarters of the way: nothing sent, the step's fade runs on to its end",
       ROW.SCENE_STOP
     )
     proxy("CLEAR_ALL_SCENES")
@@ -8239,9 +8325,9 @@ do
   mark()
   proxy("BUTTON_ACTION", { BUTTON_ID = BOTTOM, ACTION = RELEASE_HOLD })
   T.eq(
-    "Bottom held a quarter of the way through a level carrying a Dim-To-Warm white from red, let go a second later: red, over half a second",
+    "Bottom held a quarter of the way through a level from red with Dim-To-Warm set while lit, let go a second later: the level alone, red kept, at once",
     { lastCommand().color_mode, colors(), lengths(), lastTold() },
-    { RGB, { { 1, 0, 0 } }, { 500 }, { 0, FULL_MODE } }
+    { nil, {}, { 0 }, { false, false } }
   )
   T.differs("at the level the hold reached", ROW.HOLD_SCALED)
   -- Once such a fade has run, the light is back up: the next has no dip.
@@ -8866,8 +8952,14 @@ do
     { { 0 }, { 12 } }
   )
   T.eq("and the level once", levelsTold(), { 50 })
+  -- Dim-To-Warm set while the light is lit takes it from its next on.
   inWhite()
   fadeMode({ 0.3, 0.4 }, { 0.2, 0.4 }, CCT_MODE)
+  proxy("OFF")
+  proxy("ON")
+  answer()
+  answer()
+  run(2000)
   mark()
   answered = 0
   levelThenRed()

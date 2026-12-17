@@ -67,6 +67,11 @@ T.eq(
   { "602 SET_UPDATE_SETTING Automatic Updates Off" }
 )
 
+T.section("An item just added is given this one's settings")
+sent = {}
+updateSettings:give(620)
+T.eq("those this item has", sent, { "620 SET_UPDATE_SETTING Automatic Updates On" })
+
 T.section("A setting another item sends is set, and goes no further")
 sent, written = {}, {}
 local ran = 0

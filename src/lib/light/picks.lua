@@ -86,14 +86,16 @@ function Picks:noted(intent, now, settings)
   end
 end
 
---- Another hand moved these aspects. Its color voids both picks. Its on or off ends the cycle's pick, and a
---- color held for the next on becomes the pick of a light another hand lit, so no on mode's color follows it.
+--- Another hand moved these aspects. Its color voids both picks, but not one that is the light's answer to the color
+--- sent. Its on or off ends the cycle's pick, and a color held for the next on becomes the pick of a light another
+--- hand lit, so no on mode's color follows it.
 --- @param aspects LightAspect[]
-function Picks:foreign(aspects)
+--- @param answer boolean|nil The color is the light's answer to the color sent.
+function Picks:foreign(aspects, answer)
   local on, color = false, false
   for _, aspect in ipairs(aspects) do
     on = on or aspect == "on"
-    color = color or aspect == "color"
+    color = color or (aspect == "color" and not answer)
   end
   if on then
     self.picked, self.nextOn = self.nextOn, nil

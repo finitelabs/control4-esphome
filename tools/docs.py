@@ -2,7 +2,8 @@
 """Driver documentation generation (no Node, no browser).
 
 Subcommands:
-  docs.py md2html  <input.md>   <output-dir>   # styled HTML -> <output-dir>/index.html
+  docs.py md2html  <input.md>   <output-dir> [<title>]
+                                               # styled HTML -> <output-dir>/index.html
   docs.py html2pdf <input.html> <output.pdf>   # HTML -> PDF
   docs.py readme   <input.md>   <output.md>    # driver docs -> repo README.md
   docs.py revisions <input.md>  <output.html>  # changelog -> DriverCentral Revisions
@@ -15,7 +16,8 @@ Pipeline:
     with syntax highlighting by Pygments and GitHub's alerts (> [!NOTE] etc.).
     Wrapped in a vendored github-markdown stylesheet plus print rules and
     written to the driver's www/documentation (shipped in the driver and shown
-    by Control4's documentation viewer).
+    by Control4's documentation viewer). Its title, which the PDF takes, is the
+    one given, else the document's first heading, else the file's name.
   - HTML -> PDF via WeasyPrint, a CSS Paged Media engine. Page size/margins come
     from the @page rule; pagination is automatic and content-aware (headings
     kept with their content, tables/code never split, orphan/widow control), so
@@ -292,12 +294,22 @@ def _drop_manual_page_breaks(html: str) -> str:
     return _PAGE_BREAK_RE.sub("", html)
 
 
-def md2html(input_path: Path, output_dir: Path) -> None:
+def _first_heading(source: str) -> str:
+    """The text of a document's first heading without its markup, or "" with none."""
+    tokens = _make_md().parse(source)
+    for token, inline in zip(tokens, tokens[1:]):
+        if token.type == "heading_open":
+            parts = (t.content for t in inline.children if t.type != "html_inline")
+            return "".join(parts).strip()
+    return ""
+
+
+def md2html(input_path: Path, output_dir: Path, title: str = "") -> None:
     source = input_path.read_text(encoding="utf-8")
     body = _drop_manual_page_breaks(
         _status_symbols(_align_to_style(_img_dims_to_style(_make_md().render(source))))
     )
-    title = input_path.stem
+    title = escapeHtml(title or _first_heading(source) or input_path.stem)
     html = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -516,10 +528,12 @@ def main() -> int:
         return fmt(sys.argv[2:])
     if sys.argv[1:2] == ["check-lists"]:
         return check_lists(sys.argv[2:])
-    if len(sys.argv) != 4 or sys.argv[1] not in _COMMANDS:
+    command, *args = sys.argv[1:] or [""]
+    takes = (2, 3) if command == "md2html" else (2,)
+    if command not in _COMMANDS or len(args) not in takes:
         print(__doc__, file=sys.stderr)
         return 1
-    _COMMANDS[sys.argv[1]](Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+    _COMMANDS[command](Path(args[0]).resolve(), Path(args[1]).resolve(), *args[2:])
     return 0
 
 
