@@ -21,14 +21,6 @@ local PORCH, LIVING = 100, 110
 local LIGHT, CLIMATE, BLIND, YALE = "esphome_light.c4z", "esphome_climate.c4z", "esphome_blind.c4z", "esphome_yale.c4z"
 local FAN3R = "esphome_fan_3_speed_reverse.c4z"
 
-local json = require("JSON")
-function C4:JsonEncode(t)
-  return json:encode(t)
-end
-function C4:JsonDecode(text)
-  return json:decode(text)
-end
-
 Properties["Driver Status"] = ""
 function C4:GetDriverConfigInfo()
   return ""
