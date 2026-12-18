@@ -109,7 +109,8 @@ then pull the change in with `copier update`.
 - `deps.py`: build preflight, checks the `.venv` against `requirements.txt`
 - `gen-squishy.lua`: auto-generates squishy files from driver.c4zproj
 - `check-loads.lua`: `make package` fails a driver whose squished Lua requires a
-  module it doesn't bundle, which would fail on the controller at load
+  module it doesn't bundle, which would fail on the controller at load or at
+  start-up
 - `github-markdown.css`: vendored stylesheet for the rendered docs
 - `github-setup`: checks the GitHub repo against the standard settings and
   prints the drift; `--apply` fixes it

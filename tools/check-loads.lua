@@ -25,9 +25,12 @@ end
 dofile("../../../../test/c4_shim.lua")
 package.loaded["c4_shim"] = true
 do
+  local fixtures = dofile("../../../../test/c4_fixtures.lua")
   local f = assert(io.open("driver.xml"))
-  ShimSetCapabilities(dofile("../../../../test/c4_fixtures.lua").capabilities(f:read("*a")))
+  local xml = f:read("*a")
   f:close()
+  fixtures.answerConfig(xml)
+  fixtures.seedProperties(xml)
 end
 
 -- Only the package's own preloads are left to find a module in.

@@ -420,10 +420,14 @@ end
 --- so the driver can UpdateProperty its own properties.
 --- @param xml string
 function F.seedProperties(xml)
+  local entities = { lt = "<", gt = ">", quot = '"', apos = "'", amp = "&" }
+  local function text(value)
+    return (value:gsub("&(%a+);", entities))
+  end
   for block in xml:gmatch("<property>(.-)</property>") do
     local name = block:match("<name>(.-)</name>")
     if name then
-      Properties[name] = block:match("<default>(.-)</default>") or ""
+      Properties[text(name)] = text(block:match("<default>(.-)</default>") or "")
     end
   end
 end
