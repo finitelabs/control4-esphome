@@ -6,6 +6,7 @@ local T = require("testlib")
 require("lib.utils")
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
+function RefreshNavs() end
 
 local HERE = debug.getinfo(1, "S").source:match("^@(.*)/") or "."
 local DRIVER = HERE .. "/../drivers/esphome/driver.lua"
