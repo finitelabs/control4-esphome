@@ -1188,6 +1188,19 @@ T.eq("Decode HEX of an odd length returns nil and a message", { C4:Decode("012",
 T.eq("GetGeoSettings answers a country code and name", { C4:GetGeoSettings() }, { "US", "United States" })
 
 --------------------------------------------------------------------------------
+T.section("C4SystemEvents / C4:RegisterSystemEvent / C4:JsonEncode / C4:JsonDecode")
+--------------------------------------------------------------------------------
+
+T.eq("C4SystemEvents numbers OnAll first", C4SystemEvents.OnAll, 1)
+T.eq("C4SystemEvents numbers OnPIP", C4SystemEvents.OnPIP, 6)
+T.eq("C4SystemEvents numbers OnZigbeeNetworkBusy last", C4SystemEvents.OnZigbeeNetworkBusy, 124)
+T.eq("RegisterSystemEvent is accepted", C4:RegisterSystemEvent(C4SystemEvents.OnPIP, 0), nil)
+T.eq("UnregisterSystemEvent is accepted", C4:UnregisterSystemEvent(C4SystemEvents.OnPIP, 0), nil)
+
+T.eq("JsonEncode writes a table as JSON", C4:JsonEncode({ a = 1 }), '{"a":1}')
+T.eq("JsonDecode reads JSON into a table", C4:JsonDecode('{"a":[1,2]}'), { a = { 1, 2 } })
+
+--------------------------------------------------------------------------------
 T.section("C4:AddEvent / C4:DeleteEvent / C4:FireEventByID / C4:FireEvent")
 --------------------------------------------------------------------------------
 

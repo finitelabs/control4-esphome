@@ -182,6 +182,45 @@ do
   ShimSetUIRequest(nil)
 end
 
+T.section("A new companion Director binds by itself, before the add answers, is added, not failed")
+do
+  local addDevice, bind, binds = C4.AddDevice, Bind, 0
+  function C4:AddDevice(file, room, name, done)
+    return addDevice(self, file, room, name, function(id, ...)
+      C4:Bind(ME, 5012, id, 5002, "EXAMPLE_LIGHT")
+      return done(id, ...)
+    end)
+  end
+  function Bind(...)
+    binds = binds + 1
+    return bind(...)
+  end
+  for _, late in ipairs({ false, true }) do
+    project()
+    companions:begin()
+    binds = 0
+    local autobound
+    companions:setup({ need(5012) }):next(function(r)
+      autobound = r
+    end)
+    if late then
+      ShimFireTimers()
+    end
+    ShimAnswerAdds()
+    ShimFireTimers()
+    local when = late and "added after its timeout" or "added in time"
+    local id = consumerOf(5012)
+    T.truthy(when .. ": it is on its binding", id)
+    T.eq(when .. ": it is counted", autobound and { autobound.added, autobound.failed }, late and { 0, 1 } or { 1, 0 })
+    T.eq(when .. ": it is not bound twice", binds, 0)
+    T.eq(when .. ": Navigators are refreshed", refreshed, 1)
+    C4:Unbind(id, 5002)
+    local again = run({ need(5012) })
+    T.eq(when .. ": unbound, it is bound again, so it was remembered", again and again.rebound, 1)
+  end
+  C4.AddDevice, Bind = addDevice, bind
+end
+
 T.section("A need's own room is where a new one goes")
 project()
 run({ need(5012, "Desk Lamp", OFFICE) })
@@ -266,6 +305,13 @@ project({ [510] = existing("Desk", OFFICE) })
 result = run({ need(5012, "Kitchen Pendant") }, { spares = "any", renameSpares = true })
 T.eq("the office spare is bound", consumerOf(5012), 510)
 T.eq("it is renamed", C4:GetDeviceDisplayName(510), "Kitchen Pendant")
+
+T.section("Spares: 'named' takes one from any room only with the need's name")
+project({ [500] = existing("Pantry", KITCHEN), [510] = existing("Kitchen Pendant", OFFICE) })
+result = run({ need(5012, "Kitchen Pendant"), need(5013, "Hall Pendant") }, { spares = "named" })
+T.eq("the one with its name is bound, from another room", consumerOf(5012), 510)
+T.eq("a need no spare has the name of gets a new one", result and { result.spares, result.added }, { 1, 1 })
+T.eq("the spare with another name stays bound to nothing", C4:GetBoundProviderDevice(500, 5002), 0)
 
 T.section("A companion another binding had is not a spare")
 project({ [500] = existing("Pantry", KITCHEN) })

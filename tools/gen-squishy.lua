@@ -56,13 +56,29 @@ package.path = table.concat({
   "./?/init.lua",
 }, ";")
 
--- Load the C4 shim (stubs only, no luasocket needed), answering driver.xml's own capabilities
+local before_shim = {}
+for k in pairs(package.loaded) do
+  before_shim[k] = true
+end
+
+-- Load the C4 shim (stubs only, no luasocket needed), answering from driver.xml as a controller does, so
+-- OnDriverLateInit gets past its version check and runs each property's handler
 dofile("../../../../test/c4_shim.lua")
 package.loaded["c4_shim"] = true
 do
+  local fixtures = dofile("../../../../test/c4_fixtures.lua")
   local f = assert(io.open("driver.xml"))
-  ShimSetCapabilities(dofile("../../../../test/c4_fixtures.lua").capabilities(f:read("*a")))
+  local xml = f:read("*a")
   f:close()
+  fixtures.answerConfig(xml)
+  fixtures.seedProperties(xml)
+end
+
+-- A driver module the shim loaded, as JSON, is dropped so the driver loads it again and it is bundled.
+for k in pairs(package.loaded) do
+  if not before_shim[k] and package.searchpath(k, package.path) then
+    package.loaded[k] = nil
+  end
 end
 
 -- Snapshot package.loaded before loading the driver
