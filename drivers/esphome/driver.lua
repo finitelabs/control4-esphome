@@ -406,20 +406,6 @@ function OPC.Device_Log_Forwarding(propertyValue)
   end
 end
 
---- @type fun(before: table<string, boolean>, after: table<string, boolean>)
-local yaleLocksSelected
-
-function OPC.Select_Bluetooth_Devices(propertyValue)
-  log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
-  if not gInitialized then
-    return
-  end
-
-  local before = CompanionSetup.yaleKeys()
-  bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
-  yaleLocksSelected(before, CompanionSetup.yaleKeys())
-end
-
 function OPC.Bluetooth_Scan_Duration(propertyValue)
   log:trace("OPC.Bluetooth_Scan_Duration('%s')", propertyValue)
   bleScanner:setScanDuration(propertyValue)
@@ -687,9 +673,19 @@ local function autoAddCompanions()
   end
 end
 
---- Sets up a Yale lock when it is selected, and forgets one deselected, so it is set up again if it is selected again.
---- A lock whose connection goes because a coordinator took over is not forgotten: its companion is the coordinator's.
-yaleLocksSelected = function(before, after)
+--- Selects or deselects a Bluetooth device. A Yale lock is set up when it is selected, and forgotten when it is
+--- deselected, so it is set up again if it is selected again. One whose connection goes because a coordinator took over
+--- is not forgotten: its companion is the coordinator's.
+function OPC.Select_Bluetooth_Devices(propertyValue)
+  log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
+  if not gInitialized then
+    return
+  end
+
+  local before = CompanionSetup.yaleKeys()
+  bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
+  local after = CompanionSetup.yaleKeys()
+
   local gone, added = {}, false
   for key in pairs(before) do
     if not after[key] then
