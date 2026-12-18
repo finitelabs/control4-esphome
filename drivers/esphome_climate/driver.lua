@@ -805,6 +805,12 @@ function EC.SET_UPDATE_SETTING(params)
   updateSettings:take(params)
 end
 
+--- Shows the thermostat only in the room it is in, and connects it to that room alone.
+function EC.Show_Only_in_This_Room()
+  log:trace("EC.Show_Only_in_This_Room()")
+  KeepOnlyInThisRoom()
+end
+
 --- Not logged: the value is the code.
 function OPC.Support_Code(propertyValue)
   supportCode:enter(propertyValue)

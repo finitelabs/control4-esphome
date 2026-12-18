@@ -500,4 +500,17 @@ test("another entity bound does not show what the last one read", function()
   h.done()
 end)
 
+test("Show Only in This Room keeps the thermostat to its room", function()
+  local h = load(singleEntity(), { mode = Mode.CLIMATE_MODE_HEAT, current_temperature = 21, target_temperature = 20 })
+  local kept = 0
+  local keep = KeepOnlyInThisRoom
+  KeepOnlyInThisRoom = function()
+    kept = kept + 1
+  end
+  EC.Show_Only_in_This_Room()
+  KeepOnlyInThisRoom = keep
+  T.eq("it runs once", kept, 1)
+  h.done()
+end)
+
 T.finish()
