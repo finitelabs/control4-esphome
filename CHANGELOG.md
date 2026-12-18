@@ -27,6 +27,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   security, in the OS 3 or X4 look.
 - Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B and the Elecrow
   CrowPanel Advance 7.0" as ESPHome Navigator panels.
+- Added companion drivers set up by the ESPHome driver itself: the first time
+  the device lists an entity, its light, lock, climate, fan or blind driver is
+  added, named after it and connected. A deleted one isn't added back.
+- Added the Add Companion Drivers action to the ESPHome driver, which adds them
+  for every entity that has none.
+- Added Show Only in This Room to the ESPHome Climate driver.
 
 ### Fixed
 

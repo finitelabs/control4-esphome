@@ -113,10 +113,15 @@ Compatible third-party ESPHome components:
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for initial setup. Once the main
-driver is configured and connected to your ESPHome device, bind the ESPHome
-Climate driver to the climate or water heater entity exposed by the main driver.
+driver is connected to your ESPHome device, it adds and binds one of these
+drivers for each climate and water heater entity, so you usually don't add this
+driver yourself. A thermostat shows in every room's Navigators, and is the
+thermostat of every room that has none, until you run its
+[Show Only in This Room](#show-only-in-this-room) action.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Climate driver to your project.
 1. Bind the `ESPHome Climate` connection to the climate or water heater entity
@@ -234,6 +239,15 @@ The Diagnostics Snapshot action prints a report in the Lua output, and sends it
 only while Cloud Monitoring is Enabled.
 
 <!-- #endif -->
+
+## Driver Actions
+
+### Show Only in This Room
+
+Shows this thermostat in the Navigators of the room it is in, and hides it in
+every other room. It also makes it the thermostat of that room alone, and of
+that room only when the room has none. Run it once the ESPHome driver has added
+it, and again after moving it to another room. The Lua output says what it did.
 
 ## Programming Variables
 

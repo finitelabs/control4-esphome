@@ -31,6 +31,8 @@ local bleScannerProperties = require("esphome.ble.scanner_properties")
 
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
 local CompanionLink = require("esphome.companion_link")
+local CompanionSetup = require("esphome.companion_setup")
+local companions = require("lib.companions")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
 local ButtonEntity = require("esphome.entities.button")
@@ -129,6 +131,7 @@ function OnDriverLateInit()
   if not CheckMinimumVersion("Driver Status") then
     return
   end
+  companions:begin(CompanionSetup.known())
 
   -- Restore persisted events (C4:AddEvent is unavailable before OnDriverLateInit)
   events:restoreEvents()
@@ -597,6 +600,86 @@ end
 --- serialized instead.
 local refreshInFlight = false
 
+--- The entities the device listed last, for Add Companion Drivers.
+--- @type table<string, table>|nil
+local gEntities = nil
+
+--- The entities a setup by itself started with since start, so a refresh that lists no new one starts none, and a
+--- failing add isn't tried at every refresh.
+--- @type table<string, boolean>
+local gOffered = {}
+
+--- Gives the device's entities their companion drivers, named after them, in this driver's room (a climate's in the
+--- room its name names), connected. By itself, only entities not set up before get one, so a companion the integrator
+--- deletes stays deleted; Add Companion Drivers gives every entity one, and takes a companion bound to nothing that
+--- has the name it would give.
+--- @param auto? boolean Whether this driver started it, not the action.
+--- @return boolean started Whether a setup started: not while another runs or before the device has listed its
+--- entities.
+local function addCompanions(auto)
+  if companions.running then
+    if not auto then
+      log:info("Add Companion Drivers is already running")
+    end
+    return false
+  end
+  if gEntities == nil or not esphome:isConnected() then
+    if not auto then
+      UpdateProperty("Driver Status", "Connect to the device before adding companion drivers")
+    end
+    return false
+  end
+  local needs = CompanionSetup.needs(esphome, gEntities)
+  if #needs == 0 then
+    if not auto then
+      log:info("Add Companion Drivers: the device has no entity that takes a companion driver")
+    end
+    return false
+  end
+  local options = {
+    spares = "named",
+    progress = function(done, total)
+      UpdateProperty("Driver Status", string.format("Adding companion driver %d of %d...", done, total))
+    end,
+  }
+  local run = auto and companions:setupNew(needs, options) or companions:setup(needs, options)
+  run:next(function(result)
+    log:info(
+      "Add Companion Drivers: %d kept, %d bound again, %d spares, %d added, %d failed",
+      result.kept,
+      result.rebound,
+      result.spares,
+      result.added,
+      result.failed
+    )
+    if #result.missing > 0 then
+      UpdateProperty("Driver Status", "Not on the controller: " .. table.concat(result.missing, ", "))
+    elseif result.failed > 0 then
+      UpdateProperty("Driver Status", string.format("%d entities got no companion driver", result.failed))
+    elseif esphome:isConnected() then
+      updateStatus("Connected", true)
+    end
+  end, function(err)
+    log:warn("Add Companion Drivers failed: %s", err)
+  end)
+  return true
+end
+
+--- Sets up the entities found for the first time, once a listing has one not offered since start. An entity counts as
+--- offered only once a setup started with it, not while another ran.
+local function autoAddCompanions()
+  local needs = CompanionSetup.needs(esphome, gEntities)
+  local fresh = false
+  for _, need in ipairs(needs) do
+    fresh = fresh or not gOffered[need.key]
+  end
+  if fresh and addCompanions(true) then
+    for _, need in ipairs(needs) do
+      gOffered[need.key] = true
+    end
+  end
+end
+
 function RefreshStatus()
   log:trace("RefreshStatus()")
   -- Debounce the status refresh calls
@@ -673,6 +756,15 @@ function RefreshStatus()
           log:error("Companion link setup failed; %s", ret)
           --#ifdef DRIVERCENTRAL
           diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.CompanionLinkConnected")
+          --#endif
+        end
+
+        gEntities = entities
+        success, ret = xpcall(autoAddCompanions, debug.traceback)
+        if not success then
+          log:error("Companion driver setup failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.CompanionSetup")
           --#endif
         end
 
@@ -796,6 +888,11 @@ local RESET_PROPERTY_VALUES = {
   --#endif
 }
 
+function EC.Add_Companion_Drivers(params)
+  log:trace("EC.Add_Companion_Drivers(%s)", params)
+  addCompanions()
+end
+
 function EC.Reset_Driver(params)
   log:trace("EC.Reset_Driver(%s)", params)
   if Select(params, "Are You Sure?") ~= "Yes" then
@@ -808,6 +905,9 @@ function EC.Reset_Driver(params)
   for _, consumer in pairs(Select(wired, CompanionLink.BINDING, "boundconsumers") or {}) do
     C4:Unbind(tointeger(consumer.deviceid), tointeger(consumer.bindingid))
   end
+
+  companions:reset()
+  gOffered, gEntities = {}, nil
 
   -- Reset all dynamic bindings
   bindings:reset()
