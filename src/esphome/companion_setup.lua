@@ -141,6 +141,7 @@ function CompanionSetup.known()
   local known = {}
   for _, namespace in ipairs({ "light", "lock", "climate", "water_heater", "fan", "cover" }) do
     for key in pairs(bindings:getDynamicBindings(namespace) or {}) do
+      key = tostring(key)
       if namespace ~= "cover" or key:sub(1, 6) == "blind_" then
         known[#known + 1] = namespace .. ":" .. key
       end
