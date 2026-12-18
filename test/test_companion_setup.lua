@@ -304,6 +304,86 @@ T.eq(
 T.eq("the deck light gets a new one", C4:GetDeviceDisplayName(companionOf("light_deck") + 1), "Porch Node Deck")
 T.eq("only it was added", lights(), 3)
 
+--- Selects or deselects a Yale lock in Select Bluetooth Devices.
+local scannerProperties = require("esphome.ble.scanner_properties")
+function client:isBluetoothDeviceAllocated()
+  return false
+end
+function client:getBluetoothConnectionState()
+  return { initialized = false, limit = 0, free = 0, allocated = {} }
+end
+local proxy = require("esphome.capabilities.bluetooth_proxy"):new(client)
+local selected = {}
+local function toggleLock(mac, name)
+  selected[mac] = not selected[mac] and { mac = mac, name = name, deviceType = "Yale", bindingClass = "ESPHOME_YALE" }
+    or nil
+  scannerProperties.handleSelection = function()
+    proxy:setDevices(selected)
+  end
+  OPC.Select_Bluetooth_Devices("")
+end
+local FRONT, BACK, SIDE = "AA:AA:AA:AA:AA:01", "AA:AA:AA:AA:AA:02", "AA:AA:AA:AA:AA:03"
+local function lockOf(mac)
+  local binding = bindings:getDynamicBinding("bluetooth_proxy", "bt_" .. mac:gsub(":", ""))
+  return binding and next(C4:GetBoundConsumerDevices(ME, binding.bindingId) or {})
+end
+local function locks()
+  local n = 0
+  for _ in pairs(C4:GetDevicesByC4iName(YALE) or {}) do
+    n = n + 1
+  end
+  return n
+end
+
+T.section("A Yale lock gets its companion when it is selected, with no new listing")
+toggleLock(FRONT, "Front Door")
+settle()
+local frontDoor = lockOf(FRONT)
+T.truthy("it has one", frontDoor)
+T.eq("one was added", locks(), 1)
+
+T.section("Another lock selected in its place gets its own companion")
+toggleLock(FRONT)
+T.eq("the front door has no connection", lockOf(FRONT), nil)
+toggleLock(BACK, "Back Door")
+settle()
+T.truthy("the back door has one", lockOf(BACK))
+T.neq("not the front door's", lockOf(BACK), frontDoor)
+T.eq("named after it", C4:GetDeviceDisplayName(lockOf(BACK) + 1), "Back Door")
+
+T.section("One deselected and selected again gets its companion back")
+toggleLock(FRONT, "Front Door")
+settle()
+T.eq("it is the one it had", lockOf(FRONT), frontDoor)
+T.eq("none was added", locks(), 2)
+
+T.section("One deselected, its companion deleted, gets a new one when it is selected again")
+toggleLock(FRONT)
+C4:Unbind(frontDoor, 5002)
+ShimSetDeviceHidden(frontDoor, true)
+toggleLock(FRONT, "Front Door")
+settle()
+T.truthy("it has one", lockOf(FRONT))
+T.neq("a new one", lockOf(FRONT), frontDoor)
+
+T.section("A lock selected while a setup runs is set up when that one ends")
+EC.Add_Companion_Drivers({})
+listed[#listed + 1] = { entity_type = "light", key = 4, ref = "step", name = "Step" }
+RefreshStatus()
+for _ = 1, 10 do
+  if companions.running then
+    break
+  end
+  ShimFireTimers()
+end
+T.truthy("a setup is running", companions.running)
+toggleLock(SIDE, "Side Door")
+T.eq("it has none yet", lockOf(SIDE), nil)
+settle()
+ShimFireTimers()
+settle()
+T.truthy("it has one after", lockOf(SIDE))
+
 T.section("Add Companion Drivers before the device has listed its entities says so")
 dofile(DRIVER)
 OnDriverInit()

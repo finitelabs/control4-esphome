@@ -135,6 +135,18 @@ function CompanionSetup.needs(client, entities)
   return needs
 end
 
+--- The keys of the Yale locks selected in Select Bluetooth Devices.
+--- @return table<string, boolean>
+function CompanionSetup.yaleKeys()
+  local keys = {}
+  for key, binding in pairs(bindings:getDynamicBindings("bluetooth_proxy") or {}) do
+    if binding.class == "ESPHOME_YALE" then
+      keys["bluetooth_proxy:" .. key] = true
+    end
+  end
+  return keys
+end
+
 --- The keys of every connection a companion could take that this item already has, for companions:begin.
 --- @return string[]
 function CompanionSetup.known()
@@ -147,10 +159,8 @@ function CompanionSetup.known()
       end
     end
   end
-  for key, binding in pairs(bindings:getDynamicBindings("bluetooth_proxy") or {}) do
-    if binding.class == "ESPHOME_YALE" then
-      known[#known + 1] = "bluetooth_proxy:" .. key
-    end
+  for key in pairs(CompanionSetup.yaleKeys()) do
+    known[#known + 1] = key
   end
   return known
 end

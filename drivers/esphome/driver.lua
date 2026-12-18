@@ -406,13 +406,19 @@ function OPC.Device_Log_Forwarding(propertyValue)
   end
 end
 
+--- Declared here, as the companion setup it starts is further down.
+--- @type fun(before: table<string, boolean>, after: table<string, boolean>)
+local yaleLocksSelected
+
 function OPC.Select_Bluetooth_Devices(propertyValue)
   log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
   if not gInitialized then
     return
   end
 
+  local before = CompanionSetup.yaleKeys()
   bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
+  yaleLocksSelected(before, CompanionSetup.yaleKeys())
 end
 
 function OPC.Bluetooth_Scan_Duration(propertyValue)
@@ -673,10 +679,33 @@ local function autoAddCompanions()
   for _, need in ipairs(needs) do
     fresh = fresh or not gOffered[need.key]
   end
-  if fresh and addCompanions(true) then
+  if fresh and companions.running then
+    SetTimer("AddCompanions", ONE_SECOND * 10, autoAddCompanions)
+  elseif fresh and addCompanions(true) then
     for _, need in ipairs(needs) do
       gOffered[need.key] = true
     end
+  end
+end
+
+--- Sets up a Yale lock when it is selected, and forgets one deselected, so it is set up again if it is selected again.
+--- A lock whose connection goes because a coordinator took over is not forgotten: its companion is the coordinator's.
+yaleLocksSelected = function(before, after)
+  local gone, added = {}, false
+  for key in pairs(before) do
+    if not after[key] then
+      gone[#gone + 1] = key
+      gOffered[key] = nil
+    end
+  end
+  for key in pairs(after) do
+    added = added or not before[key]
+  end
+  if #gone > 0 then
+    companions:forget(gone)
+  end
+  if added then
+    autoAddCompanions()
   end
 end
 
