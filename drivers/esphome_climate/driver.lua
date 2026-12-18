@@ -791,6 +791,12 @@ function OPC.Driver_Version(propertyValue)
   C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 end
 
+--- Shows the thermostat only in the room it is in, and connects it to that room alone.
+function EC.Show_Only_in_This_Room()
+  log:trace("EC.Show_Only_in_This_Room()")
+  KeepOnlyInThisRoom()
+end
+
 --#ifdef DRIVERCENTRAL
 function OPC.Automatic_Updates(propertyValue)
   log:trace("OPC.Automatic_Updates('%s')", propertyValue)
@@ -803,12 +809,6 @@ end
 function EC.SET_UPDATE_SETTING(params)
   log:trace("EC.SET_UPDATE_SETTING(%s)", params)
   updateSettings:take(params)
-end
-
---- Shows the thermostat only in the room it is in, and connects it to that room alone.
-function EC.Show_Only_in_This_Room()
-  log:trace("EC.Show_Only_in_This_Room()")
-  KeepOnlyInThisRoom()
 end
 
 --- Not logged: the value is the code.
