@@ -406,7 +406,6 @@ function OPC.Device_Log_Forwarding(propertyValue)
   end
 end
 
---- Declared here, as the companion setup it starts is further down.
 --- @type fun(before: table<string, boolean>, after: table<string, boolean>)
 local yaleLocksSelected
 
