@@ -93,6 +93,53 @@ T.eq(
   { method = "install", phase = "OnDriverLateInit" }
 )
 
+T.section("Prepare selected files on a system without GetDriverFileName")
+do
+  local getName = C4.GetDriverFileName
+  C4.GetDriverFileName = nil
+  local store, bundled = ShimFiles("C4Z_ROOT"), ShimFiles("C4Z/c4z")
+  local light, lock = "example.light.c4z", "example_lock.c4z"
+  local host = F.builtEmbedded(HUB .. '["other.c4z"] = { "foreign.c4z" },')
+  ShimSetDevices({
+    [tostring(ME)] = { deviceName = "Hub", driverFileName = "example.c4z" },
+    ["9000"] = { deviceName = "Light", driverFileName = light },
+    ["9001"] = { deviceName = "Other", driverFileName = "other.c4z" },
+  })
+  bundled[light], bundled[lock], bundled["foreign.c4z"] = "light", "lock", "foreign"
+  host:install()
+  T.eq("finds its own host and updates the active child", store[light], "light")
+  T.eq("startup skips the unused child", store[lock], nil)
+
+  local function prepare(files)
+    local result
+    host:prepare(files):next(function(written)
+      result = written
+    end, function(reason)
+      result = reason
+    end)
+    return result
+  end
+
+  store[light], store[lock] = "running", "old"
+  T.eq("only the unused copy is refreshed when versions are unknown", prepare({ light, lock }), { lock })
+  T.eq("the first add sees the current file", store[lock], "lock")
+  T.eq("the active driver keeps its version check", store[light], "running")
+  T.eq("no device added", ShimPendingAdds(), 0)
+
+  local folder = ShimFiles("C4Z_ROOT/example_lock")
+  for _, version in ipairs({ "1", "2" }) do
+    folder["driver.xml"] = "<devicedata><version>" .. version .. "</version></devicedata>"
+    store[lock] = "installed " .. version
+    T.eq("an unused current or newer file is ready without a write", prepare({ lock }), {})
+    T.eq("keeps version " .. version, store[lock], "installed " .. version)
+  end
+  T.contains("a package from another host is refused", prepare({ "foreign.c4z" }), "foreign.c4z")
+  T.eq("the other host's file is never written", store["foreign.c4z"], nil)
+  store[lock], bundled[lock] = nil, nil
+  T.contains("a missing package rejects by name", prepare({ lock }), lock)
+  C4.GetDriverFileName = getName
+end
+
 T.section("The hosts are read from an answer the answers file folded")
 T.eq(
   "each host, once, also one only on the folded line",

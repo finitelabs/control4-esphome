@@ -141,13 +141,16 @@ end
 
 --- Binds a companion to a need's binding, and reads it back from the companion, since C4:Bind answers nothing. The
 --- companion is the binding's from here, bound or not, so a later setup binds it again rather than adding another.
+--- One already on the binding is not bound twice: Director binds a consumer with autobind as it adds it.
 --- @param need CompanionNeed
 --- @param deviceId integer
 --- @return boolean bound
 local function connect(need, deviceId)
   local me = tointeger(C4:GetDeviceID())
   remember(need.binding, deviceId)
-  Bind(me, need.binding, deviceId, need.consumer, need.class)
+  if boundTo(need.binding) ~= deviceId then
+    Bind(me, need.binding, deviceId, need.consumer, need.class)
+  end
   if tointeger(C4:GetBoundProviderDevice(deviceId, need.consumer)) ~= me then
     log:error("Companions: %s did not bind to binding %s", deviceId, need.binding)
     return false
@@ -240,7 +243,9 @@ local function add(need)
       elseif added then
         log:warn("Companions: %s was added as %s after its timeout", need.file, deviceId)
         ShowInRoom(added.proxy or added.id, roomOf(need))
-        if boundTo(need.binding) == nil and unbound(added.id, need.consumer) and connect(need, added.id) then
+        local holder = boundTo(need.binding)
+        local free = holder == nil and unbound(added.id, need.consumer)
+        if (free or holder == added.id) and connect(need, added.id) then
           RefreshNavs()
         end
       end
@@ -417,7 +422,8 @@ function Companions:setup(needs, options)
       end
       taken[added.id] = true
       ShowInRoom(added.proxy or added.id, roomOf(need))
-      if boundTo(need.binding) ~= nil then
+      local holder = boundTo(need.binding)
+      if holder ~= nil and holder ~= added.id then
         -- An earlier add for this binding answered late and took it while this one was asked for.
         log:warn("Companions: binding %s was taken already; %s is left bound to nothing", need.binding, added.id)
         count("failed")

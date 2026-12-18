@@ -108,6 +108,8 @@ then pull the change in with `copier update`.
 - `package.py`: packaging helpers (driver.xml stamping, zip bundling)
 - `deps.py`: build preflight, checks the `.venv` against `requirements.txt`
 - `gen-squishy.lua`: auto-generates squishy files from driver.c4zproj
+- `check-loads.lua`: `make package` fails a driver whose squished Lua requires a
+  module it doesn't bundle, which would fail on the controller at load
 - `github-markdown.css`: vendored stylesheet for the rendered docs
 - `github-setup`: checks the GitHub repo against the standard settings and
   prints the drift; `--apply` fixes it
@@ -158,6 +160,10 @@ then pull the change in with `copier update`.
 `README.md` is in neither list: it is **generated**. `make build` rewrites it
 from the driver's `www/documentation/index.md`, so edit the source doc, not the
 README.
+
+Start every `CHANGELOG.md` bullet with its section's word, as in "Added ...",
+"Changed X to do Y", "Fixed ..." and "Removed ...". Write it as one plain
+past-tense sentence about what an installer sets up, uses or sees change.
 
 Driver docs can use GitHub's alerts: a quote whose first line is `[!NOTE]`,
 `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. The README, the HTML doc

@@ -182,6 +182,45 @@ do
   ShimSetUIRequest(nil)
 end
 
+T.section("A new companion Director binds by itself, before the add answers, is added, not failed")
+do
+  local addDevice, bind, binds = C4.AddDevice, Bind, 0
+  function C4:AddDevice(file, room, name, done)
+    return addDevice(self, file, room, name, function(id, ...)
+      C4:Bind(ME, 5012, id, 5002, "EXAMPLE_LIGHT")
+      return done(id, ...)
+    end)
+  end
+  function Bind(...)
+    binds = binds + 1
+    return bind(...)
+  end
+  for _, late in ipairs({ false, true }) do
+    project()
+    companions:begin()
+    binds = 0
+    local autobound
+    companions:setup({ need(5012) }):next(function(r)
+      autobound = r
+    end)
+    if late then
+      ShimFireTimers()
+    end
+    ShimAnswerAdds()
+    ShimFireTimers()
+    local when = late and "added after its timeout" or "added in time"
+    local id = consumerOf(5012)
+    T.truthy(when .. ": it is on its binding", id)
+    T.eq(when .. ": it is counted", autobound and { autobound.added, autobound.failed }, late and { 0, 1 } or { 1, 0 })
+    T.eq(when .. ": it is not bound twice", binds, 0)
+    T.eq(when .. ": Navigators are refreshed", refreshed, 1)
+    C4:Unbind(id, 5002)
+    local again = run({ need(5012) })
+    T.eq(when .. ": unbound, it is bound again, so it was remembered", again and again.rebound, 1)
+  end
+  C4.AddDevice, Bind = addDevice, bind
+end
+
 T.section("A need's own room is where a new one goes")
 project()
 run({ need(5012, "Desk Lamp", OFFICE) })

@@ -4770,6 +4770,249 @@ end
 
 do
   local _ENV = _ENV
+  package.preload["crypto.md5"] = function(...)
+    local arg = _G.arg
+    --- @module "crypto.md5"
+    --- MD5 (RFC 1321) and HMAC-MD5 (RFC 2104). Always pure Lua.
+    ---
+    --- MD5 is broken for collision resistance: colliding messages can be produced
+    --- cheaply, so it must not be used for signatures, certificates, integrity checks
+    --- against an attacker or anywhere else that relies on collision resistance. It is
+    --- provided for interoperability with existing protocols and file formats that
+    --- mandate it. Prefer `crypto.sha256` for anything new.
+    ---
+    --- HMAC-MD5 does not depend on collision resistance and is not known to be
+    --- practically broken, but new designs should still use HMAC-SHA-256.
+    ---
+    --- @class crypto.md5
+    local md5 = {}
+
+    local bit32 = require("bitn").bit32
+
+    local utils = require("crypto.utils")
+    local bytes = utils.bytes
+
+    -- Local references for performance
+    local bit32_raw_bxor = bit32.raw_bxor
+    local bit32_raw_band = bit32.raw_band
+    local bit32_raw_bor = bit32.raw_bor
+    local bit32_raw_bnot = bit32.raw_bnot
+    local bit32_raw_rol = bit32.raw_rol
+    local bit32_raw_add = bit32.raw_add
+    local bytes_le_bytes_to_u32 = bytes.le_bytes_to_u32
+    local bytes_u32_to_le_bytes = bytes.u32_to_le_bytes
+    local bytes_u64_to_le_bytes = bytes.u64_to_le_bytes
+    local string_char = string.char
+    local string_rep = string.rep
+    local string_byte = string.byte
+    local table_concat = table.concat
+
+    local BLOCK_SIZE = 64
+
+    -- T[i] = floor(2^32 * abs(sin(i))), RFC 1321 section 3.4.
+    --- @type integer[64]
+    local K = {
+      0xd76aa478,
+      0xe8c7b756,
+      0x242070db,
+      0xc1bdceee,
+      0xf57c0faf,
+      0x4787c62a,
+      0xa8304613,
+      0xfd469501,
+      0x698098d8,
+      0x8b44f7af,
+      0xffff5bb1,
+      0x895cd7be,
+      0x6b901122,
+      0xfd987193,
+      0xa679438e,
+      0x49b40821,
+      0xf61e2562,
+      0xc040b340,
+      0x265e5a51,
+      0xe9b6c7aa,
+      0xd62f105d,
+      0x02441453,
+      0xd8a1e681,
+      0xe7d3fbc8,
+      0x21e1cde6,
+      0xc33707d6,
+      0xf4d50d87,
+      0x455a14ed,
+      0xa9e3e905,
+      0xfcefa3f8,
+      0x676f02d9,
+      0x8d2a4c8a,
+      0xfffa3942,
+      0x8771f681,
+      0x6d9d6122,
+      0xfde5380c,
+      0xa4beea44,
+      0x4bdecfa9,
+      0xf6bb4b60,
+      0xbebfbc70,
+      0x289b7ec6,
+      0xeaa127fa,
+      0xd4ef3085,
+      0x04881d05,
+      0xd9d4d039,
+      0xe6db99e5,
+      0x1fa27cf8,
+      0xc4ac5665,
+      0xf4292244,
+      0x432aff97,
+      0xab9423a7,
+      0xfc93a039,
+      0x655b59c3,
+      0x8f0ccc92,
+      0xffeff47d,
+      0x85845dd1,
+      0x6fa87e4f,
+      0xfe2ce6e0,
+      0xa3014314,
+      0x4e0811a1,
+      0xf7537e82,
+      0xbd3af235,
+      0x2ad7d2bb,
+      0xeb86d391,
+    }
+
+    -- Per-step left-rotation amounts, one row of four per round (RFC 1321 section 3.4).
+    --- @type integer[]
+    local S = {}
+    for round, shifts in ipairs({ { 7, 12, 17, 22 }, { 5, 9, 14, 20 }, { 4, 11, 16, 23 }, { 6, 10, 15, 21 } }) do
+      for i = 1, 16 do
+        S[(round - 1) * 16 + i] = shifts[(i - 1) % 4 + 1]
+      end
+    end
+
+    --- @alias Md5State [integer, integer, integer, integer]
+
+    -- Initial chaining value, RFC 1321 section 3.3 (words A, B, C, D).
+    --- @type Md5State
+    local H0 = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 }
+
+    -- Pre-allocated message words for md5_chunk()
+    --- @type integer[]
+    local chunk_X = {}
+
+    --- MD5 compression function over one 64-byte block.
+    --- @param chunk string 64-byte block
+    --- @param H Md5State Chaining value, updated in place
+    local function md5_chunk(chunk, H)
+      local X = chunk_X
+      for i = 1, 16 do
+        X[i] = bytes_le_bytes_to_u32(chunk, (i - 1) * 4 + 1)
+      end
+
+      local a, b, c, d = H[1], H[2], H[3], H[4]
+
+      for i = 0, 63 do
+        local f, g
+        if i < 16 then
+          -- F = (b and c) or (not b and d)
+          f = bit32_raw_bxor(d, bit32_raw_band(b, bit32_raw_bxor(c, d)))
+          g = i
+        elseif i < 32 then
+          -- G = (b and d) or (c and not d)
+          f = bit32_raw_bxor(c, bit32_raw_band(d, bit32_raw_bxor(b, c)))
+          g = (5 * i + 1) % 16
+        elseif i < 48 then
+          f = bit32_raw_bxor(b, bit32_raw_bxor(c, d))
+          g = (3 * i + 5) % 16
+        else
+          f = bit32_raw_bxor(c, bit32_raw_bor(b, bit32_raw_bnot(d)))
+          g = (7 * i) % 16
+        end
+
+        local sum = bit32_raw_add(bit32_raw_add(bit32_raw_add(a, f), K[i + 1]), X[g + 1])
+        a = d
+        d = c
+        c = b
+        b = bit32_raw_add(b, bit32_raw_rol(sum, S[i + 1]))
+      end
+
+      H[1] = bit32_raw_add(H[1], a)
+      H[2] = bit32_raw_add(H[2], b)
+      H[3] = bit32_raw_add(H[3], c)
+      H[4] = bit32_raw_add(H[4], d)
+    end
+
+    -- ============================================================================
+    -- MD5 PUBLIC INTERFACE
+    -- ============================================================================
+
+    --- Compute the MD5 digest of input data (RFC 1321).
+    --- @param data string Input data to hash
+    --- @return string hash 16-byte binary digest
+    function md5.md5(data)
+      --- @type Md5State
+      local H = { H0[1], H0[2], H0[3], H0[4] }
+
+      local msg_len = #data
+
+      -- Padding (RFC 1321 sections 3.1 and 3.2): a 0x80 byte, zeros up to 56 mod 64, then
+      -- the message length in bits as a 64-bit little-endian integer.
+      local padding_len = (BLOCK_SIZE - 9 - msg_len) % BLOCK_SIZE
+      data = data .. string_char(0x80) .. string_rep("\0", padding_len) .. bytes_u64_to_le_bytes(msg_len * 8)
+
+      for i = 1, #data, BLOCK_SIZE do
+        md5_chunk(data:sub(i, i + BLOCK_SIZE - 1), H)
+      end
+
+      local result = {}
+      for i = 1, 4 do
+        result[i] = bytes_u32_to_le_bytes(H[i])
+      end
+      return table_concat(result)
+    end
+
+    --- Compute the MD5 digest and return it as a hex string.
+    --- @param data string Input data to hash
+    --- @return string hex 32-character lowercase hex string
+    function md5.md5_hex(data)
+      return bytes.to_hex(md5.md5(data))
+    end
+
+    --- Compute HMAC-MD5 (RFC 2104).
+    --- @param key string Secret key
+    --- @param data string Data to authenticate
+    --- @return string hmac 16-byte HMAC value
+    function md5.hmac_md5(key, data)
+      -- Keys longer than the block size are hashed first; shorter ones are zero-padded.
+      if #key > BLOCK_SIZE then
+        key = md5.md5(key)
+      end
+      if #key < BLOCK_SIZE then
+        key = key .. string_rep("\0", BLOCK_SIZE - #key)
+      end
+
+      local ipad_bytes = {}
+      local opad_bytes = {}
+      for i = 1, BLOCK_SIZE do
+        local byte = string_byte(key, i)
+        ipad_bytes[i] = string_char(bit32_raw_bxor(byte, 0x36))
+        opad_bytes[i] = string_char(bit32_raw_bxor(byte, 0x5C))
+      end
+
+      return md5.md5(table_concat(opad_bytes) .. md5.md5(table_concat(ipad_bytes) .. data))
+    end
+
+    --- Compute HMAC-MD5 and return it as a hex string.
+    --- @param key string Secret key
+    --- @param data string Data to authenticate
+    --- @return string hex 32-character lowercase hex string
+    function md5.hmac_md5_hex(key, data)
+      return bytes.to_hex(md5.hmac_md5(key, data))
+    end
+
+    return md5
+  end
+end
+
+do
+  local _ENV = _ENV
   package.preload["crypto.openssl_wrapper"] = function(...)
     local arg = _G.arg
     --- @module "crypto.openssl_wrapper"
@@ -6012,6 +6255,473 @@ end
 
 do
   local _ENV = _ENV
+  package.preload["crypto.pkcs10"] = function(...)
+    local arg = _G.arg
+    --- @module "crypto.pkcs10"
+    --- PKCS #10 certification requests (RFC 2986) for ECDSA P-256 keys, and the
+    --- RFC 5480 SubjectPublicKeyInfo that carries such a key.
+    ---
+    --- `parse` reads a DER CertificationRequest, and `verify` checks the requester's
+    --- signature over the exact certificationRequestInfo bytes, which proves they
+    --- hold the private key. Only `id-ecPublicKey` on the `prime256v1` named curve,
+    --- as an uncompressed point, and `ecdsa-with-SHA256` are understood; anything else
+    --- is rejected rather than guessed at.
+    ---
+    --- DER is read strictly (X.690): single-byte tags, definite and minimal lengths,
+    --- and nothing after the outer SEQUENCE. The Name, attributes and every other
+    --- field this module does not interpret are returned as raw DER and are only
+    --- checked to be well-formed TLVs where noted. Nothing here is constant time.
+    ---
+    --- @usage
+    --- local pkcs10 = require("crypto.pkcs10")
+    --- local request, err = pkcs10.parse(der)
+    --- if request and pkcs10.verify(request) then
+    ---   local public = request.public_key -- 65-byte uncompressed P-256 point
+    --- end
+    ---
+    --- @class crypto.pkcs10
+    local pkcs10 = {}
+
+    local ecdsa = require("crypto.ecdsa")
+    local p256 = require("crypto.p256")
+
+    -- Local references for performance
+    local string_byte = string.byte
+    local string_sub = string.sub
+    local table_concat = table.concat
+
+    --- @class crypto.pkcs10.Request
+    --- @field version integer certificationRequestInfo version; always 0 (v1)
+    --- @field subject string DER of the subject Name SEQUENCE, uninterpreted
+    --- @field public_key string 65-byte uncompressed P-256 point
+    --- @field spki string DER of the SubjectPublicKeyInfo
+    --- @field signature_algorithm string Dotted OID of the signatureAlgorithm
+    --- @field signature_parameters string DER of the algorithm parameters, or "" when absent
+    --- @field signature string The signature BIT STRING contents: the DER ECDSA-Sig-Value
+    --- @field info string DER of certificationRequestInfo, the bytes that were signed
+    --- @field attributes string Contents of the [0] attributes, concatenated Attribute DER; "" when empty
+
+    -- ============================================================================
+    -- CONSTANTS
+    -- ============================================================================
+
+    local TAG_INTEGER = 0x02
+    local TAG_BIT_STRING = 0x03
+    local TAG_OID = 0x06
+    local TAG_SEQUENCE = 0x30
+    local TAG_ATTRIBUTES = 0xA0
+
+    -- DER bodies of the object identifiers this module accepts.
+    local OID_EC_PUBLIC_KEY = "\42\134\72\206\61\2\1" -- 1.2.840.10045.2.1 (RFC 5480 2.1.1)
+    local OID_PRIME256V1 = "\42\134\72\206\61\3\1\7" -- 1.2.840.10045.3.1.7 (RFC 5480 2.1.1.1)
+    local DOTTED_ECDSA_SHA256 = "1.2.840.10045.4.3.2" -- RFC 5758 3.2
+
+    -- The AlgorithmIdentifier and BIT STRING header that precede the point in every
+    -- RFC 5480 P-256 SubjectPublicKeyInfo; the 0x00 is the unused-bits count.
+    local SPKI_PREFIX = "\48\89\48\19\6\7" .. OID_EC_PUBLIC_KEY .. "\6\8" .. OID_PRIME256V1 .. "\3\66\0"
+
+    -- ============================================================================
+    -- DER READER
+    -- ============================================================================
+
+    --- Read one TLV from `der` at `pos`, bounded by `limit` (the last readable byte).
+    --- @param der string
+    --- @param pos integer
+    --- @param limit integer
+    --- @return integer? tag
+    --- @return any content_start_or_err Integer, or the reason when `tag` is nil
+    --- @return integer? content_end Last byte of the contents
+    local function read_tlv(der, pos, limit)
+      local tag, first = string_byte(der, pos, pos + 1)
+      if pos + 1 > limit then
+        return nil, "pkcs10: truncated DER"
+      end
+      --- @cast tag integer
+      --- @cast first integer
+      if tag % 32 == 31 then
+        return nil, "pkcs10: multi-byte DER tags are not supported"
+      end
+      local len, start = first, pos + 2
+      if first >= 0x80 then
+        local count = first - 0x80
+        if count == 0 then
+          return nil, "pkcs10: indefinite lengths are not DER"
+        end
+        if count > 4 then
+          return nil, "pkcs10: DER length is too long"
+        end
+        if start + count - 1 > limit then
+          return nil, "pkcs10: truncated DER"
+        end
+        if string_byte(der, start) == 0 then
+          return nil, "pkcs10: DER length is not minimally encoded"
+        end
+        len = 0
+        for i = start, start + count - 1 do
+          len = len * 256 + string_byte(der, i)
+        end
+        if len < 0x80 then
+          return nil, "pkcs10: DER length is not minimally encoded"
+        end
+        start = start + count
+      end
+      if start + len - 1 > limit then
+        return nil, "pkcs10: DER length runs past the end of its container"
+      end
+      return tag, start, start + len - 1
+    end
+
+    --- Read a TLV that must have `want` as its tag.
+    --- @param der string
+    --- @param pos integer
+    --- @param limit integer
+    --- @param want integer
+    --- @param what string Name used in the error
+    --- @return integer? content_start
+    --- @return any content_end_or_err Integer, or the reason when `content_start` is nil
+    local function read_expected(der, pos, limit, want, what)
+      local tag, start, stop = read_tlv(der, pos, limit)
+      if tag == nil then
+        return nil, start --[[@as string]]
+      end
+      if tag ~= want then
+        return nil, "pkcs10: expected " .. what
+      end
+      return start, --[[@as integer]]
+        stop
+    end
+
+    --- Dotted form of a DER OBJECT IDENTIFIER body.
+    --- @param body string
+    --- @return string? dotted
+    --- @return string? err
+    local function decode_oid(body)
+      if #body == 0 then
+        return nil, "pkcs10: empty OBJECT IDENTIFIER"
+      end
+      local arcs = {}
+      local value, run = 0, 0
+      for i = 1, #body do
+        local byte = string_byte(body, i)
+        if run == 0 and byte == 0x80 then
+          return nil, "pkcs10: OBJECT IDENTIFIER arc is not minimally encoded"
+        end
+        run = run + 1
+        -- Five groups of 7 bits keep an arc exact in a double.
+        if run > 5 then
+          return nil, "pkcs10: OBJECT IDENTIFIER arc is too large"
+        end
+        value = value * 128 + (byte % 128)
+        if byte < 0x80 then
+          if #arcs == 0 then
+            -- The first sub-identifier packs two arcs: 40 * first + second.
+            local first = value < 80 and math.floor(value / 40) or 2
+            arcs[1] = tostring(first)
+            arcs[2] = tostring(value - 40 * first)
+          else
+            arcs[#arcs + 1] = tostring(value)
+          end
+          value, run = 0, 0
+        end
+      end
+      if run ~= 0 then
+        return nil, "pkcs10: truncated OBJECT IDENTIFIER"
+      end
+      return table_concat(arcs, ".")
+    end
+
+    -- ============================================================================
+    -- SUBJECT PUBLIC KEY INFO
+    -- ============================================================================
+
+    --- Encode a P-256 public key as a SubjectPublicKeyInfo (RFC 5480 2.1.1).
+    ---
+    --- Raises when `point` is not a valid uncompressed P-256 point: this is the
+    --- caller's own key, unlike the input to `decode_spki`.
+    --- @param point string 65-byte uncompressed SEC 1 point
+    --- @return string der
+    function pkcs10.encode_spki(point)
+      if type(point) ~= "string" or #point ~= 65 or string_byte(point, 1) ~= 4 then
+        error("PKCS10: a public key must be a 65-byte uncompressed point", 2)
+      end
+      local decoded, err = p256.decode_point(point)
+      if decoded == nil then
+        error("PKCS10: " .. tostring(err), 2)
+      end
+      return SPKI_PREFIX .. point
+    end
+
+    --- Decode a SubjectPublicKeyInfo holding a P-256 key (RFC 5480 2.1.1).
+    ---
+    --- Accepts only `id-ecPublicKey` with the `prime256v1` namedCurve and an
+    --- uncompressed point that lies on the curve; compressed points, other curves
+    --- and explicit curve parameters are rejected (RFC 5480 2.1.1.1 requires a named
+    --- curve). Returns nil and a reason rather than raising.
+    --- @param der string
+    --- @return string? point 65-byte uncompressed SEC 1 point
+    --- @return string? err Why it is invalid
+    function pkcs10.decode_spki(der)
+      if type(der) ~= "string" then
+        return nil, "pkcs10: a SubjectPublicKeyInfo must be a byte string"
+      end
+      local stop = #der
+      local start, spki_end = read_expected(der, 1, stop, TAG_SEQUENCE, "a SubjectPublicKeyInfo SEQUENCE")
+      if start == nil then
+        return nil, spki_end --[[@as string]]
+      end
+      if spki_end ~= stop then
+        return nil, "pkcs10: trailing bytes after the SubjectPublicKeyInfo"
+      end
+
+      local alg_start, alg_end = read_expected(der, start, stop, TAG_SEQUENCE, "an AlgorithmIdentifier SEQUENCE")
+      if alg_start == nil then
+        return nil, alg_end --[[@as string]]
+      end
+      local oid_start, oid_end = read_expected(der, alg_start, alg_end, TAG_OID, "the key algorithm OBJECT IDENTIFIER")
+      if oid_start == nil then
+        return nil, oid_end --[[@as string]]
+      end
+      if string_sub(der, oid_start, oid_end) ~= OID_EC_PUBLIC_KEY then
+        return nil, "pkcs10: the key algorithm is not id-ecPublicKey"
+      end
+      -- A SEQUENCE here would be explicit ECParameters, an OID would be a named curve.
+      local curve_tag, curve_start, curve_end = read_tlv(der, oid_end + 1, alg_end)
+      if curve_tag == nil then
+        return nil, curve_start --[[@as string]]
+      end
+      if curve_tag ~= TAG_OID then
+        return nil, "pkcs10: the curve must be a named curve, not explicit parameters"
+      end
+      if
+        string_sub(der, curve_start --[[@as integer]], curve_end) ~= OID_PRIME256V1
+      then
+        return nil, "pkcs10: the curve is not prime256v1"
+      end
+      if curve_end ~= alg_end then
+        return nil, "pkcs10: trailing bytes in the AlgorithmIdentifier"
+      end
+
+      local key_start, key_end =
+        read_expected(der, alg_end + 1, stop, TAG_BIT_STRING, "the subjectPublicKey BIT STRING")
+      if key_start == nil then
+        return nil, key_end --[[@as string]]
+      end
+      if key_end ~= stop then
+        return nil, "pkcs10: trailing bytes after the subjectPublicKey"
+      end
+      if key_end < key_start or string_byte(der, key_start) ~= 0 then
+        return nil, "pkcs10: the subjectPublicKey must use no unused bits"
+      end
+      local point = string_sub(der, key_start + 1, key_end --[[@as integer]])
+      if string_byte(point, 1) ~= 4 or #point ~= 65 then
+        return nil, "pkcs10: the public key must be an uncompressed 65-byte point"
+      end
+      local decoded, err = p256.decode_point(point)
+      if decoded == nil then
+        return nil, err
+      end
+      return point
+    end
+
+    -- ============================================================================
+    -- CERTIFICATION REQUEST
+    -- ============================================================================
+
+    --- Check that `der[start..stop]` is a run of well-formed Attribute SEQUENCEs.
+    --- @param der string
+    --- @param start integer
+    --- @param stop integer
+    --- @return boolean? ok
+    --- @return string? err
+    local function check_attributes(der, start, stop)
+      local pos = start
+      while pos <= stop do
+        local tag, content_start, content_end = read_tlv(der, pos, stop)
+        if tag == nil then
+          return nil, content_start --[[@as string]]
+        end
+        if tag ~= TAG_SEQUENCE then
+          return nil, "pkcs10: an attribute must be a SEQUENCE"
+        end
+        pos = content_end + 1
+      end
+      return true
+    end
+
+    --- Parse a DER CertificationRequest (RFC 2986 4.1).
+    ---
+    --- Returns nil and a reason, never raises, since the input comes from a peer.
+    --- Checks structure only; call `verify` for the signature. The signature
+    --- algorithm is reported, not restricted, so a request signed with another
+    --- algorithm parses and is refused by `verify`.
+    --- @param der string
+    --- @return crypto.pkcs10.Request? request
+    --- @return string? err Why it is invalid
+    function pkcs10.parse(der)
+      if type(der) ~= "string" then
+        return nil, "pkcs10: a certification request must be a byte string"
+      end
+      local stop = #der
+      local body, outer_end = read_expected(der, 1, stop, TAG_SEQUENCE, "a CertificationRequest SEQUENCE")
+      if body == nil then
+        return nil, outer_end --[[@as string]]
+      end
+      if outer_end ~= stop then
+        return nil, "pkcs10: trailing bytes after the CertificationRequest"
+      end
+
+      -- certificationRequestInfo
+      local info_start, info_end = read_expected(der, body, stop, TAG_SEQUENCE, "the certificationRequestInfo SEQUENCE")
+      if info_start == nil then
+        return nil, info_end --[[@as string]]
+      end
+      local info = string_sub(der, body, info_end --[[@as integer]])
+
+      local version_start, version_end = read_expected(der, info_start, info_end, TAG_INTEGER, "the version INTEGER")
+      if version_start == nil then
+        return nil, version_end --[[@as string]]
+      end
+      if version_end ~= version_start or string_byte(der, version_start) ~= 0 then
+        return nil, "pkcs10: only version 0 (v1) is defined"
+      end
+
+      local subject_pos = version_end + 1
+      local subject_start, subject_end =
+        read_expected(der, subject_pos, info_end, TAG_SEQUENCE, "the subject Name SEQUENCE")
+      if subject_start == nil then
+        return nil, subject_end --[[@as string]]
+      end
+      local subject = string_sub(der, subject_pos, subject_end --[[@as integer]])
+
+      local spki_pos = subject_end + 1
+      local spki_start, spki_end =
+        read_expected(der, spki_pos, info_end, TAG_SEQUENCE, "the SubjectPublicKeyInfo SEQUENCE")
+      if spki_start == nil then
+        return nil, spki_end --[[@as string]]
+      end
+      local spki = string_sub(der, spki_pos, spki_end --[[@as integer]])
+      local public_key, spki_err = pkcs10.decode_spki(spki)
+      if public_key == nil then
+        return nil, spki_err
+      end
+
+      local attr_start, attr_end = read_expected(der, spki_end + 1, info_end, TAG_ATTRIBUTES, "the [0] attributes")
+      if attr_start == nil then
+        return nil, attr_end --[[@as string]]
+      end
+      if attr_end ~= info_end then
+        return nil, "pkcs10: trailing bytes in certificationRequestInfo"
+      end
+      local attributes_ok, attributes_err = check_attributes(der, attr_start, attr_end --[[@as integer]])
+      if not attributes_ok then
+        return nil, attributes_err
+      end
+
+      -- signatureAlgorithm
+      local alg_pos = info_end + 1
+      local alg_start, alg_end = read_expected(der, alg_pos, stop, TAG_SEQUENCE, "the signatureAlgorithm SEQUENCE")
+      if alg_start == nil then
+        return nil, alg_end --[[@as string]]
+      end
+      local oid_start, oid_end =
+        read_expected(der, alg_start, alg_end, TAG_OID, "the signature algorithm OBJECT IDENTIFIER")
+      if oid_start == nil then
+        return nil, oid_end --[[@as string]]
+      end
+      local algorithm, oid_err = decode_oid(string_sub(der, oid_start, oid_end --[[@as integer]]))
+      if algorithm == nil then
+        return nil, oid_err
+      end
+      -- Parameters are one element of any type (NULL for RSA); whether they may be
+      -- present is up to the algorithm, so `verify` decides.
+      local parameters = ""
+      if oid_end < alg_end then
+        local tag, parameters_start, parameters_end = read_tlv(der, oid_end + 1, alg_end)
+        if tag == nil then
+          return nil, parameters_start --[[@as string]]
+        end
+        if parameters_end ~= alg_end then
+          return nil, "pkcs10: trailing bytes in the signatureAlgorithm"
+        end
+        parameters = string_sub(der, oid_end + 1, alg_end)
+      end
+
+      -- signature
+      local sig_start, sig_end = read_expected(der, alg_end + 1, stop, TAG_BIT_STRING, "the signature BIT STRING")
+      if sig_start == nil then
+        return nil, sig_end --[[@as string]]
+      end
+      if sig_end ~= stop then
+        return nil, "pkcs10: trailing bytes after the signature"
+      end
+      if sig_end < sig_start or string_byte(der, sig_start) ~= 0 then
+        return nil, "pkcs10: the signature must use no unused bits"
+      end
+
+      --- @type crypto.pkcs10.Request
+      return {
+        version = 0,
+        subject = subject,
+        public_key = public_key,
+        spki = spki,
+        signature_algorithm = algorithm,
+        signature_parameters = parameters,
+        signature = string_sub(der, sig_start + 1, sig_end),
+        info = info,
+        attributes = string_sub(der, attr_start, attr_end --[[@as integer]]),
+      }
+    end
+
+    --- Check a request's algorithm and self-signature (RFC 2986 3: proof of possession).
+    ---
+    --- Returns true for a valid signature, false for a well-formed signature that
+    --- does not match the key and info, and nil plus a reason when the request is
+    --- malformed or uses an algorithm other than `ecdsa-with-SHA256` (RFC 5758 3.2,
+    --- whose parameters must be absent). Never raises.
+    --- @param request string|crypto.pkcs10.Request DER, or the result of `parse`
+    --- @param opts? crypto.ecdsa.Options `opts.step` is called between the two scalar multiplications
+    --- @return boolean? valid
+    --- @return string? err
+    function pkcs10.verify(request, opts)
+      if type(request) == "string" then
+        local parsed, err = pkcs10.parse(request)
+        if parsed == nil then
+          return nil, err
+        end
+        request = parsed
+      end
+      if
+        type(request) ~= "table"
+        or type(request.info) ~= "string"
+        or type(request.signature) ~= "string"
+        or type(request.public_key) ~= "string"
+        or type(request.signature_algorithm) ~= "string"
+      then
+        return nil, "pkcs10: expected DER or the result of parse"
+      end
+      if request.signature_algorithm ~= DOTTED_ECDSA_SHA256 then
+        return nil, "pkcs10: unsupported signature algorithm " .. request.signature_algorithm
+      end
+      if (request.signature_parameters or "") ~= "" then
+        return nil, "pkcs10: ecdsa-with-SHA256 must not carry parameters"
+      end
+      -- ecdsa.verify also takes compressed points, which this module does not.
+      if #request.public_key ~= 65 or string_byte(request.public_key, 1) ~= 4 then
+        return nil, "pkcs10: the public key must be an uncompressed 65-byte point"
+      end
+      local raw, err = ecdsa.signature_from_der(request.signature)
+      if raw == nil then
+        return nil, err
+      end
+      return ecdsa.verify(request.public_key, request.info, raw, opts)
+    end
+
+    return pkcs10
+  end
+end
+
+do
+  local _ENV = _ENV
   package.preload["crypto.poly1305"] = function(...)
     local arg = _G.arg
     --- @module "crypto.poly1305"
@@ -6569,7 +7279,7 @@ do
     ---
     --- Enough RSA for a client that hands a device its public key and decrypts what
     --- the device sends back: TP-Link's AES transport is the case it was written for.
-    --- There is no encryption or signing.
+    --- It also signs and verifies with RSASSA-PKCS1-v1_5. There is no encryption.
     ---
     --- The arithmetic is `crypto.bignum`, so modular exponentiation runs on OpenSSL
     --- when acceleration is enabled and in pure Lua otherwise. Primes are drawn from
@@ -6595,18 +7305,24 @@ do
 
     local bignum = require("crypto.bignum")
     local random = require("crypto.random")
+    local sha256 = require("crypto.sha256")
+    local sha512 = require("crypto.sha512")
 
     local floor = math.floor
     local string_byte = string.byte
     local string_char = string.char
     local string_find = string.find
+    local string_rep = string.rep
     local string_sub = string.sub
     local table_concat = table.concat
 
-    --- An RSA private key with its CRT values, all as `crypto.bignum` values.
-    --- @class RsaPrivateKey
+    --- An RSA public key as `crypto.bignum` values.
+    --- @class RsaPublicKey
     --- @field n BigNum Modulus
     --- @field e BigNum Public exponent
+
+    --- An RSA private key with its CRT values, all as `crypto.bignum` values.
+    --- @class RsaPrivateKey: RsaPublicKey
     --- @field d BigNum Private exponent
     --- @field p BigNum First prime
     --- @field q BigNum Second prime
@@ -6837,6 +7553,18 @@ do
       return bignum.is_accelerated("mod_exp")
     end
 
+    --- RSADP (RFC 8017 section 5.1.2) and RSASP1 (section 5.2.1) are the same
+    --- computation, x^d mod n, done through the CRT values (Garner's recombination).
+    --- @param key RsaPrivateKey
+    --- @param x BigNum Below the modulus
+    --- @return BigNum
+    local function crt_private_op(key, x)
+      local m1 = bignum.mod_exp(bignum.mod(x, key.p), key.dp, key.p)
+      local m2 = bignum.mod_exp(bignum.mod(x, key.q), key.dq, key.q)
+      local h = bignum.mod_mul(key.qinv, bignum.mod_sub(m1, bignum.mod(m2, key.p), key.p), key.p)
+      return bignum.add(m2, bignum.mul(h, key.q))
+    end
+
     --- Decrypts an RSAES-PKCS1-v1_5 ciphertext (RFC 8017 section 7.2.2).
     --- @param key RsaPrivateKey
     --- @param ciphertext string Exactly the modulus length in bytes
@@ -6851,15 +7579,182 @@ do
       if bignum.compare(c, key.n) >= 0 then
         return nil, DECRYPT_ERROR
       end
-      local m1 = bignum.mod_exp(bignum.mod(c, key.p), key.dp, key.p)
-      local m2 = bignum.mod_exp(bignum.mod(c, key.q), key.dq, key.q)
-      local h = bignum.mod_mul(key.qinv, bignum.mod_sub(m1, bignum.mod(m2, key.p), key.p), key.p)
-      local em = bignum.to_bytes(bignum.add(m2, bignum.mul(h, key.q)), k)
+      local em = bignum.to_bytes(crt_private_op(key, c), k)
       local separator = string_find(em, "\0", 3, true)
       if string_byte(em, 1) ~= 0 or string_byte(em, 2) ~= 2 or separator == nil or separator < 11 then
         return nil, DECRYPT_ERROR
       end
       return string_sub(em, separator + 1)
+    end
+
+    -- RSASSA-PKCS1-v1_5 signatures (RFC 8017 sections 8.2 and 9.2)
+
+    -- DigestInfo prefixes, RFC 8017 section 9.2 note 1: the DER of everything in
+    -- DigestInfo before the digest itself.
+    local DIGEST_INFO = {
+      sha1 = { prefix = "\48\33\48\9\6\5\43\14\3\2\26\5\0\4\20", length = 20 },
+      sha256 = { prefix = "\48\49\48\13\6\9\96\134\72\1\101\3\4\2\1\5\0\4\32", length = 32 },
+      sha512 = { prefix = "\48\81\48\13\6\9\96\134\72\1\101\3\4\2\3\5\0\4\64", length = 64 },
+    }
+
+    local HASHES = {
+      sha256 = sha256.sha256,
+      sha512 = sha512.sha512,
+    }
+
+    local VERIFY_ERROR_LENGTH = "rsa: signature length is not the modulus length"
+    local VERIFY_ERROR_RANGE = "rsa: signature representative is not below the modulus"
+    local VERIFY_ERROR_MISMATCH = "rsa: invalid signature"
+
+    --- EMSA-PKCS1-v1_5 with the encoded `t` as given (RFC 8017 section 9.2 steps 3-5):
+    --- 0x00 || 0x01 || PS || 0x00 || T, PS being at least 8 bytes of 0xFF.
+    --- @param t string
+    --- @param k integer Modulus length in bytes
+    --- @return string|nil em
+    --- @return string|nil err
+    local function emsa_pkcs1_encode(t, k)
+      if k < #t + 11 then
+        return nil, "rsa: modulus too short for this signature block"
+      end
+      return "\0\1" .. string_rep("\255", k - #t - 3) .. "\0" .. t
+    end
+
+    --- The DigestInfo for `digest`, which must be what `hash` produces.
+    --- @param hash string
+    --- @param digest string
+    --- @return string|nil t
+    --- @return string|nil err
+    local function digest_info(hash, digest)
+      local info = type(hash) == "string" and DIGEST_INFO[hash] or nil
+      if info == nil then
+        return nil, "rsa: unsupported hash " .. tostring(hash)
+      end
+      if type(digest) ~= "string" or #digest ~= info.length then
+        return nil, "rsa: digest is not " .. info.length .. " bytes"
+      end
+      return info.prefix .. digest
+    end
+
+    --- The digest of `message` and its DigestInfo, for the hashes this module can compute.
+    --- @param hash string
+    --- @param message string
+    --- @return string|nil t
+    --- @return string|nil err
+    local function message_info(hash, message)
+      local compute = type(hash) == "string" and HASHES[hash] or nil
+      if compute == nil then
+        return nil, "rsa: unsupported hash " .. tostring(hash)
+      end
+      if type(message) ~= "string" then
+        return nil, "rsa: message must be a string"
+      end
+      return digest_info(hash, compute(message))
+    end
+
+    --- Signs an encoded block T (RSASSA-PKCS1-V1_5-SIGN, RFC 8017 section 8.2.1).
+    --- @param key RsaPrivateKey
+    --- @param t string
+    --- @return string|nil signature
+    --- @return string|nil err
+    local function sign_block(key, t)
+      local k = bignum.byte_length(key.n)
+      local em, err = emsa_pkcs1_encode(t, k)
+      if em == nil then
+        return nil, err
+      end
+      return bignum.to_bytes(crt_private_op(key, bignum.from_bytes(em)), k)
+    end
+
+    --- Verifies a signature over an encoded block T (RSASSA-PKCS1-V1_5-VERIFY,
+    --- RFC 8017 section 8.2.2). EM is recomputed and compared whole rather than
+    --- parsed, so no padding or DigestInfo variant that was not produced by the
+    --- encoding is accepted.
+    --- @param key RsaPublicKey
+    --- @param t string
+    --- @param signature string
+    --- @return boolean|nil ok
+    --- @return string|nil err
+    local function verify_block(key, t, signature)
+      local k = bignum.byte_length(key.n)
+      if type(signature) ~= "string" or #signature ~= k then
+        return nil, VERIFY_ERROR_LENGTH
+      end
+      local s = bignum.from_bytes(signature)
+      if bignum.compare(s, key.n) >= 0 then
+        return nil, VERIFY_ERROR_RANGE
+      end
+      local expected, err = emsa_pkcs1_encode(t, k)
+      if expected == nil then
+        return nil, err
+      end
+      if bignum.to_bytes(bignum.mod_exp(s, key.e, key.n), k) ~= expected then
+        return nil, VERIFY_ERROR_MISMATCH
+      end
+      return true
+    end
+
+    --- Signs `message` with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1), hashing it
+    --- with `crypto.sha256` or `crypto.sha512`.
+    ---
+    --- Signing is not constant-time: the modular exponentiations take time that
+    --- depends on the private key, so it is not safe against an attacker who can
+    --- time it. The signature is deterministic.
+    --- @param key RsaPrivateKey
+    --- @param message string
+    --- @param hash "sha256"|"sha512"
+    --- @return string|nil signature As long as the modulus
+    --- @return string|nil err
+    function rsa.sign_pkcs1(key, message, hash)
+      local t, err = message_info(hash, message)
+      if t == nil then
+        return nil, err
+      end
+      return sign_block(key, t)
+    end
+
+    --- Signs a digest computed elsewhere, which is how a SHA-1 signature is made.
+    --- Same as `sign_pkcs1`, and not constant-time either.
+    --- @param key RsaPrivateKey
+    --- @param hash "sha1"|"sha256"|"sha512" The algorithm that produced `digest`
+    --- @param digest string
+    --- @return string|nil signature
+    --- @return string|nil err
+    function rsa.sign_digest_pkcs1(key, hash, digest)
+      local t, err = digest_info(hash, digest)
+      if t == nil then
+        return nil, err
+      end
+      return sign_block(key, t)
+    end
+
+    --- Verifies an RSASSA-PKCS1-v1_5 signature over `message` (RFC 8017 section 8.2.2).
+    --- @param key RsaPublicKey A public or private key
+    --- @param message string
+    --- @param signature string
+    --- @param hash "sha256"|"sha512"
+    --- @return boolean|nil ok true when valid, nil otherwise
+    --- @return string|nil err
+    function rsa.verify_pkcs1(key, message, signature, hash)
+      local t, err = message_info(hash, message)
+      if t == nil then
+        return nil, err
+      end
+      return verify_block(key, t, signature)
+    end
+
+    --- Verifies a signature over a digest computed elsewhere.
+    --- @param key RsaPublicKey
+    --- @param hash "sha1"|"sha256"|"sha512" The algorithm that produced `digest`
+    --- @param digest string
+    --- @param signature string
+    --- @return boolean|nil ok
+    --- @return string|nil err
+    function rsa.verify_digest_pkcs1(key, hash, digest, signature)
+      local t, err = digest_info(hash, digest)
+      if t == nil then
+        return nil, err
+      end
+      return verify_block(key, t, signature)
     end
 
     -- DER
@@ -6898,12 +7793,13 @@ do
       return der(0x30, table_concat(items))
     end
 
-    -- AlgorithmIdentifier for rsaEncryption (1.2.840.113549.1.1.1) with NULL parameters.
-    local RSA_ENCRYPTION = der_sequence({ "\6\9\42\134\72\134\247\13\1\1\1", "\5\0" })
+    -- rsaEncryption (1.2.840.113549.1.1.1), whose AlgorithmIdentifier carries NULL parameters.
+    local RSA_ENCRYPTION_OID = "\42\134\72\134\247\13\1\1\1"
+    local RSA_ENCRYPTION = der_sequence({ der(0x06, RSA_ENCRYPTION_OID), "\5\0" })
 
     --- The public key as a DER SubjectPublicKeyInfo (RFC 5280), the body of a
     --- "BEGIN PUBLIC KEY" PEM.
-    --- @param key RsaPrivateKey
+    --- @param key RsaPublicKey|RsaPrivateKey
     --- @return string der
     function rsa.public_key_der(key)
       local public = der_sequence({ der_integer(key.n), der_integer(key.e) })
@@ -6928,89 +7824,521 @@ do
       })
     end
 
-    --- Reads one DER element at `pos`.
+    --- Reads one DER element at `pos` under X.690 section 10.1: a definite length in
+    --- its shortest form. Only single-byte tags are used by the structures here, so a
+    --- high-tag-number first byte is left to the caller's tag comparison to reject.
     --- @param s string
     --- @param pos integer
     --- @return integer|nil tag
     --- @return string|nil body
     --- @return integer|nil next_pos
+    --- @return string|nil err
     local function der_read(s, pos)
       local tag, first = string_byte(s, pos, pos + 1)
       if tag == nil or first == nil then
-        return nil
+        return nil, nil, nil, "rsa: DER is truncated"
       end
       local length, start = first, pos + 2
       if first >= 0x80 then
         local count = first - 0x80
-        if count < 1 or count > 2 then
-          return nil
+        if count == 0 then
+          return nil, nil, nil, "rsa: DER length is indefinite"
+        elseif count > 4 then
+          return nil, nil, nil, "rsa: DER length is too long"
         end
         length = 0
         for i = 1, count do
           local b = string_byte(s, pos + 1 + i)
           if b == nil then
-            return nil
+            return nil, nil, nil, "rsa: DER is truncated"
+          end
+          if i == 1 and b == 0 then
+            return nil, nil, nil, "rsa: DER length has a leading zero byte"
           end
           length = length * 256 + b
+        end
+        if length < 128 then
+          return nil, nil, nil, "rsa: DER length is not minimal"
         end
         start = pos + 2 + count
       end
       local stop = start + length - 1
       if stop > #s then
-        return nil
+        return nil, nil, nil, "rsa: DER is truncated"
       end
       return tag, string_sub(s, start, stop), stop + 1
     end
 
-    --- Reads a DER RSAPrivateKey written by `private_key_der` or another encoder
-    --- (`openssl rsa -traditional -outform DER`).
+    --- Reads the one element that makes up all of `s`.
+    --- @param s string
+    --- @param expected integer The required tag
+    --- @return string|nil body
+    --- @return string|nil err
+    local function der_only(s, expected)
+      if type(s) ~= "string" then
+        return nil, "rsa: DER must be a string"
+      end
+      local tag, body, after, err = der_read(s, 1)
+      if tag == nil then
+        return nil, err
+      elseif tag ~= expected then
+        return nil, "rsa: unexpected DER tag"
+      elseif after ~= #s + 1 then
+        return nil, "rsa: trailing bytes after the DER element"
+      end
+      return body
+    end
+
+    --- Reads an element of a constructed body and requires its tag.
+    --- @param body string
+    --- @param pos integer
+    --- @param expected integer
+    --- @return string|nil contents
+    --- @return integer|nil next_pos
+    --- @return string|nil err
+    local function der_next(body, pos, expected)
+      local tag, contents, after, err = der_read(body, pos)
+      if tag == nil then
+        return nil, nil, err
+      elseif tag ~= expected then
+        return nil, nil, "rsa: unexpected DER tag"
+      end
+      return contents, after
+    end
+
+    --- Reads a non-negative INTEGER in its minimal encoding (X.690 section 8.3.2).
+    --- @param body string
+    --- @param pos integer
+    --- @return BigNum|nil value
+    --- @return integer|nil next_pos
+    --- @return string|nil err
+    local function der_next_integer(body, pos)
+      local contents, after, err = der_next(body, pos, 0x02)
+      if contents == nil then
+        return nil, nil, err
+      elseif contents == "" then
+        return nil, nil, "rsa: INTEGER is empty"
+      end
+      local first, second = string_byte(contents, 1, 2)
+      if first >= 0x80 then
+        return nil, nil, "rsa: INTEGER is negative"
+      elseif first == 0 and second ~= nil and second < 0x80 then
+        return nil, nil, "rsa: INTEGER is not minimal"
+      end
+      return bignum.from_bytes(contents), after
+    end
+
+    --- Reads `count` consecutive INTEGERs that fill `body`.
+    --- @param body string
+    --- @param count integer
+    --- @return BigNum[]|nil values
+    --- @return string|nil err
+    local function der_integers(body, count)
+      local values = {}
+      local pos = 1
+      for i = 1, count do
+        local value, after, err = der_next_integer(body, pos)
+        if value == nil then
+          return nil, err
+        end
+        --- @cast after integer
+        values[i] = value
+        pos = after
+      end
+      if pos ~= #body + 1 then
+        return nil, "rsa: unexpected data after the last field"
+      end
+      return values
+    end
+
+    --- Requires the contents of an AlgorithmIdentifier to be rsaEncryption with
+    --- NULL parameters (RFC 3279 section 2.3.1 says the parameters must be NULL).
+    --- @param algorithm string
+    --- @return string|nil err
+    local function check_rsa_algorithm(algorithm)
+      local oid, after, err = der_next(algorithm, 1, 0x06)
+      if oid == nil then
+        return err
+      elseif oid ~= RSA_ENCRYPTION_OID then
+        return "rsa: the algorithm is not rsaEncryption"
+      end
+      --- @cast after integer
+      local parameters, stop = der_next(algorithm, after, 0x05)
+      if parameters ~= "" or stop ~= #algorithm + 1 then
+        return "rsa: the algorithm parameters are not NULL"
+      end
+      return nil
+    end
+
+    --- The checks RFC 8017 section 3.1 puts on a public key.
+    --- @param n BigNum
+    --- @param e BigNum
+    --- @return string|nil err
+    local function check_public(n, e)
+      -- Checked first: 3 <= e < n forces n >= 4, so n has a limb for the parity test.
+      if bignum.compare(e, bignum.from_number(3)) < 0 or bignum.compare(e, n) >= 0 then
+        return "rsa: the public exponent is outside [3, n - 1]"
+      elseif n[1] % 2 == 0 then
+        return "rsa: the modulus is even"
+      end
+      return nil
+    end
+
+    --- Reads a DER RSAPublicKey (RFC 8017 appendix A.1.1), the body of a
+    --- "BEGIN RSA PUBLIC KEY" PEM.
+    --- @param s string
+    --- @return RsaPublicKey|nil key
+    --- @return string|nil err
+    function rsa.public_key_from_pkcs1_der(s)
+      local body, err = der_only(s, 0x30)
+      if body == nil then
+        return nil, err
+      end
+      local values
+      values, err = der_integers(body, 2)
+      if values == nil then
+        return nil, err
+      end
+      err = check_public(values[1], values[2])
+      if err then
+        return nil, err
+      end
+      return { n = values[1], e = values[2] }
+    end
+
+    --- Reads a DER SubjectPublicKeyInfo for rsaEncryption (RFC 5280 section 4.1.2.7,
+    --- RFC 3279 section 2.3.1), the body of a "BEGIN PUBLIC KEY" PEM.
+    --- @param s string
+    --- @return RsaPublicKey|nil key
+    --- @return string|nil err
+    function rsa.public_key_from_der(s)
+      local body, err = der_only(s, 0x30)
+      if body == nil then
+        return nil, err
+      end
+      local algorithm, pos
+      algorithm, pos, err = der_next(body, 1, 0x30)
+      if algorithm == nil then
+        return nil, err
+      end
+      --- @cast pos integer
+      err = check_rsa_algorithm(algorithm)
+      if err then
+        return nil, err
+      end
+      local bits
+      bits, pos, err = der_next(body, pos, 0x03)
+      if bits == nil then
+        return nil, err
+      end
+      --- @cast pos integer
+      if pos ~= #body + 1 then
+        return nil, "rsa: unexpected data after the public key"
+      elseif string_byte(bits, 1) ~= 0 then
+        return nil, "rsa: the BIT STRING has unused bits"
+      end
+      return rsa.public_key_from_pkcs1_der(string_sub(bits, 2))
+    end
+
+    --- Reads a DER RSAPrivateKey (RFC 8017 appendix A.1.2), as written by
+    --- `private_key_der` or `openssl rsa -traditional -outform DER`. Only version 0
+    --- (two primes) is read, and the CRT values are checked against the primes
+    --- rather than trusted.
     --- @param s string
     --- @return RsaPrivateKey|nil key
     --- @return string|nil err
     function rsa.private_key_from_der(s)
-      if type(s) ~= "string" then
-        return nil, "rsa: not an RSAPrivateKey"
+      local body, err = der_only(s, 0x30)
+      if body == nil then
+        return nil, err
       end
-      local tag, body, after = der_read(s, 1)
-      if tag ~= 0x30 or after ~= #s + 1 or body == nil then
-        return nil, "rsa: not an RSAPrivateKey"
+      local version, pos
+      version, pos, err = der_next_integer(body, 1)
+      if version == nil then
+        return nil, err
+      elseif not bignum.is_zero(version) then
+        return nil, "rsa: only version 0 (two-prime) RSAPrivateKey is supported"
       end
-      local values = {}
-      local pos = 1
-      while pos <= #body do
-        local itag, ibody, inext = der_read(body, pos)
-        if itag ~= 0x02 or ibody == nil or ibody == "" or inext == nil then
-          return nil, "rsa: not an RSAPrivateKey"
-        end
-        values[#values + 1] = bignum.from_bytes(ibody)
-        pos = inext
-      end
-      if #values ~= 9 or not bignum.is_zero(values[1]) then
-        return nil, "rsa: not a two-prime RSAPrivateKey"
+      --- @cast pos integer
+      local values
+      values, err = der_integers(string_sub(body, pos), 8)
+      if values == nil then
+        return nil, err
       end
       local key = {
-        n = values[2],
-        e = values[3],
-        d = values[4],
-        p = values[5],
-        q = values[6],
-        dp = values[7],
-        dq = values[8],
-        qinv = values[9],
+        n = values[1],
+        e = values[2],
+        d = values[3],
+        p = values[4],
+        q = values[5],
+        dp = values[6],
+        dq = values[7],
+        qinv = values[8],
       }
-      if not bignum.equals(bignum.mul(key.p, key.q), key.n) then
-        return nil, "rsa: the primes do not multiply to the modulus"
+      local three = bignum.from_number(3)
+      if bignum.compare(key.p, three) < 0 or bignum.compare(key.q, three) < 0 then
+        return nil, "rsa: a prime is below 3"
+      elseif not bignum.equals(bignum.mul(key.p, key.q), key.n) then
+        return nil, "rsa: n is not p * q"
+      end
+      err = check_public(key.n, key.e)
+      if err then
+        return nil, err
+      end
+      local one = bignum.one()
+      local p1, q1 = bignum.sub(key.p, one), bignum.sub(key.q, one)
+      if not bignum.equals(bignum.mod(key.d, p1), key.dp) then
+        return nil, "rsa: dp is not d mod (p - 1)"
+      elseif not bignum.equals(bignum.mod(key.d, q1), key.dq) then
+        return nil, "rsa: dq is not d mod (q - 1)"
+      elseif bignum.compare(key.qinv, key.p) >= 0 then
+        return nil, "rsa: qinv is not below p"
+      elseif not bignum.equals(bignum.mod_mul(key.q, key.qinv, key.p), one) then
+        return nil, "rsa: qinv is not the inverse of q modulo p"
+      end
+      -- e*d = 1 modulo lcm(p - 1, q - 1) is exactly these two congruences.
+      local ed = bignum.mul(key.e, key.d)
+      if not bignum.equals(bignum.mod(ed, p1), one) then
+        return nil, "rsa: e * d is not 1 modulo p - 1"
+      elseif not bignum.equals(bignum.mod(ed, q1), one) then
+        return nil, "rsa: e * d is not 1 modulo q - 1"
       end
       return key
     end
 
+    --- Reads a DER PKCS #8 PrivateKeyInfo (RFC 5208, RFC 5958) wrapping an
+    --- RSAPrivateKey, the body of a "BEGIN PRIVATE KEY" PEM. Version 0 only, and
+    --- neither the optional attributes [0] nor the RFC 5958 publicKey [1] is read: a
+    --- key carrying either is rejected as trailing data.
+    --- @param s string
+    --- @return RsaPrivateKey|nil key
+    --- @return string|nil err
+    function rsa.private_key_from_pkcs8_der(s)
+      local body, err = der_only(s, 0x30)
+      if body == nil then
+        return nil, err
+      end
+      local version, pos
+      version, pos, err = der_next_integer(body, 1)
+      if version == nil then
+        return nil, err
+      elseif not bignum.is_zero(version) then
+        return nil, "rsa: only version 0 PrivateKeyInfo is supported"
+      end
+      --- @cast pos integer
+      local algorithm
+      algorithm, pos, err = der_next(body, pos, 0x30)
+      if algorithm == nil then
+        return nil, err
+      end
+      --- @cast pos integer
+      err = check_rsa_algorithm(algorithm)
+      if err then
+        return nil, err
+      end
+      local key
+      key, pos, err = der_next(body, pos, 0x04)
+      if key == nil then
+        return nil, err
+      end
+      --- @cast pos integer
+      if pos ~= #body + 1 then
+        return nil, "rsa: unexpected data after the private key"
+      end
+      return rsa.private_key_from_der(key)
+    end
+
     -- Private functions the tests in test/ check directly.
     rsa._internal = {
+      der = der,
+      der_integer = der_integer,
+      der_sequence = der_sequence,
       mod_inverse = mod_inverse,
       small_mod = small_mod,
     }
 
     return rsa
+  end
+end
+
+do
+  local _ENV = _ENV
+  package.preload["crypto.sha1"] = function(...)
+    local arg = _G.arg
+    --- @module "crypto.sha1"
+    --- SHA-1 (FIPS 180-4 section 6.1) and HMAC-SHA1 (RFC 2104).
+    ---
+    --- SHA-1 is collision-broken: practical collisions have been demonstrated, so it
+    --- must not be used for new signatures, certificates or any design that relies on
+    --- collision resistance. It is provided for interoperability only, such as key
+    --- identifiers and legacy signature formats that fix the hash. HMAC-SHA1 does not
+    --- depend on collision resistance and is not known to be broken, but new designs
+    --- should still prefer `crypto.sha256`.
+    ---
+    --- @usage
+    --- local sha1 = require("crypto.sha1")
+    --- local digest = sha1.sha1_hex("abc") -- a9993e364706816aba3e25717850c26c9cd0d89d
+    --- local tag = sha1.hmac_sha1(key, message)
+    ---
+    --- @class crypto.sha1
+    local sha1 = {}
+
+    local bit32 = require("bitn").bit32
+
+    local openssl_wrapper = require("crypto.openssl_wrapper")
+    local utils = require("crypto.utils")
+    local bytes = utils.bytes
+
+    -- Local references for performance
+    local bit32_raw_bxor = bit32.raw_bxor
+    local bit32_raw_band = bit32.raw_band
+    local bit32_raw_bnot = bit32.raw_bnot
+    local bit32_raw_rol = bit32.raw_rol
+    local bit32_raw_add = bit32.raw_add
+    local bytes_be_bytes_to_u32 = bytes.be_bytes_to_u32
+    local bytes_u32_to_be_bytes = bytes.u32_to_be_bytes
+    local string_char = string.char
+    local string_rep = string.rep
+    local table_concat = table.concat
+
+    local BLOCK_SIZE = 64
+
+    -- Round constants K_t, FIPS 180-4 section 4.2.1: one per 20-round group.
+    local K1 = 0x5a827999
+    local K2 = 0x6ed9eba1
+    local K3 = 0x8f1bbcdc
+    local K4 = 0xca62c1d6
+
+    --- @alias Sha1State [integer, integer, integer, integer, integer]
+
+    -- Initial hash value H(0), FIPS 180-4 section 5.3.1.
+    --- @type Sha1State
+    local H0 = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0 }
+
+    --- @type integer[]
+    local W = {}
+    for i = 1, 80 do
+      W[i] = 0
+    end
+
+    --- Process one 64-byte block (FIPS 180-4 section 6.1.2).
+    --- @param block string 64-byte block
+    --- @param H Sha1State Hash state, updated in place
+    local function sha1_block(block, H)
+      for i = 1, 16 do
+        W[i] = bytes_be_bytes_to_u32(block, (i - 1) * 4 + 1)
+      end
+      for i = 17, 80 do
+        W[i] =
+          bit32_raw_rol(bit32_raw_bxor(bit32_raw_bxor(W[i - 3], W[i - 8]), bit32_raw_bxor(W[i - 14], W[i - 16])), 1)
+      end
+
+      local a, b, c, d, e = H[1], H[2], H[3], H[4], H[5]
+
+      for t = 1, 80 do
+        local f, k
+        if t <= 20 then
+          -- Ch(b, c, d)
+          f = bit32_raw_bxor(bit32_raw_band(b, c), bit32_raw_band(bit32_raw_bnot(b), d))
+          k = K1
+        elseif t <= 40 then
+          -- Parity(b, c, d)
+          f = bit32_raw_bxor(b, bit32_raw_bxor(c, d))
+          k = K2
+        elseif t <= 60 then
+          -- Maj(b, c, d)
+          f = bit32_raw_bxor(bit32_raw_band(b, c), bit32_raw_bxor(bit32_raw_band(b, d), bit32_raw_band(c, d)))
+          k = K3
+        else
+          f = bit32_raw_bxor(b, bit32_raw_bxor(c, d))
+          k = K4
+        end
+        local temp = bit32_raw_add(bit32_raw_add(bit32_raw_add(bit32_raw_rol(a, 5), f), bit32_raw_add(e, k)), W[t])
+        e = d
+        d = c
+        c = bit32_raw_rol(b, 30)
+        b = a
+        a = temp
+      end
+
+      H[1] = bit32_raw_add(H[1], a)
+      H[2] = bit32_raw_add(H[2], b)
+      H[3] = bit32_raw_add(H[3], c)
+      H[4] = bit32_raw_add(H[4], d)
+      H[5] = bit32_raw_add(H[5], e)
+    end
+
+    --- Compute the SHA-1 digest of input data
+    --- @param data string Input data to hash
+    --- @return string hash 20-byte binary digest
+    function sha1.sha1(data)
+      local openssl = openssl_wrapper.get()
+      if openssl then
+        return openssl.digest.digest("sha1", data, true)
+      end
+
+      --- @type Sha1State
+      local H = { H0[1], H0[2], H0[3], H0[4], H0[5] }
+
+      local msg_len = #data
+      local msg_len_bits = msg_len * 8
+
+      -- Padding (FIPS 180-4 section 5.1.1): a 1 bit, zeros up to 56 mod 64 bytes, then the
+      -- message length in bits as a 64-bit big-endian integer.
+      local padding_len = (BLOCK_SIZE - 9 - msg_len) % BLOCK_SIZE
+      data = data
+        .. string_char(0x80)
+        .. string_rep("\0", padding_len)
+        .. bytes_u32_to_be_bytes(math.floor(msg_len_bits / 4294967296))
+        .. bytes_u32_to_be_bytes(msg_len_bits % 4294967296)
+
+      for i = 1, #data, BLOCK_SIZE do
+        sha1_block(data:sub(i, i + BLOCK_SIZE - 1), H)
+      end
+
+      local result = {}
+      for i = 1, 5 do
+        result[i] = bytes_u32_to_be_bytes(H[i])
+      end
+      return table_concat(result)
+    end
+
+    --- Compute the SHA-1 digest and return it as a hex string
+    --- @param data string Input data to hash
+    --- @return string hex 40-character lowercase hex string
+    function sha1.sha1_hex(data)
+      return bytes.to_hex(sha1.sha1(data))
+    end
+
+    --- Compute HMAC-SHA1 (RFC 2104)
+    --- @param key string Secret key of any length
+    --- @param data string Data to authenticate
+    --- @return string hmac 20-byte HMAC value
+    function sha1.hmac_sha1(key, data)
+      local openssl = openssl_wrapper.get()
+      if openssl then
+        return openssl.hmac.hmac("sha1", data, key, true)
+      end
+
+      if #key > BLOCK_SIZE then
+        key = sha1.sha1(key)
+      end
+      key = key .. string_rep("\0", BLOCK_SIZE - #key)
+
+      local ipad = bytes.xor_bytes(key, string_rep(string_char(0x36), BLOCK_SIZE))
+      local opad = bytes.xor_bytes(key, string_rep(string_char(0x5c), BLOCK_SIZE))
+      return sha1.sha1(opad .. sha1.sha1(ipad .. data))
+    end
+
+    --- Compute HMAC-SHA1 and return it as a hex string
+    --- @param key string Secret key of any length
+    --- @param data string Data to authenticate
+    --- @return string hex 40-character lowercase hex string
+    function sha1.hmac_sha1_hex(key, data)
+      return bytes.to_hex(sha1.hmac_sha1(key, data))
+    end
+
+    return sha1
   end
 end
 
@@ -9537,10 +10865,10 @@ end
 
 --- @module "crypto"
 --- Portable cryptographic primitives for Lua with optional OpenSSL acceleration.
---- Pure-Lua implementations of hashing (SHA-256/512, BLAKE2), AEAD ciphers
+--- Pure-Lua implementations of hashing (SHA-256/512, BLAKE2, and MD5 for interoperability), AEAD ciphers
 --- (ChaCha20-Poly1305, AES-GCM, AES-CCM), the Poly1305 MAC, HKDF and PBKDF2 key
 --- derivation, Curve25519/448 Diffie-Hellman, Ed25519 signatures, SRP-6a, NIST
---- P-256 group arithmetic, ECDSA, SPAKE2+ and RSA key generation and decryption. Runs on Lua 5.1, 5.2, 5.3, 5.4, 5.5, and
+--- P-256 group arithmetic, ECDSA, SPAKE2+ and RSA key generation, decryption and signatures. Runs on Lua 5.1, 5.2, 5.3, 5.4, 5.5, and
 --- LuaJIT with zero C dependencies.
 ---
 --- Key generation draws from `crypto.random`, which uses the host CSPRNG and
@@ -9573,6 +10901,10 @@ local crypto = {
   sha256 = require("crypto.sha256"),
   --- @type crypto.sha512
   sha512 = require("crypto.sha512"),
+  --- @type crypto.md5
+  md5 = require("crypto.md5"),
+  --- @type crypto.sha1
+  sha1 = require("crypto.sha1"),
   --- @type crypto.blake2
   blake2 = require("crypto.blake2"),
 
@@ -9618,11 +10950,15 @@ local crypto = {
   --- @type crypto.ecdsa
   ecdsa = require("crypto.ecdsa"),
 
+  -- PKCS #10 certification requests for P-256 (pure Lua over ecdsa and p256)
+  --- @type crypto.pkcs10
+  pkcs10 = require("crypto.pkcs10"),
+
   -- Password-authenticated key exchange over P-256 (both roles)
   --- @type crypto.spake2plus
   spake2plus = require("crypto.spake2plus"),
 
-  -- RSA key generation and PKCS #1 v1.5 decryption (OpenSSL-preferred arithmetic)
+  -- RSA key generation, PKCS #1 v1.5 decryption and signatures (OpenSSL-preferred arithmetic)
   --- @type crypto.rsa
   rsa = require("crypto.rsa"),
 
@@ -9644,7 +10980,7 @@ local crypto = {
 local openssl_wrapper = crypto.openssl_wrapper
 
 --- Library version (injected at build time for releases).
-local VERSION = "v0.6.0"
+local VERSION = "v0.7.0"
 
 --- Enable or disable OpenSSL acceleration for the primitives that support it
 --- (hashing, AEAD, big-number and P-256 arithmetic). Opt-in and safe: when the lua-openssl binding is
