@@ -2786,12 +2786,6 @@ do
     F.seedProperties(xml)
     F.answerConfig(xml)
 
-    function C4:JsonEncode(value)
-      return JSON:encode(value)
-    end
-    function C4:JsonDecode(text)
-      return JSON:decode(text)
-    end
     function C4:RoomGetId()
       return ROOM
     end
