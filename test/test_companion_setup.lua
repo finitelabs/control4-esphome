@@ -1,5 +1,5 @@
 --- The ESPHome driver gives the device's entities their companion drivers: by itself once for each entity found for
---- the first time, and for every entity from Add Companion Drivers.
+--- the first time, and for every entity from Auto Setup.
 
 local T = require("testlib")
 
@@ -278,8 +278,8 @@ settle()
 T.truthy("the deck light has one", companionOf("light_deck"))
 T.eq("the path light still has none", companionOf("light_path"), nil)
 
-T.section("Add Companion Drivers gives every entity one")
-EC.Add_Companion_Drivers({})
+T.section("Auto Setup gives every entity one")
+EC.Auto_Setup({})
 settle()
 T.truthy("the path light has one again", companionOf("light_path"))
 T.eq("three in all", lights(), 3)
@@ -368,7 +368,7 @@ T.truthy("it has one", lockOf(FRONT))
 T.neq("a new one", lockOf(FRONT), frontDoor)
 
 T.section("A lock selected while a setup runs is set up when that one ends")
-EC.Add_Companion_Drivers({})
+EC.Auto_Setup({})
 listed[#listed + 1] = { entity_type = "light", key = 4, ref = "step", name = "Step" }
 RefreshStatus()
 for _ = 1, 10 do
@@ -385,13 +385,13 @@ ShimFireTimers()
 settle()
 T.truthy("it has one after", lockOf(SIDE))
 
-T.section("Add Companion Drivers before the device has listed its entities says so")
+T.section("Auto Setup before the device has listed its entities says so")
 dofile(DRIVER)
 OnDriverInit()
 ESPHomeClient.isConnected = function()
   return false
 end
-EC.Add_Companion_Drivers({})
+EC.Auto_Setup({})
 T.eq("Driver Status", status, "Connect to the device before adding companion drivers")
 
 T.finish()

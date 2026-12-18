@@ -263,8 +263,8 @@
       </action>
       <!-- #endif -->
       <action>
-        <name>Add Companion Drivers</name>
-        <command>Add_Companion_Drivers</command>
+        <name>Auto Setup</name>
+        <command>Auto_Setup</command>
       </action>
       <action>
         <name>Reset Driver</name>

@@ -591,7 +591,7 @@ end
 --- serialized instead.
 local refreshInFlight = false
 
---- The entities the device listed last, for Add Companion Drivers.
+--- The entities the device listed last, for Auto Setup.
 --- @type table<string, table>|nil
 local gEntities = nil
 
@@ -602,7 +602,7 @@ local gOffered = {}
 
 --- Gives the device's entities their companion drivers, named after them, in this driver's room (a climate's in the
 --- room its name names), connected. By itself, only entities not set up before get one, so a companion the integrator
---- deletes stays deleted; Add Companion Drivers gives every entity one, and takes a companion bound to nothing that
+--- deletes stays deleted; Auto Setup gives every entity one, and takes a companion bound to nothing that
 --- has the name it would give.
 --- @param auto? boolean Whether this driver started it, not the action.
 --- @return boolean started Whether a setup started: not while another runs or before the device has listed its
@@ -610,7 +610,7 @@ local gOffered = {}
 local function addCompanions(auto)
   if companions.running then
     if not auto then
-      log:info("Add Companion Drivers is already running")
+      log:info("Auto Setup is already running")
     end
     return false
   end
@@ -623,7 +623,7 @@ local function addCompanions(auto)
   local needs = CompanionSetup.needs(esphome, gEntities)
   if #needs == 0 then
     if not auto then
-      log:info("Add Companion Drivers: the device has no entity that takes a companion driver")
+      log:info("Auto Setup: the device has no entity that takes a companion driver")
     end
     return false
   end
@@ -636,7 +636,7 @@ local function addCompanions(auto)
   local run = auto and companions:setupNew(needs, options) or companions:setup(needs, options)
   run:next(function(result)
     log:info(
-      "Add Companion Drivers: %d kept, %d bound again, %d spares, %d added, %d failed",
+      "Auto Setup: %d kept, %d bound again, %d spares, %d added, %d failed",
       result.kept,
       result.rebound,
       result.spares,
@@ -651,7 +651,7 @@ local function addCompanions(auto)
       updateStatus("Connected", true)
     end
   end, function(err)
-    log:warn("Add Companion Drivers failed: %s", err)
+    log:warn("Auto Setup failed: %s", err)
   end)
   return true
 end
@@ -912,8 +912,8 @@ local RESET_PROPERTY_VALUES = {
   --#endif
 }
 
-function EC.Add_Companion_Drivers(params)
-  log:trace("EC.Add_Companion_Drivers(%s)", params)
+function EC.Auto_Setup(params)
+  log:trace("EC.Auto_Setup(%s)", params)
   addCompanions()
 end
 

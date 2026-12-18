@@ -223,8 +223,8 @@ for setting it up.
    disabled by default, a cover whose Open, Close or Stop relay is connected, or
    a fan with more than 6 speeds. The driver does this once for each entity: a
    companion driver you delete isn't added back unless you run
-   [`Add Companion Drivers`](#add-companion-drivers), and an entity added to the
-   device later gets one the next time it connects.
+   [`Auto Setup`](#auto-setup), and an entity added to the device later gets one
+   the next time it connects.
 
 1. To add one by hand instead, use the "Search" tab to find the "ESPHome
    Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
@@ -276,8 +276,8 @@ for setting it up.
    disabled by default, a cover whose Open, Close or Stop relay is connected, or
    a fan with more than 6 speeds. The driver does this once for each entity: a
    companion driver you delete isn't added back unless you run
-   [`Add Companion Drivers`](#add-companion-drivers), and an entity added to the
-   device later gets one the next time it connects.
+   [`Auto Setup`](#auto-setup), and an entity added to the device later gets one
+   the next time it connects.
 
 1. To add one by hand instead, use the "Search" tab to find the "ESPHome
    Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
@@ -613,7 +613,7 @@ the current version.
 
 <!-- #endif -->
 
-#### Add Companion Drivers
+#### Auto Setup
 
 Adds a companion driver for every entity that doesn't have one, as the driver
 does by itself for a new entity, and connects it. A companion driver bound to

@@ -177,8 +177,8 @@ See the individual sub-driver documentation for device-specific details.
    disabled by default, a cover whose Open, Close or Stop relay is connected, or
    a fan with more than 6 speeds. The driver does this once for each entity: a
    companion driver you delete isn't added back unless you run
-   [`Add Companion Drivers`](#add-companion-drivers), and an entity added to the
-   device later gets one the next time it connects.
+   [`Auto Setup`](#auto-setup), and an entity added to the device later gets one
+   the next time it connects.
 
 1. To add one by hand instead, use the "Search" tab to find the "ESPHome
    Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
@@ -453,7 +453,7 @@ Displays the firmware version of the connected ESPHome device.
 Trigger the driver to update from the latest release on GitHub, regardless of
 the current version.
 
-#### Add Companion Drivers
+#### Auto Setup
 
 Adds a companion driver for every entity that doesn't have one, as the driver
 does by itself for a new entity, and connects it. A companion driver bound to
@@ -1149,8 +1149,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added automatic setup of companion drivers, so the ESPHome driver adds, names
   and connects the light, lock, climate, fan or blind driver for each new entity
   once and doesn't add back one you delete.
-- Added the Add Companion Drivers action to the ESPHome driver, which adds them
-  for every entity that has none.
+- Added the Auto Setup action to the ESPHome driver, which adds a companion
+  driver for every entity that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
 
 ### Fixed
