@@ -20,12 +20,6 @@ local VERSION = 3 -- the client's protocol version, part of its key
 function C4:GetUniqueMAC()
   return Cloud.mac
 end
-function C4:JsonEncode(t)
-  return json:encode(t)
-end
-function C4:JsonDecode(s)
-  return json:decode(s)
-end
 function C4:GetDevicesByC4iName(name)
   -- An absent driver gives an empty table on a controller (measured on OS 4.3).
   if name == "driverCentral-Cloud.c4z" and Cloud.present then

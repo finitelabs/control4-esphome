@@ -6,6 +6,7 @@
 
 -- Try to load luasocket (optional dependency)
 local has_socket, socket = pcall(require, "socket")
+local json = require("JSON")
 
 local function clock()
   return has_socket and socket.gettime() or 0
@@ -725,6 +726,139 @@ function C4:UnregisterVariableListener() end
 function C4:UnregisterAllVariableListeners() end
 function C4:RegisterDeviceEvent() end
 function C4:UnregisterDeviceEvent() end
+-- Director's system event ids, in the order its C4SystemEvents global numbers them (OnAll is 1).
+C4SystemEvents = {}
+for id, name in ipairs({
+  "OnAll",
+  "OnAlive",
+  "OnProjectChanged",
+  "OnProjectNew",
+  "OnProjectLoaded",
+  "OnPIP",
+  "OnItemAdded",
+  "OnItemNameChanged",
+  "OnItemDataChanged",
+  "OnDeviceDataChanged",
+  "OnItemRemoved",
+  "OnItemMoved",
+  "OnDriverAdded",
+  "OnDeviceIdentified",
+  "OnBindingAdded",
+  "OnBindingRemoved",
+  "OnNetworkBindingAdded",
+  "OnNetworkBindingRemoved",
+  "OnNetworkBindingRegistered",
+  "OnNetworkBindingUnregistered",
+  "OnCodeItemAdded",
+  "OnCodeItemRemoved",
+  "OnCodeItemMoved",
+  "OnMediaInfoAdded",
+  "OnMediaInfoModified",
+  "OnMediaRemovedFromDevice",
+  "OnMediaDataRemoved",
+  "OnSongAddedToPlaylist",
+  "OnSongRemovedFromPlaylist",
+  "OnPhysicalDeviceAdded",
+  "OnPhysicalDeviceRemoved",
+  "OnDataToUI",
+  "OnAccessModeChanged",
+  "OnVariableAdded",
+  "OnUserVariableAdded",
+  "OnVariableRemoved",
+  "OnVariableRenamed",
+  "OnVariableChanged",
+  "OnVariableBindingAdded",
+  "OnVariableBindingRemoved",
+  "OnVariableBindingRenamed",
+  "OnVariableAddedToBinding",
+  "OnVariableRemovedFromBinding",
+  "OnMediaDeviceAdded",
+  "OnMediaDeviceRemoved",
+  "OnProjectLocked",
+  "OnProjectLeaveLock",
+  "OnDeviceOnline",
+  "OnDeviceOffline",
+  "OnSearchTypeFound",
+  "OnNetworkBindingStatusChanged",
+  "OnZipcodeChanged",
+  "OnLatitudeChanged",
+  "OnLongitudeChanged",
+  "OnDeviceAlreadyIdentified",
+  "OnControllerDisabled",
+  "OnDeviceFirmwareChanged",
+  "OnLocaleChanged",
+  "OnZigbeeNodesChanged",
+  "OnZigbeeZapsChanged",
+  "OnZigbeeMeshChanged",
+  "OnZigbeeZserverChanged",
+  "OnSysmanResponse",
+  "OnTimezoneChanged",
+  "OnMediaSessionAdded",
+  "OnMediaSessionRemoved",
+  "OnMediaSessionChanged",
+  "OnMediaDeviceChanged",
+  "OnProjectEnterLock",
+  "OnDeviceIdentifiedNoLicense",
+  "OnZigBeeStickPresent",
+  "OnZigBeeStickRemoved",
+  "OnZigbeeNodeUpdateStatus",
+  "OnZigbeeNodeUpdateSucceeded",
+  "OnZigbeeNodeUpdateFailed",
+  "OnZigbeeNodeOnline",
+  "OnZigbeeNodeOffline",
+  "OnSDDPDeviceStatus",
+  "OnSDDPDeviceDiscover",
+  "OnAccountInfoUpdated",
+  "OnAccountInfoUpdating",
+  "OnBindingEntryAdded",
+  "OnBindingEntryRemoved",
+  "OnProjectClear",
+  "OnSystemShutDown",
+  "OnSystemUpdateStarted",
+  "OnDevicePreIdentify",
+  "OnDeviceIdentifying",
+  "OnDeviceCancelIdentify",
+  "OnDirectorIPAddressChanged",
+  "OnDeviceDiscovered",
+  "OnDeviceUserInitiatedRemove",
+  "OnDriverDisabled",
+  "OnDiscoveredDeviceAdded",
+  "OnDiscoveredDeviceRemoved",
+  "OnDiscoveredDeviceChanged",
+  "OnDeviceIPAddressChanged",
+  "OnCIDRRulesChanged",
+  "OnBindingEntryRenamed",
+  "OnCodeItemEnabled",
+  "OnCodeItemCommandUpdated",
+  "OnSystemUpdateFinished",
+  "OnTimeChanged",
+  "OnMediaSessionDiscreteMuteChanged",
+  "OnMediaSessionMuteStateChanged",
+  "OnMediaSessionDiscreteVolumeChanged",
+  "OnMediaSessionVolumeLevelChanged",
+  "OnMediaSessionMediaInfoChanged",
+  "OnMediaSessionVolumeSliderStateChanged",
+  "OnScheduledEvent",
+  "OnMediaSessionSliderTargetVolumeReached",
+  "OnCodeItemAddedToExpression",
+  "OnProjectPropertyChanged",
+  "OnEventAdded",
+  "OnEventModified",
+  "OnEventRemoved",
+  "OnZigbeeNetworkHealth",
+  "OnZigbeeDuplicateMesh",
+  "OnConnectionAuthorized",
+  "OnAuthorizedConnectionDisconnected",
+  "OnNetworkBindingAddressChanged",
+  "OnProjectLoading",
+  "OnProjectRestored",
+  "OnZigbeeNetworkBusy",
+}) do
+  C4SystemEvents[name] = id
+end
+-- A registration is accepted and nothing fires, as with RegisterDeviceEvent.
+function C4:RegisterSystemEvent() end
+function C4:UnregisterSystemEvent() end
 
 ---------------------------------------------------------------------------
 -- Files
@@ -1767,6 +1901,14 @@ end
 -- The project's country as a code and a name, measured on a dev controller.
 function C4:GetGeoSettings()
   return "US", "United States"
+end
+
+-- Stands in for the controller's JSON codec with the vendored library.
+function C4:JsonEncode(t)
+  return json:encode(t)
+end
+function C4:JsonDecode(s)
+  return json:decode(s)
 end
 
 ---------------------------------------------------------------------------

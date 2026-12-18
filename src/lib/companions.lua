@@ -25,6 +25,7 @@ local updateSettings = require("lib.update-settings")
 --- @alias SpareRule
 --- | "room" # A companion bound to nothing in the need's room.
 --- | "any" # A companion bound to nothing anywhere in the project.
+--- | "named" # A companion bound to nothing anywhere in the project, with the need's name.
 
 --- @class CompanionOptions
 --- @field spares? SpareRule Which companions bound to nothing a need can take; none when nil.
@@ -165,6 +166,20 @@ local function previous(need)
   end
 end
 
+--- @param rule SpareRule
+--- @param need CompanionNeed
+--- @param id integer
+--- @param device table The companion as C4:GetDevices gives it.
+--- @return boolean
+local function allows(rule, need, id, device)
+  if rule == "any" then
+    return true
+  elseif rule == "named" then
+    return C4:GetDeviceDisplayName(proxyOf(id) or id) == need.name
+  end
+  return rule == "room" and tointeger(device.roomId) == roomOf(need)
+end
+
 --- The lowest-id companion of a need's driver, bound to nothing, that the rule allows and no binding has.
 --- @param need CompanionNeed
 --- @param rule SpareRule|nil
@@ -181,7 +196,7 @@ local function spare(need, rule, taken)
       id
       and not taken[id]
       and device.driverFileName == need.file
-      and (rule == "any" or tointeger(device.roomId) == roomOf(need))
+      and allows(rule, need, id, device)
       and unbound(id, need.consumer)
       and (lowest == nil or id < lowest)
     then

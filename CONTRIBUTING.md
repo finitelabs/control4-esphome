@@ -688,8 +688,10 @@ Fahrenheit, to two decimals rather than the display's resolution, and converts
 them once.
 
 A room uses a thermostat through two connections of its own, Temperature and
-Temperature Control. `driver.xml` declares the thermostat's end of both in
-`<connections>`, beside the proxy's:
+Temperature Control. A thermostat driver declares its end of both in
+`driver.xml`'s `<connections>`, beside the proxy's, so a room can use it as its
+own thermostat. A driver for a floor sensor leaves it out, since a room would
+show the floor's temperature as its own:
 
 ```xml
 <connection>

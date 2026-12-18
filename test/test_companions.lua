@@ -267,6 +267,13 @@ result = run({ need(5012, "Kitchen Pendant") }, { spares = "any", renameSpares =
 T.eq("the office spare is bound", consumerOf(5012), 510)
 T.eq("it is renamed", C4:GetDeviceDisplayName(510), "Kitchen Pendant")
 
+T.section("Spares: 'named' takes one from any room only with the need's name")
+project({ [500] = existing("Pantry", KITCHEN), [510] = existing("Kitchen Pendant", OFFICE) })
+result = run({ need(5012, "Kitchen Pendant"), need(5013, "Hall Pendant") }, { spares = "named" })
+T.eq("the one with its name is bound, from another room", consumerOf(5012), 510)
+T.eq("a need no spare has the name of gets a new one", result and { result.spares, result.added }, { 1, 1 })
+T.eq("the spare with another name stays bound to nothing", C4:GetBoundProviderDevice(500, 5002), 0)
+
 T.section("A companion another binding had is not a spare")
 project({ [500] = existing("Pantry", KITCHEN) })
 Bind(ME, 5012, 500, 5002, "EXAMPLE_LIGHT")
