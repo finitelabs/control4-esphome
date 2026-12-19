@@ -1138,6 +1138,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   type, stop and level control.
 - Fixed an ESPHome Climate connected to another entity showing the last one's
   readings until the new one reported its own.
+- Fixed an ESPHome light jumping to the end of its fade when a button is held
+  during it. The light now dims on from where it is and stops where the button
+  is released.
+- Fixed an ESPHome light turning off again on a Toggle press that should turn it
+  on, when it is in a load group that keeps its loads in sync.
+- Fixed an ESPHome thermostat's HVAC_STATE variable going blank after a driver
+  update until the state next changed.
 
 ## v20261212 - 2026-12-12
 

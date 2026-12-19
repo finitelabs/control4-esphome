@@ -871,6 +871,34 @@ function C.run(T, rig)
       finish(h)
     end)
 
+    if profile.links then
+      T.section(name .. ": a load group in sync takes a Toggle click on the light once")
+      C.case(T, name, function()
+        local h = fresh(rig)
+        local p = h.proxy
+        local handed = {}
+        local sendToDevice = C4.SendToDevice
+        C4.SendToDevice = function(c4, id, cmd, params, ...)
+          handed[#handed + 1] = { id, cmd, tonumber(params.BUTTON_ID), tonumber(params.ACTION) }
+          return sendToDevice(c4, id, cmd, params, ...)
+        end
+        open[#open + 1] = function()
+          C4.SendToDevice = sendToDevice
+        end
+        p:send("JOIN_GROUP", { GROUP_ID = 9001, KEEP_SYNC = 1 })
+        p:send("BUTTON_ACTION", { BUTTON_ID = 2, ACTION = 1 })
+        h.clock.run(100)
+        p:send("BUTTON_ACTION", { BUTTON_ID = 2, ACTION = 2 })
+        h.clock.run(ms)
+        T.eq(name .. ": one press and one click", handed, {
+          { 9001, "BUTTON_ACTION", 2, 1 },
+          { 9001, "BUTTON_ACTION", 2, 2 },
+        })
+        p:send("LEAVE_GROUP", { GROUP_ID = 9001 })
+        finish(h)
+      end)
+    end
+
     T.section(name .. ": a group driver's decided level reaches the device, and the group is told it")
     C.case(T, name, function()
       local h = fresh(rig)

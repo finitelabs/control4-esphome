@@ -310,7 +310,7 @@ Types.API = 2
 --
 -- Notifies. Every notify to the proxy and to the outputs: CONNECTION, DYNAMIC_CAPABILITIES_CHANGED,
 -- ALLOWED_*_MODES_CHANGED, SCALE_CHANGED, every value and state, PRESET_*, SCHEDULE_ENTRY_CHANGED,
--- EXTRAS_SETUP_CHANGED, EXTRAS_STATE_CHANGED, MESSAGE_CHANGED and REMOTE_SENSOR_CHANGED.
+-- EXTRAS_SETUP_CHANGED, EXTRAS_STATE_CHANGED, MESSAGE_CHANGED, REMOTE_SENSOR_CHANGED and FORCE_INFO.
 --
 -- State. The thermostat's modes, setpoints, holds, presets, schedule, display scale and what the proxy was
 -- told, and its Connected variable. No driver or adapter keeps a copy of any of them.
