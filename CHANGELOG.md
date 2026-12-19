@@ -29,9 +29,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   CrowPanel Advance 7.0" as ESPHome Navigator panels.
 - Added automatic setup of companion drivers, so the ESPHome driver adds, names
   and connects the light, lock, climate, fan or blind driver for each new entity
-  once and doesn't add back one you delete.
+  and the driver for each Bluetooth device you select, once, and doesn't add
+  back one you delete.
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
-  driver for every entity that has none.
+  driver for every entity and selected Bluetooth device that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
 
 ### Fixed

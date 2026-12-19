@@ -1,9 +1,10 @@
 --- What each of the device's entities needs from lib.companions: the companion driver it takes, on its own connection.
 ---
---- Lights, locks, climates, water heaters, fans, blinds (lift, and tilt when the cover has it) and the Yale locks
---- selected on this item get one. An entity ESPHome marks config, diagnostic or disabled by default gets none, nor
---- does a cover whose open, close or stop relay is bound, a fan with more speeds than a fan driver is built for, or
---- any other kind of entity.
+--- A connection's class names its companion: ESPHOME_LIGHT takes esphome_light.c4z. Each entity and each Bluetooth
+--- device selected on this item whose connection has an ESPHOME_ class gets one, so a new companion driver needs
+--- nothing here when its file is named after its class and its own connection is CONSUMER. An entity ESPHome marks
+--- config, diagnostic or disabled by default gets none, nor does a cover whose open, close or stop relay is bound, or a
+--- fan with more speeds than a fan driver is built for.
 
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
@@ -11,19 +12,13 @@ local companions = require("lib.companions")
 
 local CompanionSetup = {}
 
---- The connection every companion takes its entity on.
+--- The connection a companion takes its entity on, and the classes whose companion has another.
 local CONSUMER = 5002
+local CONSUMERS = { ESPHOME_BTHOME = 5001, ESPHOME_GOVEE = 5001, ESPHOME_SWITCHBOT = 5001 }
 --- The most speeds a fan driver is built for: esphome_fan_1_speed to esphome_fan_6_speed.
 local MAX_FAN_SPEEDS = 6
-
---- The companion each kind of entity with one connection takes. A climate's companion goes in the room its name names.
-local SIMPLE = {
-  light = { file = "esphome_light.c4z", class = "ESPHOME_LIGHT" },
-  lock = { file = "esphome_lock.c4z", class = "ESPHOME_LOCK" },
-  climate = { file = "esphome_climate.c4z", class = "ESPHOME_CLIMATE", roomByName = true },
-  water_heater = { file = "esphome_climate.c4z", class = "ESPHOME_CLIMATE" },
-}
-
+--- The namespace of the selected Bluetooth devices' connections.
+local BLUETOOTH = "bluetooth_proxy"
 --- A cover's relays: one bound means the cover is wired as a door, so it gets no blind.
 local RELAY_PREFIXES = { "open_cover_", "close_cover_", "stop_cover_" }
 
@@ -40,23 +35,34 @@ local function nameOf(client, entity)
   return device .. " " .. name
 end
 
+--- Whether a connection is one a companion takes.
+--- @param binding Binding|nil
+--- @return boolean
+local function takesCompanion(binding)
+  return binding ~= nil and binding.provider == true and (binding.class or ""):find("^ESPHOME_") ~= nil
+end
+
 --- @param namespace string
 --- @param key string
---- @param file string
---- @param class string
 --- @param name string
 --- @param room? integer
---- @return CompanionNeed|nil need Nil when the entity has no such connection.
-local function needOf(namespace, key, file, class, name, room)
+--- @return CompanionNeed|nil need Nil when there is no such connection, or no companion takes it.
+local function needOf(namespace, key, name, room)
   local binding = bindings:getDynamicBinding(namespace, key)
-  if binding == nil then
+  if not takesCompanion(binding) then
+    return nil
+  end
+  --- @cast binding -nil
+  local speeds = tonumber(binding.class:match("^ESPHOME_FAN_(%d+)_SPEED"))
+  if speeds and speeds > MAX_FAN_SPEEDS then
+    log:warn("Fan %s has %d speeds; no fan driver is built for more than %d", name, speeds, MAX_FAN_SPEEDS)
     return nil
   end
   return {
     binding = binding.bindingId,
-    file = file,
-    consumer = CONSUMER,
-    class = class,
+    file = binding.class:lower() .. ".c4z",
+    consumer = CONSUMERS[binding.class] or CONSUMER,
+    class = binding.class,
     name = name,
     room = room,
     key = namespace .. ":" .. key,
@@ -81,7 +87,8 @@ local function relayBound(ref)
   return false
 end
 
---- The needs of the entities listed, and of the Yale locks selected on this item, by name.
+--- The needs of the entities listed, and of the Bluetooth devices selected on this item, by name. A climate's companion
+--- goes in the room its name names.
 --- @param client ESPHomeClient
 --- @param entities table<string, table> The entities as listEntities() gives them.
 --- @return CompanionNeed[]
@@ -96,38 +103,17 @@ function CompanionSetup.needs(client, entities)
     local kind, ref = entity.entity_type, entity.ref
     if shown(entity) and ref ~= nil then
       local name = nameOf(client, entity)
-      local simple = SIMPLE[kind]
-      if simple then
-        local room = simple.roomByName and companions.roomNamed(name) or nil
-        add(needOf(kind, kind .. "_" .. ref, simple.file, simple.class, name, room))
-      elseif kind == "fan" then
-        local speeds = tonumber(entity.supported_speed_count) or 0
-        speeds = speeds > 0 and speeds or 1
-        if speeds > MAX_FAN_SPEEDS then
-          log:warn("Fan %s has %d speeds; no fan driver is built for more than %d", name, speeds, MAX_FAN_SPEEDS)
-        else
-          local reverse = toboolean(entity.supports_direction)
-          add(
-            needOf(
-              "fan",
-              "fan_" .. ref,
-              string.format("esphome_fan_%d_speed%s.c4z", speeds, reverse and "_reverse" or ""),
-              string.format("ESPHOME_FAN_%d_SPEED%s", speeds, reverse and "_REVERSE" or ""),
-              name
-            )
-          )
-        end
-      elseif kind == "cover" and not relayBound(ref) then
-        add(needOf("cover", "blind_" .. ref, "esphome_blind.c4z", "ESPHOME_BLIND", name))
-        add(needOf("cover", "blind_tilt_" .. ref, "esphome_blind.c4z", "ESPHOME_BLIND", name .. " Tilt"))
+      if kind ~= "cover" then
+        add(needOf(kind, kind .. "_" .. ref, name, kind == "climate" and companions.roomNamed(name) or nil))
+      elseif not relayBound(ref) then
+        add(needOf(kind, "blind_" .. ref, name))
+        add(needOf(kind, "blind_tilt_" .. ref, name .. " Tilt"))
       end
     end
   end
-  for key, binding in pairs(bindings:getDynamicBindings("bluetooth_proxy") or {}) do
-    if binding.class == "ESPHOME_YALE" then
-      local name = (binding.displayName or ""):gsub("%s*%[[^%]]*%]$", "")
-      add(needOf("bluetooth_proxy", key, "esphome_yale.c4z", "ESPHOME_YALE", name))
-    end
+  for key, binding in pairs(bindings:getDynamicBindings(BLUETOOTH)) do
+    -- Its connection's name ends in its address.
+    add(needOf(BLUETOOTH, key, ((binding.displayName or ""):gsub("%s*%[[^%]]*%]$", ""))))
   end
   table.sort(needs, function(a, b)
     return a.name < b.name or (a.name == b.name and a.key < b.key)
@@ -135,13 +121,13 @@ function CompanionSetup.needs(client, entities)
   return needs
 end
 
---- The keys of the Yale locks selected in Select Bluetooth Devices.
+--- The keys of the Bluetooth devices selected in Select Bluetooth Devices that take a companion.
 --- @return table<string, boolean>
-function CompanionSetup.yaleKeys()
+function CompanionSetup.bluetoothKeys()
   local keys = {}
-  for key, binding in pairs(bindings:getDynamicBindings("bluetooth_proxy") or {}) do
-    if binding.class == "ESPHOME_YALE" then
-      keys["bluetooth_proxy:" .. key] = true
+  for key, binding in pairs(bindings:getDynamicBindings(BLUETOOTH)) do
+    if takesCompanion(binding) then
+      keys[BLUETOOTH .. ":" .. key] = true
     end
   end
   return keys
@@ -151,16 +137,12 @@ end
 --- @return string[]
 function CompanionSetup.known()
   local known = {}
-  for _, namespace in ipairs({ "light", "lock", "climate", "water_heater", "fan", "cover" }) do
-    for key in pairs(bindings:getDynamicBindings(namespace) or {}) do
-      key = tostring(key)
-      if namespace ~= "cover" or key:sub(1, 6) == "blind_" then
-        known[#known + 1] = namespace .. ":" .. key
+  for namespace, named in pairs(bindings:getBindings()) do
+    for key, binding in pairs(named) do
+      if takesCompanion(binding) then
+        known[#known + 1] = namespace .. ":" .. tostring(key)
       end
     end
-  end
-  for key in pairs(CompanionSetup.yaleKeys()) do
-    known[#known + 1] = key
   end
   return known
 end

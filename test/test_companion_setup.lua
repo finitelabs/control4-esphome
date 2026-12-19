@@ -2,6 +2,7 @@
 --- the first time, and for every entity from Auto Setup.
 
 local T = require("testlib")
+local F = require("c4_fixtures")
 
 require("lib.utils")
 require("drivers-common-public.global.lib")
@@ -58,7 +59,17 @@ local function project(devices)
   end
   ShimSetDevices(all)
   ShimSetRoom(PORCH)
-  ShimSetDriverFiles({ LIGHT, CLIMATE, BLIND, YALE, FAN3R })
+  ShimSetDriverFiles({
+    LIGHT,
+    CLIMATE,
+    BLIND,
+    YALE,
+    FAN3R,
+    "esphome_bthome.c4z",
+    "esphome_govee.c4z",
+    "esphome_serenescent.c4z",
+    "esphome_switchbot.c4z",
+  })
 end
 
 --- @param needs CompanionNeed[]
@@ -160,6 +171,78 @@ T.eq("a fan takes the file for its speeds and direction", needs["fan:fan_ceiling
 T.eq("with its class", needs["fan:fan_ceiling"].class, "ESPHOME_FAN_3_SPEED_REVERSE")
 T.eq("a tilt is named so", needs["cover:blind_tilt_shade"].name, "Porch Node Shade Tilt")
 T.eq("a Yale lock is named without its address", needs["bluetooth_proxy:bt_AABBCCDDEEFF"].name, "Front Door")
+
+T.section("Every entity and Bluetooth device whose connection a companion takes gets that companion")
+do
+  local function read(path)
+    local file = io.open(F.repoRoot() .. "/" .. path, "r")
+    local text = file and file:read("*a")
+    if file then
+      file:close()
+    end
+    return text
+  end
+  ShimResetDynamicBindings()
+  bindings:reset()
+  local entities, want = {}, {}
+  --- @param driver string The companion's folder in drivers/.
+  --- @param namespace string
+  --- @param key string
+  --- @param class string
+  --- @param entity? table
+  local function connection(driver, namespace, key, class, entity)
+    bindings:getOrAddDynamicBinding(namespace, key, "PROXY", true, "Thing", class)
+    entities[#entities + 1] = entity
+    want[namespace .. ":" .. key] = { driver = driver, class = class }
+  end
+  for _, kind in ipairs({ "light", "lock", "climate" }) do
+    local entity = { entity_type = kind, ref = "a", name = kind }
+    connection("esphome_" .. kind, kind, kind .. "_a", "ESPHOME_" .. kind:upper(), entity)
+  end
+  local heater = { entity_type = "water_heater", ref = "a", name = "Tank" }
+  connection("esphome_climate", "water_heater", "water_heater_a", "ESPHOME_CLIMATE", heater)
+  for speeds = 1, 6 do
+    for _, reverse in ipairs({ "", "_REVERSE" }) do
+      local ref = speeds .. reverse
+      local entity = { entity_type = "fan", ref = ref, name = "Fan " .. ref }
+      connection("esphome_fan", "fan", "fan_" .. ref, "ESPHOME_FAN_" .. speeds .. "_SPEED" .. reverse, entity)
+    end
+  end
+  connection("esphome_blind", "cover", "blind_a", "ESPHOME_BLIND", { entity_type = "cover", ref = "a", name = "Shade" })
+  for _, kind in ipairs({ "bthome", "govee", "serenescent", "switchbot", "yale" }) do
+    connection("esphome_" .. kind, "bluetooth_proxy", "bt_" .. kind, "ESPHOME_" .. kind:upper())
+  end
+  local got = byKey(CompanionSetup.needs(client, entities))
+  for key, w in pairs(want) do
+    local need = got[key] or {}
+    T.eq(key .. " takes the file named after its class", need.file, w.class:lower() .. ".c4z")
+    local xml = read("drivers/" .. w.driver .. "/driver.xml") or ""
+    xml = xml:gsub("__FAN_SPEED_COUNT__", w.class:match("%d+") or "")
+    local consumer
+    for block in xml:gmatch("<connection>.-</connection>") do
+      if
+        block:find("<classname>" .. w.class .. "</classname>", 1, true) and block:find("<consumer>True</consumer>")
+      then
+        consumer = tonumber(block:match("<id>(%d+)</id>"))
+      end
+    end
+    T.eq("on the connection its driver.xml gives that class", need.consumer, consumer)
+  end
+  T.eq("and nothing else does", TableLength(got), TableLength(want))
+
+  bindings:getOrAddDynamicBinding("bluetooth_proxy", "coordinator", "PROXY", false, "Coordinator", "ESPHOME_BLUETOOTH")
+  T.eq("not the coordinator's connection", byKey(CompanionSetup.needs(client, {}))["bluetooth_proxy:coordinator"], nil)
+  local known = {}
+  for _, key in ipairs(CompanionSetup.known()) do
+    known[key] = true
+  end
+  for key in pairs(want) do
+    T.truthy("an updated item knows " .. key, known[key])
+  end
+  T.eq("and no other", TableLength(known), TableLength(want))
+end
+project()
+connect()
 
 T.section("A cover whose relay is bound gets no blind")
 C4:Bind(ME, bindings:getDynamicBinding("cover", "open_cover_shade").bindingId, 500, 1, "RELAY")
@@ -385,6 +468,28 @@ settle()
 ShimFireTimers()
 settle()
 T.truthy("it has one after", lockOf(SIDE))
+
+T.section("Any other Bluetooth device gets its own kind's companion when it is selected, and gets it back")
+for i, kind in ipairs({ "bthome", "govee", "serenescent", "switchbot" }) do
+  local mac = "BB:BB:BB:BB:BB:0" .. i
+  local function toggle()
+    selected[mac] = not selected[mac]
+        and { mac = mac, name = "My " .. kind, deviceType = kind, bindingClass = "ESPHOME_" .. kind:upper() }
+      or nil
+    OPC.Select_Bluetooth_Devices("")
+    settle()
+  end
+  toggle()
+  local companion = lockOf(mac)
+  T.truthy(kind .. " has one", companion)
+  local device = companion and C4:GetDevices({ DeviceIds = tostring(companion) })[companion]
+  T.eq("its driver", device and device.driverFileName, "esphome_" .. kind .. ".c4z")
+  T.eq("named after it", companion and C4:GetDeviceDisplayName(companion + 1), "My " .. kind)
+  toggle()
+  T.eq("deselected, it has no connection", lockOf(mac), nil)
+  toggle()
+  T.eq("selected again, it has the same one", lockOf(mac), companion)
+end
 
 T.section("Auto Setup before the device has listed its entities says so")
 dofile(DRIVER)

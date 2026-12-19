@@ -673,18 +673,18 @@ local function autoAddCompanions()
   end
 end
 
---- Selects or deselects a Bluetooth device. A Yale lock is set up when it is selected, and forgotten when it is
---- deselected, so it is set up again if it is selected again. One whose connection goes because a coordinator took over
---- is not forgotten: its companion is the coordinator's.
+--- Selects or deselects a Bluetooth device. It is set up when it is selected, and forgotten when it is deselected, so it
+--- is set up again if it is selected again. One whose connection goes because a coordinator took over is not forgotten:
+--- its companion is the coordinator's.
 function OPC.Select_Bluetooth_Devices(propertyValue)
   log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
   if not gInitialized then
     return
   end
 
-  local before = CompanionSetup.yaleKeys()
+  local before = CompanionSetup.bluetoothKeys()
   bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
-  local after = CompanionSetup.yaleKeys()
+  local after = CompanionSetup.bluetoothKeys()
 
   local gone, added = {}, false
   for key in pairs(before) do
