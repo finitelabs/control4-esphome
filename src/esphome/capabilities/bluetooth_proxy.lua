@@ -1042,16 +1042,26 @@ function BluetoothProxyCapability:setDevices(selectedDevices)
   end
 
   -- Add new devices (create bindings, defer connection)
-  local addedCount = 0
-  for mac, deviceInfo in pairs(newMacs) do
+  local added = {}
+  for mac in pairs(newMacs) do
     if not self._addedDevices[mac] then
-      log:debug("Adding device: %s (%s)", mac, deviceInfo.deviceType or "unknown")
-      self:addDevice(deviceInfo)
-      addedCount = addedCount + 1
+      added[#added + 1] = mac
     end
   end
+  -- By name, then MAC, as Composer lists connections in the order they were made.
+  table.sort(added, function(a, b)
+    local nameA, nameB = newMacs[a].name or "", newMacs[b].name or ""
+    if nameA ~= nameB then
+      return nameA < nameB
+    end
+    return a < b
+  end)
+  for _, mac in ipairs(added) do
+    log:debug("Adding device: %s (%s)", mac, newMacs[mac].deviceType or "unknown")
+    self:addDevice(newMacs[mac])
+  end
 
-  log:info("setDevices complete: added %d new devices, total now %d", addedCount, TableLength(self._addedDevices))
+  log:info("setDevices complete: added %d new devices, total now %d", #added, TableLength(self._addedDevices))
 
   -- Update status to reflect any oversubscription changes
   self:_updateStatusProperty()

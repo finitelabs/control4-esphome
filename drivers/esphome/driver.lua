@@ -644,8 +644,9 @@ function RefreshStatus()
         return esphome:listEntities()
       end)
       :next(function(entities)
-        -- Call registered handler for each entity type
-        for _, entity in pairs(entities) do
+        -- Call registered handler for each entity type, in the device's order, as Composer lists connections in the order
+        -- they were made.
+        for _, entity in ipairs(esphome.listed) do
           if Entities[entity.entity_type] ~= nil and type(Entities[entity.entity_type].discovered) == "function" then
             log:debug("Calling Entities['%s']:discovered(%s) handler", entity.entity_type, entity)
             local success, ret = xpcall(function()

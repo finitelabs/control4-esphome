@@ -96,6 +96,7 @@ local Indicator = {
 --- @field _btAdvertisementsCallbacks table<string, fun(advertisement: BLEAdvertisement)?> Callbacks for BLE advertisements.
 --- @field _btProxyInitDeferred Deferred|nil In-flight deferred for initBluetoothProxy (re-entrancy guard).
 --- @field userServices table<string, number> Map of user-defined service names to their numeric keys, populated during listEntities().
+--- @field listed table<string, any>[] The entities of the last listEntities(), in the device's order.
 local ESPHomeClient = {}
 ESPHomeClient.__index = ESPHomeClient
 
@@ -753,6 +754,7 @@ function ESPHomeClient:listEntities()
           self:_makeMessageCallbackKey(schema),
           function(_)
             self:_nameEntities(listed)
+            self.listed = listed
             log:debug("Received %d entities: %s", TableLength(entities), entities)
             self:_unregisterCallbacks(addedCallbackHandles)
             d:resolve(entities)

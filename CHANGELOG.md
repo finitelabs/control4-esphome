@@ -49,6 +49,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   on, when it is in a load group that keeps its loads in sync.
 - Fixed an ESPHome thermostat's HVAC_STATE variable going blank after a driver
   update until the state next changed.
+- Fixed a new ESPHome driver listing its connections in random order in
+  Composer. They now follow the device's own order.
 
 ## v20261212 - 2026-12-12
 
