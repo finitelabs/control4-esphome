@@ -263,6 +263,10 @@
       </action>
       <!-- #endif -->
       <action>
+        <name>Auto Setup</name>
+        <command>Auto_Setup</command>
+      </action>
+      <action>
         <name>Reset Driver</name>
         <command>Reset_Driver</command>
         <params>

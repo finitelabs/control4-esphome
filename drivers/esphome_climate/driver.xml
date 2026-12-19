@@ -123,6 +123,10 @@
     </properties>
     <commands/>
     <actions>
+      <action>
+        <name>Show Only in This Room</name>
+        <command>Show_Only_in_This_Room</command>
+      </action>
       <!-- #ifdef DRIVERCENTRAL -->
       <action>
         <name>Diagnostics Snapshot</name>
