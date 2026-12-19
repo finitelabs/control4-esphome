@@ -201,7 +201,7 @@ end
 ESPHomeClient.getDeviceInfo = function()
   return deferred.new():resolve({})
 end
-ESPHomeClient.listEntities = function()
+ESPHomeClient.listEntities = function(self)
   local copy = {}
   for i, entity in ipairs(listed) do
     copy[i] = {}
@@ -209,6 +209,7 @@ ESPHomeClient.listEntities = function()
       copy[i][k] = v
     end
   end
+  self.listed = copy
   return deferred.new():resolve(copy)
 end
 
