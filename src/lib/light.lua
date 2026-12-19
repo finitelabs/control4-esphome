@@ -330,6 +330,13 @@ function Light:button(button, action, echo)
   self:_followUp(intent and self:_move(intent) or {})
 end
 
+--- A BUTTON_ACTION a load group took: echoed though the light does not act on it, after what the group had it do.
+--- @param button integer
+--- @param action integer
+function Light:handed(button, action)
+  self.proxy:echo(button, action)
+end
+
 --- A scene command: op is the LightScenes method that takes it.
 --- @param op string
 --- @param tParams table<string, string>

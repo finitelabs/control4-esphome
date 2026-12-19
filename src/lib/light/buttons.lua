@@ -258,12 +258,12 @@ function Buttons:action(button, action, now, view)
   return nil
 end
 
---- Where the light has got to, as a C4 level: 0 while off.
+--- Where the light has got to, as a C4 level: 0 while off. One fading to off is lit until the fade ends.
 --- @private
 --- @param view LightView
 --- @return integer
 function Buttons:_at(view)
-  if not view.on or view.level <= 0 then
+  if view.level <= 0 then
     return 0
   end
   local lo, hi = self.settings:onRange()

@@ -304,6 +304,12 @@ function ThermostatProxy:sync(view, force)
     tell("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(view.remoteInUse) })
   end
   self:_panel(view, force)
+  -- A driver update blanks the proxy's variables but not the state it holds, and it skips a notify that repeats that
+  -- state: HVAC_STATE would stay blank until the next change. FORCE_INFO has it write them all from that state, once a
+  -- connection, and only after a temperature is told, or it would write a made-up one.
+  if view.online and self.told.TEMPERATURE_CHANGED then
+    self:_tell("FORCE_INFO", {})
+  end
   if view.online and self.connected ~= true then
     self:_connection(true)
   end

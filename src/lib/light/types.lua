@@ -335,6 +335,7 @@ Types.API = 2
 --- Motion's model of the level changing over time.
 --- @class LightLevelRamp
 --- @field from number
+--- @field lit number|nil Where a ramp up that took over from another started, while that one still read as off.
 --- @field to number
 --- @field startMs integer
 --- @field ms integer

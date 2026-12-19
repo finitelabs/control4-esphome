@@ -16,6 +16,8 @@
 --- - A LIGHT_COLOR_CHANGED naming a preset id without its origin is dropped whole.
 --- - A LIGHT_BRIGHTNESS_CHANGING naming a preset id never puts its target in 1110: the id itself goes there
 ---   for 1, 2 and 10, and 1110 keeps what it held for any other id.
+--- - A press it does not hear echoed as BUTTON_ACTION is sent again just before its click, and not before the release
+---   of a hold.
 --- - GET_SETUP is answered from `setup`, or from `newLight` until the proxy is told the light has color.
 ---
 --- It is the driver's library-independent view of the proxy: it knows no lib.light internals.
@@ -239,6 +241,7 @@ function Proxy:reset()
   self.setupReads = 0
   self.caps = nil
   self.held = {}
+  self.unechoed = nil
   for id in pairs(self.vars) do
     self.vars[id] = nil
   end
@@ -321,7 +324,9 @@ function Proxy:_heard(id, cmd, params)
   end
   self.notes[#self.notes + 1] = { at = now, binding = id, cmd = cmd, params = params }
   local wasLit = self.lit
-  if cmd == "LIGHT_BRIGHTNESS_CHANGED" then
+  if cmd == "BUTTON_ACTION" then
+    self.unechoed = nil
+  elseif cmd == "LIGHT_BRIGHTNESS_CHANGED" then
     -- A level that is no number is kept as it came, unlit, for a check to name rather than raise here.
     local level = tonumber(params.LIGHT_BRIGHTNESS_CURRENT)
     self.level, self.changing = level, nil
@@ -511,6 +516,12 @@ function Proxy:send(cmd, params)
     self.brightnessOnMode = tonumber(params.BRIGHTNESS_PRESET_ID) or self.brightnessOnMode
   elseif cmd == "SET_BRIGHTNESS_ON_MODE" then
     self.brightnessOnMode = tonumber(params.PRESET_ID) or self.brightnessOnMode
+  elseif cmd == "BUTTON_ACTION" then
+    local button, action = tonumber(params.BUTTON_ID), tonumber(params.ACTION)
+    if action == 2 and self.unechoed == button then
+      dispatch(P.PROXY, cmd, { BUTTON_ID = params.BUTTON_ID, ACTION = 1 })
+    end
+    self.unechoed = action == 1 and button or nil
   end
   return dispatch(P.PROXY, cmd, params)
 end
