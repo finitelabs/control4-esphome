@@ -1132,10 +1132,11 @@ function BluetoothProxyCapability:removeDevice(mac)
     return
   end
 
-  -- Delete dynamic binding
+  -- Retired, not deleted, so its id, and with it its companion, isn't another device's next, and it gets both back when
+  -- it is added again
   if device.bindingId then
     local bindingKey = "bt_" .. mac:gsub(":", "")
-    bindings:deleteBinding(self.TYPE, bindingKey)
+    bindings:retireBinding(self.TYPE, bindingKey)
   end
 
   -- Disconnect if connected (active devices only)

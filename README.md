@@ -165,14 +165,27 @@ See the individual sub-driver documentation for device-specific details.
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
 
-1. To control climate, lights, fans, locks, shades and/or water heaters, use the
-   "Search" tab to find the "ESPHome Climate", "ESPHome Light", "ESPHome Fan",
-   "ESPHome Lock" and/or "ESPHome Blind" driver. For fans, choose the speed
-   variant that matches your fan (e.g., "ESPHome Fan (3 Speed)"). Water heater
-   entities use the "ESPHome Climate" driver, and covers other than garage
-   doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
-   instance for each exposed entity in your project. In the "Connections" tab,
-   select the "ESPHome" driver and bind the entities to the newly added drivers.
+1. The first time the device lists its entities, the driver adds a companion
+   driver for each light, lock, climate, water heater, fan and shade, and each
+   device selected in [`Select Bluetooth Devices`](#select-bluetooth-devices),
+   and connects it. Each is named after its entity or device. A climate's driver
+   goes in the room its name names, as "Living Room" for "Living Room Heat", and
+   every other goes in this driver's room.
+   [`Driver Status`](#driver-status-read-only) shows the progress, and names any
+   driver file that isn't on the controller yet. No driver is added for an
+   entity ESPHome marks as configuration, diagnostic or disabled by default, a
+   cover whose Open, Close or Stop relay is connected, or a fan with more than 6
+   speeds. The driver does this once for each entity: a companion driver you
+   delete isn't added back unless you run [`Auto Setup`](#auto-setup), and an
+   entity added to the device later gets one the next time it connects.
+
+1. To add one by hand instead, use the "Search" tab to find the "ESPHome
+   Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
+   driver. For fans, choose the speed variant that matches your fan (e.g.,
+   "ESPHome Fan (3 Speed)"). Water heater entities use the "ESPHome Climate"
+   driver, and covers other than garage doors, gates and doors can use the
+   "ESPHome Blind" driver. In the "Connections" tab, select the "ESPHome" driver
+   and bind the entity to the new driver.
 
 1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
    driver to that room and bind its `ESPHome Device` connection to this driver's
@@ -439,6 +452,14 @@ Displays the firmware version of the connected ESPHome device.
 Trigger the driver to update from the latest release on GitHub, regardless of
 the current version.
 
+#### Auto Setup
+
+Adds a companion driver for every entity, and every device selected in
+[`Select Bluetooth Devices`](#select-bluetooth-devices), that doesn't have one,
+as the driver does by itself for a new one, and connects it. A companion driver
+bound to nothing that has the name a new one would get is connected again
+instead. Run it to bring back a companion driver you deleted.
+
 #### Reset Driver
 
 > ⚠️ This will remove all connection bindings and delete the variables and
@@ -450,7 +471,9 @@ the Companion Drivers connection, forgets the Bluetooth proxy's restart button
 and returns the settings to their defaults. The device's address and login stay.
 The update settings stay as they are too, since every ESPHome item shares them.
 This is useful if you change the connected ESPHome device or there are stale
-connections or variables.
+connections or variables. The next time the device connects, every entity gets a
+companion driver again, as on a new item: a companion driver left with the name
+it was given is connected again, so none is doubled.
 
 **Parameters:**
 
@@ -960,12 +983,10 @@ and retry until a slot becomes available.
 1. **Select a discovered device** from the dropdown. A connection will be
    automatically created.
 
-1. **Add the appropriate sub-driver:**
-
-   - Search for the driver matching your device type (e.g., "ESPHome BTHome")
-   - Add it to your project
-
-1. **Bind the sub-driver** to the connection created in step 4.
+1. **Wait for its sub-driver.** The driver adds the one for the device's type,
+   named after the device, in this driver's room, and connects it. To add it by
+   hand instead, search for the driver matching your device type (e.g., "ESPHome
+   BTHome"), add it to your project and bind it to the device's connection.
 
 1. **Configure the sub-driver** properties as needed.
 
@@ -1123,6 +1144,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   security, in the OS 3 or X4 look.
 - Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B and the Elecrow
   CrowPanel Advance 7.0" as ESPHome Navigator panels.
+- Added automatic setup of companion drivers, so the ESPHome driver adds, names
+  and connects the light, lock, climate, fan or blind driver for each new entity
+  and the driver for each Bluetooth device you select, once, and doesn't add
+  back one you delete.
+- Added the Auto Setup action to the ESPHome driver, which adds a companion
+  driver for every entity and selected Bluetooth device that has none.
+- Added Show Only in This Room to the ESPHome Climate driver.
 
 ### Fixed
 
