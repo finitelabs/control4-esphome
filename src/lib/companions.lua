@@ -4,8 +4,8 @@
 
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
-require("lib.bindings")
 require("lib.utils")
+local bindings = require("lib.bindings")
 local deferred = require("deferred")
 local log = require("lib.logging")
 local persist = require("lib.persist")
@@ -20,7 +20,7 @@ local updateSettings = require("lib.update-settings")
 --- @field name string The name a new companion gets.
 --- @field room? integer The room a new companion goes in, and a "room" spare is taken from: this driver's when nil.
 --- @field key? string The device or part the need is for, the same at every start and different for each need:
----   `setupNew` sets up a need once by it.
+---   `setupNew` sets up a need once by it, and a companion is bound again only to the need it had.
 
 --- @alias SpareRule
 --- | "room" # A companion bound to nothing in the need's room.
@@ -56,7 +56,8 @@ Companions.__index = Companions
 --- @type LibraryRestore
 Companions.RESTORE = { method = "begin", phase = "OnDriverLateInit" }
 
--- The companion each binding was last bound to, as { [binding] = deviceId }.
+-- The companion each binding was last bound to and what for, as { [binding] = { id = deviceId, key = key } }. An entry
+-- kept as a bare deviceId, before keys were, is for whatever need comes; it takes the key when next kept or bound.
 local PERSIST_KEY = "Companions"
 -- The keys of the needs set up, as { [key] = true }. Stored empty, never nil, once begin has run.
 local RECORD_KEY = "CompanionsSetUp"
@@ -73,9 +74,35 @@ function Companions:new()
   return setmetatable({ running = false, dropped = {} }, self)
 end
 
---- @return table<string, integer>
+--- @return table<string, integer|{ id: integer, key?: string }>
 local function remembered()
   return persist:get(PERSIST_KEY, {}) or {}
+end
+
+--- @param entry integer|{ id: integer, key?: string }|nil
+--- @return integer|nil id, string|nil key
+local function entryOf(entry)
+  if type(entry) == "table" then
+    return tointeger(entry.id), entry.key
+  end
+  return tointeger(entry), nil
+end
+
+--- What a need is for: its key, or the namespace and key of the dynamic binding it is on. A deleted binding's number
+--- can be another device's next, so a companion is bound again only to what it was for.
+--- @param need CompanionNeed
+--- @return string|nil
+local function identity(need)
+  if need.key ~= nil then
+    return need.key
+  end
+  for namespace, keys in pairs(bindings:getBindings()) do
+    for key, binding in pairs(type(keys) == "table" and keys or {}) do
+      if type(binding) == "table" and tointeger(binding.bindingId) == need.binding then
+        return tostring(namespace) .. ":" .. tostring(key)
+      end
+    end
+  end
 end
 
 --- Records keys as set up, once begin has started the record.
@@ -96,12 +123,13 @@ local function markKeys(keys)
   end
 end
 
---- @param binding integer
+--- @param need CompanionNeed
 --- @param deviceId integer
-local function remember(binding, deviceId)
-  local saved = remembered()
-  if saved[tostring(binding)] ~= deviceId then
-    saved[tostring(binding)] = deviceId
+local function remember(need, deviceId)
+  local saved, key = remembered(), identity(need)
+  local id, was = entryOf(saved[tostring(need.binding)])
+  if id ~= deviceId or was ~= key or type(saved[tostring(need.binding)]) ~= "table" then
+    saved[tostring(need.binding)] = { id = deviceId, key = key }
     persist:set(PERSIST_KEY, saved)
   end
 end
@@ -147,7 +175,7 @@ end
 --- @return boolean bound
 local function connect(need, deviceId)
   local me = tointeger(C4:GetDeviceID())
-  remember(need.binding, deviceId)
+  remember(need, deviceId)
   if boundTo(need.binding) ~= deviceId then
     Bind(me, need.binding, deviceId, need.consumer, need.class)
   end
@@ -158,11 +186,15 @@ local function connect(need, deviceId)
   return true
 end
 
---- The companion a need had, when it is still in the project and bound to nothing.
+--- The companion a need had, when it is still in the project and bound to nothing, and was for what the need is for.
 --- @param need CompanionNeed
 --- @return integer|nil
 local function previous(need)
-  local id = tointeger(remembered()[tostring(need.binding)])
+  local id, key = entryOf(remembered()[tostring(need.binding)])
+  local wanted = identity(need)
+  if key ~= nil and wanted ~= nil and key ~= wanted then
+    return nil
+  end
   local device = id and C4:GetDevices({ DeviceIds = tostring(id) })[id]
   if device and device.driverFileName == need.file and unbound(id, need.consumer) then
     return id
@@ -304,8 +336,11 @@ function Companions:setup(needs, options)
   InstallDrivers(install)
   -- A companion some binding had is never another's spare.
   local taken = {}
-  for _, id in pairs(remembered()) do
-    taken[id] = true
+  for _, entry in pairs(remembered()) do
+    local id = entryOf(entry)
+    if id then
+      taken[id] = true
+    end
   end
 
   local function finish()
@@ -367,7 +402,7 @@ function Companions:setup(needs, options)
     end
     local current = boundTo(need.binding)
     if current then
-      remember(need.binding, current)
+      remember(need, current)
       result.kept = result.kept + 1
       setUp[#setUp + 1] = need.key
       return nextNeed()
