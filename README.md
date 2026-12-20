@@ -1175,6 +1175,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   update until the state next changed.
 - Fixed a new ESPHome driver listing its connections in random order in
   Composer. They now follow the device's own order.
+- Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
+  Control4 showing the remote sensor in use. On a climate with no Remote
+  Temperature Service chosen, the setting now turns itself back off.
+- Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
+  at all, when it repeats the preset already in force.
 
 ## v20261212 - 2026-12-12
 

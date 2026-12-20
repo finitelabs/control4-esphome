@@ -450,12 +450,13 @@ Service requirements:
 > property dropdowns so you can select the correct ones.
 
 Once the **Remote Temperature Service** is selected and a Control4 temperature
-sensor is bound to the **Remote Temperature Sensor** connection, toggle **Use
-Remote Temperature Sensor** in the thermostat UI (Navigator or the C4 app) to
+sensor is bound to the **Remote Temperature Sensor** connection, turn on **Use
+Remote Temperature Sensor** on the thermostat's **Settings** tab in Composer to
 begin forwarding readings. While it is on, the thermostat shows the bound
-sensor's reading. Disabling the toggle calls the **Internal Temperature
-Service** (if configured) so the device reverts to its built-in sensor, and the
-thermostat shows the device's own reading again.
+sensor's reading. Turning it off calls the **Internal Temperature Service** (if
+configured) so the device reverts to its built-in sensor, and the thermostat
+shows the device's own reading again. On a thermostat with no **Remote
+Temperature Service** selected, the setting turns itself back off.
 
 # <span style="color:#17BCF2">Water Heater Support</span>
 

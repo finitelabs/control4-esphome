@@ -541,11 +541,16 @@ function Thermostat:scale(s)
   end
 end
 
---- SET_REMOTE_SENSOR.
+--- SET_REMOTE_SENSOR: the Use Remote Temperature Sensor setting in Composer, which every thermostat of the driver
+--- shows. A device that takes no reading has it turned back off.
 --- @param inUse boolean
 function Thermostat:remote(inUse)
+  if inUse and self.device and not self.device.remote then
+    log:info("this thermostat takes no remote sensor's reading")
+    inUse = false
+  end
   self.sensors:choose(inUse)
-  self:_followUp({})
+  self:_followUp({}, { REMOTE_SENSOR_CHANGED = true })
 end
 
 --- A reading from the remote sensor binding; nil when it is unavailable or unbound.
@@ -990,6 +995,10 @@ function Thermostat:_view()
   if self.profile.humidityOnly then
     tellScale = self.profile.misreportHumidityAsTemperature and self.online
   end
+  local remoteInUse
+  if self.profile.remoteSensor then
+    remoteInUse = self.sensors:using(d)
+  end
   return {
     online = self.online,
     scale = self.display:values(),
@@ -1007,7 +1016,7 @@ function Thermostat:_view()
     hvacState = r.hvacState,
     fanState = r.fanState,
     humidityState = r.humidityState,
-    remoteInUse = self.profile.remoteSensor and self.sensors.inUse or nil,
+    remoteInUse = remoteInUse,
     extrasSetup = Extras.setup(sections, self.extraState, self.extraHidden),
     extrasState = Extras.state(sections, self.extraState, self.extraHidden),
     message = self.message,

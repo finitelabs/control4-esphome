@@ -103,11 +103,18 @@ end
 -- The remote sensor
 -----------------------------------------------------------------------------------------------------
 
---- Whether the remote reading is the one in force: chosen, and no older than the device's timeout.
+--- Whether the remote sensor is in use: chosen, and not on a device known to take no reading.
+--- @param device ThermostatDevice|nil
+--- @return boolean
+function Sensors:using(device)
+  return self.inUse and (device == nil or device.remote ~= nil)
+end
+
+--- Whether the remote reading is the one in force: in use, and no older than the device's timeout.
 --- @param device ThermostatDevice|nil
 --- @return boolean
 function Sensors:active(device)
-  if not self.profile.remoteSensor or not self.inUse or not self.reading then
+  if not self.profile.remoteSensor or not self:using(device) or not self.reading then
     return false
   end
   local timeout = device and device.remote and device.remote.timeoutS or Caps.REMOTE_TIMEOUT_S
