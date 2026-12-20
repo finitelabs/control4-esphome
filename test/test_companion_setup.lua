@@ -230,6 +230,13 @@ do
   end
   T.eq("and nothing else does", TableLength(got), TableLength(want))
 
+  for _, class in ipairs({ "ESPHOME_FAN_7_SPEED", "ESPHOME_FAN_7_SPEED_REVERSE" }) do
+    bindings:getOrAddDynamicBinding("fan", "fan_" .. class, "PROXY", true, "Fast", class)
+    local fast = { { entity_type = "fan", ref = class, name = "Fast" } }
+    T.eq("none for " .. class, byKey(CompanionSetup.needs(client, fast))["fan:fan_" .. class], nil)
+    bindings:deleteBinding("fan", "fan_" .. class)
+  end
+
   bindings:getOrAddDynamicBinding("bluetooth_proxy", "coordinator", "PROXY", false, "Coordinator", "ESPHOME_BLUETOOTH")
   T.eq("not the coordinator's connection", byKey(CompanionSetup.needs(client, {}))["bluetooth_proxy:coordinator"], nil)
   local known = {}
