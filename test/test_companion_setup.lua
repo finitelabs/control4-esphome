@@ -469,6 +469,20 @@ ShimFireTimers()
 settle()
 T.truthy("it has one after", lockOf(SIDE))
 
+T.section("An item updated from a version with no blind connections adds no blind for the covers it has")
+do
+  project()
+  ShimResetDynamicBindings()
+  bindings:reset()
+  bindings:getOrAddDynamicBinding("cover", "cover_closed_gate", "PROXY", true, "Gate Closed", "CONTACT_SENSOR")
+  local known = {}
+  for _, key in ipairs(CompanionSetup.known()) do
+    known[key] = true
+  end
+  T.truthy("its lift is known", known["cover:blind_gate"])
+  T.truthy("and its tilt", known["cover:blind_tilt_gate"])
+end
+
 T.section("Any other Bluetooth device gets its own kind's companion when it is selected, and gets it back")
 for i, kind in ipairs({ "bthome", "govee", "serenescent", "switchbot" }) do
   local mac = "BB:BB:BB:BB:BB:0" .. i

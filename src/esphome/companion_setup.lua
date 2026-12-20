@@ -142,6 +142,12 @@ function CompanionSetup.known()
       if takesCompanion(binding) then
         known[#known + 1] = namespace .. ":" .. tostring(key)
       end
+      -- Versions before the ESPHome Blind driver gave a cover its contacts and relays but no blind connection.
+      local cover = namespace == "cover" and tostring(key):match("^cover_closed_(.+)$")
+      if cover then
+        known[#known + 1] = "cover:blind_" .. cover
+        known[#known + 1] = "cover:blind_tilt_" .. cover
+      end
     end
   end
   return known
