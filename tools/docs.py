@@ -3,7 +3,8 @@
 
 Subcommands:
   docs.py md2html  <input.md>   <output-dir> [<title>]
-                                               # styled HTML -> <output-dir>/index.html
+                                               # styled HTML -> <output-dir>/index.html,
+                                               # or to <output>.html when given a file
   docs.py html2pdf <input.html> <output.pdf>   # HTML -> PDF
   docs.py readme   <input.md>   <output.md>    # driver docs -> repo README.md
   docs.py revisions <input.md>  <output.html>  # changelog -> DriverCentral Revisions
@@ -326,8 +327,9 @@ def md2html(input_path: Path, output_dir: Path, title: str = "") -> None:
 </body>
 </html>
 """
-    output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "index.html").write_text(html, encoding="utf-8")
+    output = output_dir if output_dir.suffix == ".html" else output_dir / "index.html"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(html, encoding="utf-8")
 
 
 def html2pdf(input_path: Path, output_path: Path) -> None:

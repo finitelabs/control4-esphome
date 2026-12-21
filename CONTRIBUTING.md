@@ -320,6 +320,18 @@ per-driver Lua). `<repo>.zip` sits alongside them and contains `c4z/` and
 `docs/` only: `source/` is the driver's unencrypted Lua, which an encrypted
 driver must not ship.
 
+A document beside the drivers' own, such as a homeowner guide, goes in
+`documentation/<name>.md` and is listed in `Makefile.local`, with its title:
+
+```make
+EXTRA_DOCS := homeowner-guide
+EXTRA_DOC_TITLE_homeowner-guide := Example Homeowner Guide
+```
+
+`make docs` builds it after the preprocessor, so `#ifdef DRIVERCENTRAL` works in
+it, into `docs/Example Homeowner Guide.pdf` in each distribution. The zip and
+the release carry it with the drivers' PDFs. It ships in no `.c4z`.
+
 `dist/drivercentral/listing/` holds what a DriverCentral upload needs beyond the
 zip and the PDFs. `description.html` is the listing's description, made from
 `description.md` in `resources/drivercentral/`. `revisions.html` is the
