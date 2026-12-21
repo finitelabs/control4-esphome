@@ -131,7 +131,7 @@ local function is_list(t)
 end
 
 -- Version
-local VERSION = "v0.7.0"
+local VERSION = "v0.7.1"
 
 --- Returns the library version.
 --- @return string version The version string.
@@ -201,6 +201,24 @@ function pb.encode_varint(value)
   return table.concat(bytes)
 end
 
+--- Raises unless `buffer` holds `count` bytes from `pos` on, so a buffer that ends
+--- mid-field fails instead of decoding to partial data.
+--- @param buffer string The buffer being decoded.
+--- @param pos integer The position of the first byte needed.
+--- @param count integer The number of bytes needed.
+local function require_bytes(buffer, pos, count)
+  if pos + count - 1 > #buffer then
+    error(
+      string.format(
+        "Truncated input: need %d bytes at position %d, %d available",
+        count,
+        pos,
+        math.max(#buffer - pos + 1, 0)
+      )
+    )
+  end
+end
+
 --- Decodes a varint byte sequence into a {high, low} pair.
 --- Always returns a Int64HighLow table for full 64-bit precision.
 --- Use this for uint64/int64 fields that may exceed 53-bit precision.
@@ -214,6 +232,7 @@ function pb.decode_varint64(buffer, pos)
   local byte
 
   repeat
+    require_bytes(buffer, pos, 1)
     byte = string.byte(buffer, pos)
     local value_bits = bit32_raw_band(byte, 0x7F)
 
@@ -259,6 +278,7 @@ end
 --- @return integer value The decoded 32-bit integer value.
 --- @return integer new_pos The new position in the buffer after decoding.
 function pb.decode_fixed32(buffer, pos)
+  require_bytes(buffer, pos, 4)
   return bit32_le_bytes_to_u32(buffer, pos), pos + 4
 end
 
@@ -275,6 +295,7 @@ end
 --- @return Int64HighLow value The decoded 64-bit value as {high_32, low_32}.
 --- @return integer new_pos The new position in the buffer after decoding.
 function pb.decode_fixed64(buffer, pos)
+  require_bytes(buffer, pos, 8)
   return bit64_le_bytes_to_u64(buffer, pos), pos + 8
 end
 
@@ -345,6 +366,7 @@ end
 --- @return number value The decoded floating-point value.
 --- @return integer new_pos The new position in the buffer after decoding.
 function pb.decode_float(buffer, pos)
+  require_bytes(buffer, pos, 4)
   local word = bit32_le_bytes_to_u32(buffer, pos)
 
   local sign = bit32_raw_rshift(word, 31)
@@ -434,6 +456,7 @@ end
 --- @return number value The decoded double-precision floating-point value.
 --- @return integer new_pos The new position in the buffer after decoding.
 function pb.decode_double(buffer, pos)
+  require_bytes(buffer, pos, 8)
   local word = bit64_le_bytes_to_u64(buffer, pos)
   local high = word[1]
 
@@ -530,6 +553,7 @@ end
 --- @return integer new_pos The new position in the buffer after decoding.
 function pb.decode_length_delimited(buffer, pos)
   local length, new_pos = pb.decode_varint(buffer, pos)
+  require_bytes(buffer, new_pos, length)
   local data = string.sub(buffer, new_pos, new_pos + length - 1)
   return data, new_pos + length
 end
@@ -817,14 +841,17 @@ function pb.decode(protoSchema, messageSchema, buffer)
         _, pos = pb.decode_varint(buffer, pos)
       elseif wire_type == protoSchema.WireType.FIXED64 then
         -- Skip 8 bytes
+        require_bytes(buffer, pos, 8)
         pos = pos + 8
       elseif wire_type == protoSchema.WireType.FIXED32 then
         -- Skip 4 bytes
+        require_bytes(buffer, pos, 4)
         pos = pos + 4
       elseif wire_type == protoSchema.WireType.LENGTH_DELIMITED then
         -- Decode length and skip that many bytes
         local length
         length, pos = pb.decode_varint(buffer, pos)
+        require_bytes(buffer, pos, length)
         pos = pos + length
       else
         error("Unknown wire type: " .. wire_type)

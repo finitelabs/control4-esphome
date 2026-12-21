@@ -231,8 +231,8 @@ update-xml-modified: $(VENV_STAMP)
 
 # ─── Docs ─────────────────────────────────────────────────────────────────────
 
-.PHONY: docs docs-html docs-pdf docs-readme docs-drivercentral
-docs: docs-readme docs-html docs-pdf docs-drivercentral ## Generate all documentation
+.PHONY: docs docs-html docs-pdf docs-extra docs-readme docs-drivercentral
+docs: docs-readme docs-html docs-pdf docs-extra docs-drivercentral ## Generate all documentation
 
 # The README is committed, so it comes from the OSS docs, which never carry the support contacts.
 
@@ -304,6 +304,22 @@ docs-pdf: $(VENV_STAMP)
 				"$$(pwd)/$${driver_dir}www/documentation/index.html" \
 				"$$pdf_output" || exit 1; \
 		done; \
+	done
+
+# Each name in EXTRA_DOCS, set in Makefile.local, is a document beside the drivers' own: documentation/<name>.md, built
+# after the preprocessor in every distribution into "<title>.pdf" in docs/, which the zip and the release carry. Its
+# title is EXTRA_DOC_TITLE_<name>.
+EXTRA_DOCS ?=
+
+docs-extra: $(VENV_STAMP)
+	@$(foreach name,$(EXTRA_DOCS),[ -n "$(EXTRA_DOC_TITLE_$(name))" ] || { echo "Error: EXTRA_DOCS names $(name), but EXTRA_DOC_TITLE_$(name) is not set" >&2; exit 1; };) \
+	for build in $(DISTRIBUTIONS); do \
+		mkdir -p "dist/$$build/docs"; \
+		$(foreach name,$(EXTRA_DOCS),doc="build/$$build/documentation/$(name)"; \
+		[ -f "$$doc.md" ] || { echo "Error: EXTRA_DOCS names $(name), but there is no documentation/$(name).md" >&2; exit 1; }; \
+		$(VENV_PY) tools/docs.py md2html "$$doc.md" "$$doc.html" "$(EXTRA_DOC_TITLE_$(name))" && \
+		$(WEASYPRINT_ENV) $(VENV_PY) tools/docs.py html2pdf "$$(pwd)/$$doc.html" \
+			"dist/$$build/docs/$(EXTRA_DOC_TITLE_$(name)).pdf" || exit 1;) \
 	done
 
 # ─── Package ──────────────────────────────────────────────────────────────────
