@@ -187,6 +187,11 @@ See the individual sub-driver documentation for device-specific details.
    "ESPHome Blind" driver. In the "Connections" tab, select the "ESPHome" driver
    and bind the entity to the new driver.
 
+1. The driver can't tell what a switch entity turns on and off, so it adds no
+   light for one. To use a switch, plug or relay as a light in Control4, add an
+   "ESPHome Light" driver by hand and bind it to the switch's `{name} Light`
+   connection.
+
 1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
    driver to that room and bind its `ESPHome Device` connection to this driver's
    [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
@@ -549,6 +554,7 @@ offline, or a date or time in another format, goes back to the device's value.
 | ------------- | ------------------------------- | ----------------------------------------------------------------- |
 | Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                              |
 | Switch        | `RELAY`                         | Control via Relay proxy                                           |
+| Switch        | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver [\*\*\*\*](#switch-light-note)   |
 | Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                        |
 | Cover         | `RELAY`                         | Open/close/stop control relays                                    |
 | Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver [\*\*\*](#cover-blind-note)      |
@@ -577,6 +583,13 @@ offline, or a date or time in another format, goes back to the device's value.
 > \*\*\* **Covers as shades:** A cover that is not a garage door, gate or door
 > gets a `{name} Blind` connection for an ESPHome Blind, and one with tilt also
 > gets a `{name} Tilt` connection. Its relays and contacts stay as they are.
+
+<a id="switch-light-note"></a>
+
+> \*\*\*\* **Switches as lights:** Each switch gets a `{name} Light` connection
+> beside its relay, for a switch, plug or relay that turns a light on and off.
+> Bind an ESPHome Light to it by hand to use it as a light in Control4, in
+> Advanced Lighting Scenes and load groups too.
 
 <a id="climate-services-note"></a>
 
@@ -1151,6 +1164,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
+- Added a light connection for each ESPHome switch, so an ESPHome Light can
+  control a light that a switch, plug or relay turns on and off, in scenes and
+  load groups too.
 
 ### Fixed
 

@@ -34,6 +34,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
+- Added a light connection for each ESPHome switch, so an ESPHome Light can
+  control a light that a switch, plug or relay turns on and off, in scenes and
+  load groups too.
 
 ### Fixed
 

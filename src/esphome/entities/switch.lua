@@ -11,6 +11,17 @@ local ESPHomeProtoSchema = require("esphome.proto_schema")
 --- @type table<string, string>
 local lastNotified = {}
 
+--- The state each switch last reported on this connection, for its light; none while the device is away.
+--- @type table<string, boolean>
+local reported = {}
+
+--- A switch's light connection is keyed by this and the switch's ref.
+local LIGHT_KEY_PREFIX = "light_"
+
+--- How long after a light's command its true state is told again. ESPHome answers a switch command only with a
+--- state change, so a switch that ignores one says nothing.
+local LIGHT_CONFIRM_MS = 5000
+
 --- @class SwitchEntity:Entity
 local SwitchEntity = {
   TYPE = ESPHomeClient.EntityType.SWITCH,
@@ -20,6 +31,7 @@ SwitchEntity.__index = SwitchEntity
 --- Clear the in-memory notify memo (driver reset).
 function SwitchEntity.clearNotifiedState()
   lastNotified = {}
+  reported = {}
 end
 
 --- Tell a relay binding the switch's stored state without firing programming.
@@ -30,6 +42,25 @@ local function tellStoredState(bindingId, entity)
   if known ~= nil then
     SendToProxy(bindingId, toboolean(known) and "STATE_CLOSED" or "STATE_OPENED", {}, "NOTIFY")
   end
+end
+
+--- Tell the ESPHome Light on a switch the state it last reported, as an ESPHome light that only turns on and off.
+--- @param entity table<string, any> The switch entity.
+--- @return boolean told False when it has reported none on this connection.
+local function tellLight(entity)
+  local on = reported[entity.ref]
+  local binding = bindings:getDynamicBinding(SwitchEntity.TYPE, LIGHT_KEY_PREFIX .. entity.ref)
+  if on == nil or binding == nil then
+    return false
+  end
+  SendToProxy(binding.bindingId, "UPDATE_STATE", {
+    entity = SerializeSafe({
+      name = entity.name,
+      supported_color_modes = { ESPHomeProtoSchema.Enum.ColorMode.COLOR_MODE_ON_OFF },
+    }),
+    state = SerializeSafe({ state = on }),
+  }, "NOTIFY")
+  return true
 end
 
 --- Create a new instance of the switch entity.
@@ -145,6 +176,72 @@ function SwitchEntity:discovered(entity)
     end
     RefreshStatus()
   end
+  self:addLight(entity)
+end
+
+--- Add a switch's light connection, for a switch whose load is a light, and take an ESPHome Light's messages on it.
+--- @param entity table<string, any> The entity data received from the ESPHome client.
+--- @return void
+function SwitchEntity:addLight(entity)
+  local bindingId = assert(
+    bindings:getOrAddDynamicBinding(
+      self.TYPE,
+      LIGHT_KEY_PREFIX .. entity.ref,
+      "PROXY",
+      true,
+      entity.name .. " Light",
+      "ESPHOME_LIGHT"
+    )
+  ).bindingId
+  RFP[bindingId] = function(idBinding, strCommand, tParams, args)
+    log:trace("RFP idBinding=%s strCommand=%s tParams=%s args=%s", idBinding, strCommand, tParams, args)
+    if strCommand == "REFRESH_STATE" then
+      if not tellLight(entity) then
+        RefreshState(idBinding)
+      end
+    elseif strCommand == "ENTITY_COMMAND" then
+      local state = Select(DeserializeSafe(Select(tParams, "body")), "state")
+      if type(state) ~= "boolean" then
+        log:warn("Ignoring a light command with no on or off for %s", ESPHomeClient.describeEntity(entity))
+        return
+      end
+      SetTimer("ConfirmLight_" .. entity.ref, LIGHT_CONFIRM_MS, function()
+        tellLight(entity)
+      end)
+      self.client
+        :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
+          key = entity.key,
+          device_id = entity.device_id,
+          state = state,
+        })
+        :next(function()
+          log:debug("Light command %s sent to %s", state and "on" or "off", ESPHomeClient.describeEntity(entity))
+        end, function(error)
+          log:error(
+            "An error occurred sending light command %s to %s; %s",
+            state and "on" or "off",
+            ESPHomeClient.describeEntity(entity),
+            error
+          )
+          tellLight(entity)
+        end)
+    end
+  end
+  OBC[bindingId] = RefreshStatus
+end
+
+--- Tell each switch's ESPHome Light that the ESPHome device has disconnected; the relays are not told.
+--- @param suspended? boolean The driver dropped the connection itself, at a lapse or to resubscribe the device
+--- logs: the device was not lost.
+--- @return void
+function SwitchEntity:disconnected(suspended)
+  log:trace("SwitchEntity:disconnected(%s)", suspended)
+  reported = {}
+  for key, binding in pairs(bindings:getDynamicBindings(self.TYPE)) do
+    if key:sub(1, #LIGHT_KEY_PREFIX) == LIGHT_KEY_PREFIX then
+      SendToProxy(binding.bindingId, "UPDATE_DISCONNECT", { suspended = suspended or nil }, "NOTIFY")
+    end
+  end
 end
 
 --- Handle updates to the switch entity state.
@@ -171,6 +268,9 @@ function SwitchEntity:updated(entity, state)
       SendToProxy(relayBinding.bindingId, relayState, {}, "NOTIFY")
     end
   end
+
+  reported[entity.ref] = value
+  tellLight(entity)
 end
 
 return SwitchEntity

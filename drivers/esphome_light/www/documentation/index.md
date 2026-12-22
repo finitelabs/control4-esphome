@@ -23,7 +23,9 @@ ______________________________________________________________________
 > Control4 or ESPHome.
 
 This driver provides specialized support for ESPHome devices with light
-entities, allowing them to be controlled through the Control4 light proxy.
+entities, allowing them to be controlled through the Control4 light proxy. It
+also makes an ESPHome switch, plug or relay that turns a light on and off a
+light in Control4.
 
 # <span style="color:#17BCF2">Index</span>
 
@@ -54,8 +56,8 @@ entities, allowing them to be controlled through the Control4 light proxy.
 # <span style="color:#17BCF2">System Requirements</span>
 
 - Control4 OS 3.3+
-- ESPHome driver configured and connected to an ESPHome device with light
-  entities
+- ESPHome driver configured and connected to an ESPHome device with light or
+  switch entities
 
 # <span style="color:#17BCF2">Features</span>
 
@@ -77,7 +79,8 @@ entities, allowing them to be controlled through the Control4 light proxy.
 
 The driver detects each ESPHome light's capabilities at runtime and exposes the
 appropriate Composer controls automatically. Binary, dimmable, white,
-color-temperature, and full-color lights are all supported.
+color-temperature, and full-color lights are all supported. A switch entity is
+an on and off light.
 
 ## Supported Color Modes
 
@@ -116,7 +119,8 @@ Light driver to the light entity exposed by the main driver.
 
 1. In Composer Pro, add the ESPHome Light driver to your project.
 1. Bind the `ESPHome Light` connection to the matching light entity exposed by
-   the main ESPHome driver.
+   the main ESPHome driver. For a switch, plug or relay that turns a light on
+   and off, bind it to the switch's `{name} Light` connection.
 1. The driver will automatically synchronize its state once bound.
 
 ## Driver Properties
@@ -247,7 +251,8 @@ and provides the light functionality to Control4.
 
 ### ESPHome Light (consumer)
 
-Bind this connection to the light entity exposed by the main ESPHome driver.
+Bind this connection to the light entity exposed by the main ESPHome driver, or
+to a switch entity's `{name} Light` connection.
 
 ### Button Links
 
