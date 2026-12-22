@@ -737,7 +737,8 @@ show the floor's temperature as its own:
 
 When a thermostat is added, every room that has none is connected to it, and
 every room's Navigators show it. An item added before its driver declared the
-connection doesn't get it by updating: it has to be added again.
+connection gets it at the controller's next reboot after the update, not at the
+update. No room is connected to it then, so connect one by hand.
 
 `lib.companions` leaves a thermostat it adds like that: setup hides nothing in
 any room and frees no room's connection. A thermostat driver has an action that

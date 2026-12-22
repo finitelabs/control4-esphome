@@ -695,8 +695,10 @@ function C.run(T, rig)
       local p = h.proxy
       for _, link in ipairs({ links.top, links.toggle, links.bottom }) do
         p:mark()
+        p.leds[link] = nil
         p:link(link, "REQUEST_BUTTON_COLORS")
         h.clock.run(10)
+        T.check(name .. ": link " .. link .. " says whether its LED is lit", p.leds[link] ~= nil)
         local colors = p:toldLink(link, "BUTTON_COLORS")
         T.eq(name .. ": link " .. link .. " answers BUTTON_COLORS on itself", #colors, 1)
         T.check(
