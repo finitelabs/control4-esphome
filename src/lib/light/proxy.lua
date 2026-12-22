@@ -298,7 +298,8 @@ function LightProxy:_leds(on, again)
   self:_sendLeds(on)
 end
 
---- Send each link's LED a state, leaving what was told as it was.
+--- Send each link's LED a state, leaving what was told as it was. As a COMMAND: Control4's keypads ignore this
+--- message as a NOTIFY, though they take their colors from one.
 --- @private
 --- @param on boolean
 function LightProxy:_sendLeds(on)
@@ -306,9 +307,9 @@ function LightProxy:_sendLeds(on)
   if not links then
     return
   end
-  SendToProxy(links.top, "MATCH_LED_STATE", { STATE = on }, "NOTIFY", true)
-  SendToProxy(links.bottom, "MATCH_LED_STATE", { STATE = on }, "NOTIFY", true)
-  SendToProxy(links.toggle, "MATCH_LED_STATE", { STATE = on }, "NOTIFY", true)
+  SendToProxy(links.top, "MATCH_LED_STATE", { STATE = on }, "COMMAND", true)
+  SendToProxy(links.bottom, "MATCH_LED_STATE", { STATE = on }, "COMMAND", true)
+  SendToProxy(links.toggle, "MATCH_LED_STATE", { STATE = on }, "COMMAND", true)
 end
 
 --- LIGHT_BRIGHTNESS_CHANGED: the level the light is at.
@@ -772,7 +773,7 @@ function LightProxy:answer(strCommand, _tParams, _view, idBinding)
       if on or off then
         SendToProxy(idBinding, "BUTTON_COLORS", { ON_COLOR = on, OFF_COLOR = off }, "NOTIFY")
       end
-      SendToProxy(idBinding, "MATCH_LED_STATE", { STATE = self:_ledsHeld() }, "NOTIFY", true)
+      SendToProxy(idBinding, "MATCH_LED_STATE", { STATE = self:_ledsHeld() }, "COMMAND", true)
       return
     end
     for _, button in ipairs(Buttons.ALL) do

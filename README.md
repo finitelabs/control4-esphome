@@ -1171,6 +1171,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   is released.
 - Fixed an ESPHome light turning off again on a Toggle press that should turn it
   on, when it is in a load group that keeps its loads in sync.
+- Fixed keypad buttons linked to an ESPHome light not lighting their LEDs as the
+  light turns on and off.
 - Fixed an ESPHome thermostat's HVAC_STATE variable going blank after a driver
   update until the state next changed.
 - Fixed a new ESPHome driver listing its connections in random order in
