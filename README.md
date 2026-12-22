@@ -24,6 +24,7 @@ ESPHome devices directly from your Control4 system.
 - [Features](#features)
 - [Compatibility](#compatibility)
   - [Verified Devices](#verified-devices)
+  - [Supported Bluetooth Devices](#supported-bluetooth-devices)
   - [Supported ESPHome Entities](#supported-esphome-entities)
 - [Installer Setup](#installer-setup)
   - [Driver Installation](#driver-installation)
@@ -1156,7 +1157,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
-## Unreleased
+## v20261225 - 2026-12-25
 
 ### Added
 
@@ -1173,7 +1174,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   driver for every entity and selected Bluetooth device that has none.
 - Added the Reconnect action to the ESPHome driver, which connects to the device
   again at once.
-- Added Show Only in This Room to the ESPHome Climate driver.
+- Added the Show Only in This Room action to the ESPHome Climate driver, which
+  shows the thermostat only in the Navigators of its own room.
 - Added a light connection for each ESPHome switch, so an ESPHome Light can
   control a light that a switch, plug or relay turns on and off, in scenes and
   load groups too.

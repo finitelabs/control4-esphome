@@ -37,6 +37,7 @@ ESPHome devices directly from your Control4 system.
 - [Features](#features)
 - [Compatibility](#compatibility)
   - [Verified Devices](#verified-devices)
+  - [Supported Bluetooth Devices](#supported-bluetooth-devices)
   - [Supported ESPHome Entities](#supported-esphome-entities)
 - [Installer Setup](#installer-setup)
   <!-- #ifdef DRIVERCENTRAL -->
