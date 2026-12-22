@@ -112,10 +112,13 @@ an on and off light.
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for setup instructions. Once the
-main driver is configured and connected to your ESPHome device, bind the ESPHome
-Light driver to the light entity exposed by the main driver.
+main driver is connected to your ESPHome device, it adds and binds one of these
+drivers for each light entity, so you usually don't add this driver yourself. It
+adds none for a switch, plug or relay, because it can't tell what one turns on.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Light driver to your project.
 1. Bind the `ESPHome Light` connection to the matching light entity exposed by

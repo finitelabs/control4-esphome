@@ -57,6 +57,8 @@ ESPHome devices directly from your Control4 system.
   exposed by the device
 - Supports encrypted connections using the device encryption key
 - Variable Programming Support
+- Companion drivers for lights, locks, climate, fans, shades and selected
+  Bluetooth devices, added and connected by the driver itself
 - ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 # <span style="color:#17BCF2">Compatibility</span>
@@ -177,7 +179,9 @@ See the individual sub-driver documentation for device-specific details.
    cover whose Open, Close or Stop relay is connected, or a fan with more than 6
    speeds. The driver does this once for each entity: a companion driver you
    delete isn't added back unless you run [`Auto Setup`](#auto-setup), and an
-   entity added to the device later gets one the next time it connects.
+   entity added to the device later gets one the next time it connects. A driver
+   updated from an earlier version adds none for the entities and devices it
+   already had.
 
 1. To add one by hand instead, use the "Search" tab to find the "ESPHome
    Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
@@ -364,7 +368,8 @@ new scan.
 - Connection Type (Active/Passive)
 
 After selecting a device, a connection binding is automatically created for the
-appropriate sub-driver.
+appropriate sub-driver, and the sub-driver is added and bound to it, as in
+[Driver Installation](#driver-installation).
 
 > **Tip:** Some BLE devices (buttons, sensors with long advertisement intervals)
 > may be in sleep mode. Wake them by pressing buttons, triggering motion
