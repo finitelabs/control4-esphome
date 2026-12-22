@@ -101,6 +101,30 @@ local function writer(self, entity)
   end
 end
 
+--- Send a switch on or off for its relay or its light.
+--- @param self SwitchEntity
+--- @param entity table<string, any> The entity data received from the ESPHome client.
+--- @param state boolean
+--- @param onFailed? fun(): void Called when it can't be sent.
+--- @return void
+local function send(self, entity, state, onFailed)
+  local command = state and "on" or "off"
+  self.client
+    :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
+      key = entity.key,
+      device_id = entity.device_id,
+      state = state,
+    })
+    :next(function()
+      log:debug("Command %s sent to %s", command, ESPHomeClient.describeEntity(entity))
+    end, function(error)
+      log:error("An error occurred sending command %s to %s; %s", command, ESPHomeClient.describeEntity(entity), error)
+      if onFailed then
+        onFailed()
+      end
+    end)
+end
+
 --- Handle the discovery of a switch entity.
 --- @param entity table<string, any> The entity data received from the ESPHome client.
 --- @return void
@@ -137,36 +161,11 @@ function SwitchEntity:discovered(entity)
       return
     end
 
-    self.client
-      :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
-        key = entity.key,
-        device_id = entity.device_id,
-        state = state,
-      })
-      :next(function()
-        log:debug("Command %s sent to %s", state and "on" or "off", ESPHomeClient.describeEntity(entity))
-      end, function(error)
-        log:error(
-          "An error occurred sending command %s to %s; %s",
-          state and "on" or "off",
-          ESPHomeClient.describeEntity(entity),
-          error
-        )
-      end)
+    send(self, entity, state)
     if pulseTime > 0 then
       SetTimer("FinishPulse_" .. entity.ref, pulseTime, function()
         log:debug("Turning off %s after pulse time of %dms", ESPHomeClient.describeEntity(entity), pulseTime)
-        self.client
-          :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
-            key = entity.key,
-            device_id = entity.device_id,
-            state = false,
-          })
-          :next(function()
-            log:debug("Command off sent to %s", ESPHomeClient.describeEntity(entity))
-          end, function(error)
-            log:error("An error occurred sending command off to %s; %s", ESPHomeClient.describeEntity(entity), error)
-          end)
+        send(self, entity, false)
       end)
     end
   end
@@ -208,23 +207,9 @@ function SwitchEntity:addLight(entity)
       SetTimer("ConfirmLight_" .. entity.ref, LIGHT_CONFIRM_MS, function()
         tellLight(entity)
       end)
-      self.client
-        :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
-          key = entity.key,
-          device_id = entity.device_id,
-          state = state,
-        })
-        :next(function()
-          log:debug("Light command %s sent to %s", state and "on" or "off", ESPHomeClient.describeEntity(entity))
-        end, function(error)
-          log:error(
-            "An error occurred sending light command %s to %s; %s",
-            state and "on" or "off",
-            ESPHomeClient.describeEntity(entity),
-            error
-          )
-          tellLight(entity)
-        end)
+      send(self, entity, state, function()
+        tellLight(entity)
+      end)
     end
   end
   OBC[bindingId] = RefreshStatus
