@@ -127,6 +127,19 @@ do
     T.eq("Connected is true", H.variable("Connected"), true)
   end)
 
+  H.test("a lost ESPHome device is not taken for a closed link", function()
+    boot()
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "ESPHome device disconnected" })
+    T.eq("the driver waits for the Bot", Properties["Driver Status"], "Waiting for data")
+    T.eq("Connected is false", H.variable("Connected"), false)
+
+    press()
+    H.rfp(ESPHOME, "CONNECTION_FAILED", { error = "Not connected" })
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "ESPHome device disconnected" })
+    T.eq("after a failed press too", Properties["Driver Status"], "Waiting for data")
+    T.eq("Connected stays false", H.variable("Connected"), false)
+  end)
+
   H.test("CONNECTED cancels the timeout", function()
     boot()
     press()
