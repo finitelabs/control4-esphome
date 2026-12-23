@@ -61,8 +61,7 @@ function LockEntity:discovered(entity)
 end
 
 --- Notify sub-drivers that the ESPHome device has disconnected.
---- @param suspended? boolean The driver dropped the connection itself, at a lapse or to resubscribe the device
---- logs: the device was not lost.
+--- @param suspended? boolean The driver dropped the connection itself: the device was not lost.
 --- @return void
 function LockEntity:disconnected(suspended)
   log:trace("LockEntity:disconnected(%s)", suspended)

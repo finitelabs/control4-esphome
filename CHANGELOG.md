@@ -33,6 +33,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   back one you delete.
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
+- Added the Reconnect action to the ESPHome driver, which connects to the device
+  again at once.
 - Added Show Only in This Room to the ESPHome Climate driver.
 - Added a light connection for each ESPHome switch, so an ESPHome Light can
   control a light that a switch, plug or relay turns on and off, in scenes and
@@ -71,11 +73,23 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   once.
 - Fixed a new ESPHome driver listing its connections in random order in
   Composer. They now follow the device's own order.
+- Fixed an ESPHome SwitchBot still showing connected after its ESPHome device
+  went offline.
+- Fixed Bluetooth devices on the ESPHome Bluetooth Coordinator still showing
+  connected after its last proxy was lost.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
   Control4 showing the remote sensor in use. On a climate with no Remote
   Temperature Service chosen, the setting now turns itself back off.
 - Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
   at all, when it repeats the preset already in force.
+- Fixed the ESPHome Yale driver removing its Door connection, and disconnecting
+  the contact sensor on it, when the lock leaves its door out of one report.
+- Fixed the ESPHome SwitchBot driver disconnecting the keypad buttons on a Bot
+  when its mode is changed in the SwitchBot app.
+- Fixed a relay connected to an ESPHome SwitchBot showing open before the device
+  has reported its state.
+- Fixed Reset Driver on the ESPHome Yale driver leaving the old lock's name,
+  address, signal and last-seen time.
 - Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
   after it was turned on again during it.
 

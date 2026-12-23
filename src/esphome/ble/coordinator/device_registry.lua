@@ -232,6 +232,12 @@ function DeviceRegistry:clear()
   self._advHistory = {}
 end
 
+--- Forget a device's last advertisement, so its next one is passed on even if it is the same.
+--- @param mac string MAC address
+function DeviceRegistry:forgetAdvertisement(mac)
+  self._advHistory[mac] = nil
+end
+
 --- Clear RSSI data for a specific proxy (when proxy disconnects)
 --- @param proxyDeviceId integer The proxy device ID
 function DeviceRegistry:clearProxyRSSI(proxyDeviceId)

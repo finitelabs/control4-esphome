@@ -155,9 +155,6 @@ local SELECTED_BLUETOOTH_DEVICES_PERSIST_KEY = "SelectedBluetoothDevices"
 --- Home Assistant/bleak also defaults to PUBLIC for unknown devices.
 local DEFAULT_ADDRESS_TYPE = BLEAddress.Type.PUBLIC
 
---- The reason a bound device is told when the ESPHome connection closes.
-local DEVICE_GONE = "ESPHome device disconnected"
-
 --- @class AddedDevice
 --- @field name string|nil Device name from advertisement
 --- @field addressType BLEAddressType Address type, defaults to PUBLIC (0) if not set
@@ -865,7 +862,7 @@ function BluetoothProxyCapability:handleCommand(mac, idBinding, strCommand, tPar
     if self._client:isConnected() then
       self:onBindingChanged(idBinding, true)
     else
-      SendToProxy(idBinding, "DISCONNECTED", { mac = mac, reason = DEVICE_GONE }, "NOTIFY")
+      SendToProxy(idBinding, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
     end
     return
   end
@@ -1510,7 +1507,7 @@ function BluetoothProxyCapability:disconnected(_suspend)
   for mac, device in pairs(self._addedDevices) do
     device.services = nil
     if device.bindingId then
-      SendToProxy(device.bindingId, "DISCONNECTED", { mac = mac, reason = DEVICE_GONE }, "NOTIFY")
+      SendToProxy(device.bindingId, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
     end
   end
   if self._coordinatorConnected and self._coordinatorBindingId then

@@ -18,6 +18,7 @@ local supportCode = require("lib.support-code")
 local diagnostics = require("lib.diagnostics")
 --#endif
 local bindings = require("lib.bindings")
+local constants = require("constants")
 local events = require("lib.events")
 local values = require("lib.values")
 
@@ -79,8 +80,8 @@ local function updateStatusProperties()
   local proxyCount = proxyRegistry:getConnectedCount()
   local deviceCount = deviceRegistry:getDeviceCount()
 
-  C4:UpdateProperty("Connected Proxies", tostring(proxyCount))
-  C4:UpdateProperty("Selected Devices", tostring(deviceCount))
+  UpdateProperty("Connected Proxies", tostring(proxyCount))
+  UpdateProperty("Selected Devices", tostring(deviceCount))
 end
 
 --------------------------------------------------------------------------------
@@ -121,6 +122,21 @@ end
 -- Device Binding Management
 --------------------------------------------------------------------------------
 
+--- The devices told that no proxy is left, until one connects again.
+--- @type table<string, boolean>
+local toldNoProxy = {}
+
+--- Tell a device's child driver that no proxy is left to hear the device.
+--- @param mac string MAC address
+--- @param bindingId integer Binding ID
+local function tellNoProxy(mac, bindingId)
+  log:trace("tellNoProxy(%s, %s)", mac, bindingId)
+  toldNoProxy[mac] = true
+  -- Its driver may wait for the next advertisement, which can be the same as the last
+  deviceRegistry:forgetAdvertisement(mac)
+  SendToProxy(bindingId, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
+end
+
 --- Handle child driver binding changes
 --- @param mac string MAC address
 --- @param bindingId integer Binding ID
@@ -135,7 +151,9 @@ local function onDeviceBindingChanged(mac, bindingId, bIsBound)
 
   if bIsBound then
     -- Child driver bound - start forwarding advertisements
-    if device.passive then
+    if proxyRegistry:getConnectedCount() == 0 then
+      tellNoProxy(mac, bindingId)
+    elseif device.passive then
       -- For passive devices, just send CONNECTED_PASSIVE
       SendToProxy(bindingId, "CONNECTED_PASSIVE", {
         name = device.name or "",
@@ -307,6 +325,20 @@ end
 -- Proxy Message Handlers
 --------------------------------------------------------------------------------
 
+--- Tell the child drivers told that no proxy was left that one is back. Only a passive
+--- device hears anything: an active one's driver goes on at its next advertisement.
+local function tellProxyBack()
+  log:trace("tellProxyBack()")
+  local told = toldNoProxy
+  toldNoProxy = {}
+  for mac in pairs(told) do
+    local device = deviceRegistry:getDevice(mac)
+    if device and device.bindingId then
+      onDeviceBindingChanged(mac, device.bindingId, true)
+    end
+  end
+end
+
 --- Handle messages from proxies
 --- @param proxyDeviceId integer Proxy's Control4 device ID
 --- @param strCommand string Command/message name
@@ -319,6 +351,9 @@ local function handleProxyMessage(proxyDeviceId, strCommand, tParams)
   if strCommand == "PROXY_CONNECTED" then
     proxyRegistry:onProxyConnected(proxyDeviceId, tParams)
     updateStatusProperties()
+    if proxyRegistry:getConnectedCount() > 0 then
+      tellProxyBack()
+    end
     -- Send current filter to newly connected proxy
     broadcastAdvertisementFilter()
   elseif strCommand == "PROXY_DISCONNECTED" then
@@ -477,7 +512,18 @@ local function onProxyDisconnected(proxy, unbound)
   presenceTracker:clearProxyRSSI(proxy.deviceId)
 
   -- Cancel any pending GATT operations that were using this proxy
-  for _, mac in ipairs(router:onProxyDisconnected(proxy.deviceId)) do
+  local dropped = router:onProxyDisconnected(proxy.deviceId)
+
+  if proxyRegistry:getConnectedCount() == 0 then
+    for mac, device in pairs(deviceRegistry:getDevices()) do
+      if device.bindingId and not toldNoProxy[mac] then
+        tellNoProxy(mac, device.bindingId)
+      end
+    end
+    return
+  end
+
+  for _, mac in ipairs(dropped) do
     local device = deviceRegistry:getDevice(mac)
     if device and device.bindingId then
       SendToProxy(device.bindingId, "DISCONNECTED", { mac = mac, reason = "Bluetooth proxy disconnected" }, "NOTIFY")

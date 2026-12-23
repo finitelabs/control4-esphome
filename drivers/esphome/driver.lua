@@ -224,8 +224,8 @@ function OPC.Driver_Version(propertyValue)
   C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 end
 
---- Whether the driver dropped the connection itself, at a lapse or to resubscribe the device logs, and has not
---- reconnected. The device was not lost, so sub-drivers are told it is suspended.
+--- Whether the driver dropped the connection itself and has not reconnected. The device was not lost, so
+--- sub-drivers are told it is suspended.
 local suspended = false
 
 --- Drop the connection to end or change the device log subscription, which has no unsubscribe.
@@ -920,6 +920,14 @@ local RESET_PROPERTY_VALUES = {
 function EC.Auto_Setup(params)
   log:trace("EC.Auto_Setup(%s)", params)
   addCompanions()
+end
+
+--- Drop the connection and connect again at once, without waiting out the backoff after a fatal error.
+function EC.Reconnect(params)
+  log:trace("EC.Reconnect(%s)", params)
+  log:print("Reconnecting to the ESPHome device")
+  suspended = suspended or esphome:isConnected()
+  Connect()
 end
 
 function EC.Reset_Driver(params)

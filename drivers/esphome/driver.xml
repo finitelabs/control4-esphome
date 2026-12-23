@@ -267,6 +267,10 @@
         <command>Auto_Setup</command>
       </action>
       <action>
+        <name>Reconnect</name>
+        <command>Reconnect</command>
+      </action>
+      <action>
         <name>Reset Driver</name>
         <command>Reset_Driver</command>
         <params>

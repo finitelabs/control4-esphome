@@ -178,15 +178,17 @@ do
     T.truthy("the proxy reads connected again once it reports back", proxies:isProxyConnected(SCANNER))
   end)
 
-  H.test("a passive device's REFRESH_STATE gets what a bind gives it", function()
-    local sensor = "AA:BB:CC:DD:EE:02"
+  local SENSOR = "AA:BB:CC:DD:EE:02"
+
+  --- A coordinator with a passive sensor selected and no proxy yet.
+  local function sensorSelected()
     H.boot(nil, function()
       for _, name in ipairs({ "presence_tracker", "proxy_registry", "device_registry", "router" }) do
         package.loaded["esphome.ble.coordinator." .. name] = nil
       end
       persist:set("SelectedDevices", {
-        [sensor] = {
-          mac = sensor,
+        [SENSOR] = {
+          mac = SENSOR,
           name = "Hallway Sensor",
           deviceType = "BTHome",
           bindingClass = "ESPHOME_BTHOME",
@@ -195,10 +197,79 @@ do
         },
       })
     end)
-    local binding = bindings:getDynamicBinding("coordinator", "bt_" .. sensor:gsub(":", "")).bindingId
+    H.clearSent()
+    return bindings:getDynamicBinding("coordinator", "bt_" .. SENSOR:gsub(":", "")).bindingId
+  end
+
+  local function proxyLost(proxy)
+    H.rfp(PROXY_BINDING, "PROXY_DISCONNECTED", { proxyId = tostring(proxy) })
+  end
+
+  H.test("a passive device's REFRESH_STATE gets what a bind gives it", function()
+    local binding = sensorSelected()
+    proxyConnected(SCANNER)
     H.clearSent()
     H.rfp(binding, "REFRESH_STATE", {})
     T.eq("the sensor hears CONNECTED_PASSIVE", H.count("CONNECTED_PASSIVE", binding), 1)
+  end)
+
+  H.test("a passive device hears when the last proxy goes, and when one is back", function()
+    local binding = sensorSelected()
+    proxyConnected(SCANNER)
+    proxyConnected(OTHER_SCANNER)
+    H.clearSent()
+    proxyLost(SCANNER)
+    T.eq("nothing while another proxy is up", disconnectedReasons(binding), "")
+    proxyLost(OTHER_SCANNER)
+    T.eq("DISCONNECTED once none is", disconnectedReasons(binding), "ESPHome device disconnected")
+    OBC[PROXY_BINDING](PROXY_BINDING, "ESPHOME_BLUETOOTH", false, OTHER_SCANNER, 1)
+    T.eq("not again when that proxy is unbound", disconnectedReasons(binding), "ESPHome device disconnected")
+
+    proxyConnected(SCANNER)
+    T.eq("CONNECTED_PASSIVE when a proxy is back", H.count("CONNECTED_PASSIVE", binding), 1)
+    proxyConnected(OTHER_SCANNER)
+    T.eq("once", H.count("CONNECTED_PASSIVE", binding), 1)
+  end)
+
+  H.test("unbinding the only proxy tells a passive device too", function()
+    local binding = sensorSelected()
+    proxyConnected(SCANNER)
+    H.clearSent()
+    OBC[PROXY_BINDING](PROXY_BINDING, "ESPHOME_BLUETOOTH", false, SCANNER, 1)
+    T.eq("the sensor hears DISCONNECTED", disconnectedReasons(binding), "ESPHome device disconnected")
+  end)
+
+  H.test("with no proxy, a device that asks or binds hears DISCONNECTED until one connects", function()
+    local binding = sensorSelected()
+    H.rfp(binding, "REFRESH_STATE", {})
+    T.eq("on REFRESH_STATE", disconnectedReasons(binding), "ESPHome device disconnected")
+    H.clearSent()
+    OBC[binding](binding, "ESPHOME_BTHOME", true, 300, 1)
+    T.eq("on a bind", disconnectedReasons(binding), "ESPHome device disconnected")
+    T.eq("and no CONNECTED_PASSIVE", H.count("CONNECTED_PASSIVE", binding), 0)
+    proxyConnected(SCANNER)
+    T.eq("until a proxy connects", H.count("CONNECTED_PASSIVE", binding), 1)
+  end)
+
+  H.test("an active device's next advertisement is passed on after an outage, the same or not", function()
+    local binding = lockConnected()
+    advertise(SCANNER, -60)
+    T.eq("a repeat is not passed on", H.count("BLE_ADVERTISEMENT", binding), 0)
+    proxyLost(SCANNER)
+    proxyLost(OTHER_SCANNER)
+    proxyConnected(SCANNER)
+    advertise(SCANNER, -60)
+    T.eq("the first after the outage is", H.count("BLE_ADVERTISEMENT", binding), 1)
+    advertise(SCANNER, -60)
+    T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
+  end)
+
+  H.test("a lock whose link goes with the last proxy hears it once", function()
+    local binding = lockConnected()
+    proxyLost(OTHER_SCANNER)
+    T.eq("nothing for the proxy it does not use", disconnectedReasons(binding), "")
+    proxyLost(SCANNER)
+    T.eq("one DISCONNECTED", disconnectedReasons(binding), "ESPHome device disconnected")
   end)
 end
 
