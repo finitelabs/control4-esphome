@@ -220,8 +220,8 @@ function OPC.Driver_Version(propertyValue)
   C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 end
 
---- Whether the driver dropped the connection itself, at a lapse or to resubscribe the device logs, and has not
---- reconnected. The device was not lost, so sub-drivers are told it is suspended.
+--- Whether the driver dropped the connection itself and has not reconnected. The device was not lost, so
+--- sub-drivers are told it is suspended.
 local suspended = false
 
 --- Drop the connection to end or change the device log subscription, which has no unsubscribe.
