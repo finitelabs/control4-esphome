@@ -1098,7 +1098,7 @@ local function requestIV()
   local cmd = IV_REQUEST_PREFIX .. string.char(keyIdByte)
   log:debug("IV request command: %d bytes", #cmd)
 
-  SendToProxy(ESPHOME_BINDING, "GATT_WRITE", {
+  SendSecretToProxy(ESPHOME_BINDING, "GATT_WRITE", {
     handle = tostring(txHandle),
     data = C4:Base64Encode(cmd),
     response = "true",
@@ -1367,7 +1367,7 @@ local function sendCommand(cmd, needsEncryption)
     log:debug("Sending plain command: %s", C4:Encode(dataToSend, "HEX"))
   end
 
-  SendToProxy(ESPHOME_BINDING, "GATT_WRITE", {
+  SendSecretToProxy(ESPHOME_BINDING, "GATT_WRITE", {
     handle = tostring(txHandle),
     data = C4:Base64Encode(dataToSend),
     response = "true",

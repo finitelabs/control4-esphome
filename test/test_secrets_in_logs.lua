@@ -237,7 +237,14 @@ H.test("nor does it log the Key ID while it sends an encrypted command", functio
     H.rfp(5001, "GATT_NOTIFY_DATA", { handle = "14", data = iv })
   end)
   C4.Encrypt = realEncrypt
-  T.eq("the IV request and the command go out", H.count("GATT_WRITE", 5001), 2)
+  local writes = 0
+  for _, message in ipairs(H.sent) do
+    if message.command == "GATT_WRITE" then
+      writes = writes + 1
+      T.eq("write " .. writes .. " is not logged", text:find(message.params.data, 1, true), nil)
+    end
+  end
+  T.eq("the IV request and the command go out", writes, 2)
   T.eq("the key ID is not logged", leaks(text, "C9"), false)
 end)
 
