@@ -95,43 +95,43 @@ See the individual sub-driver documentation for device-specific details.
 
 <div style="font-size: small">
 
-| Entity Type         | Supported                     |
-| ------------------- | ----------------------------- |
-| Alarm Control Panel | ❌                            |
-| API Noise           | ✅                            |
-| Binary Sensor       | ✅                            |
-| Bluetooth Proxy     | ✅                            |
-| Button              | ✅                            |
-| Camera              | ❌                            |
-| Climate             | ✅                            |
-| Cover               | ✅                            |
-| Date                | ✅                            |
-| Datetime            | ✅                            |
-| Event               | ✅                            |
-| Fan                 | ✅                            |
-| Light               | ✅                            |
-| Lock                | ✅                            |
-| Media Player        | ❌                            |
-| Number              | ✅                            |
-| Select              | ✅                            |
-| Sensor              | ✅                            |
-| Siren               | ❌                            |
-| Switch              | ✅                            |
-| Text                | ✅                            |
-| Text Sensor         | ✅                            |
-| Time                | ✅                            |
-| Update              | ❌                            |
-| Valve               | ❌                            |
-| Voice Assistant     | ❌[\*](#voice-assistant-note) |
-| Water Heater        | ✅                            |
+| Entity Type         | Supported                          |
+| ------------------- | ---------------------------------- |
+| Alarm Control Panel | ❌                                 |
+| API Noise           | ✅                                 |
+| Binary Sensor       | ✅                                 |
+| Bluetooth Proxy     | ✅                                 |
+| Button              | ✅                                 |
+| Camera              | ❌                                 |
+| Climate             | ✅                                 |
+| Cover               | ✅                                 |
+| Date                | ✅                                 |
+| Datetime            | ✅                                 |
+| Event               | ✅                                 |
+| Fan                 | ✅                                 |
+| Light               | ✅                                 |
+| Lock                | ✅                                 |
+| Media Player        | ❌                                 |
+| Number              | ✅                                 |
+| Select              | ✅                                 |
+| Sensor              | ✅                                 |
+| Siren               | ❌                                 |
+| Switch              | ✅                                 |
+| Text                | ✅                                 |
+| Text Sensor         | ✅                                 |
+| Time                | ✅                                 |
+| Update              | ❌                                 |
+| Valve               | ❌                                 |
+| Voice Assistant     | ❌ ([note](#voice-assistant-note)) |
+| Water Heater        | ✅                                 |
 
 </div>
 
 <a id="voice-assistant-note"></a>
 
-> \* Voice Assistant requires a speech-to-text and intent processing pipeline
-> (e.g. Home Assistant Assist). Control4 does not natively provide voice intent
-> handling, so this entity type is not supported.
+> **Note:** Voice Assistant requires a speech-to-text and intent processing
+> pipeline (e.g. Home Assistant Assist). Control4 does not natively provide
+> voice intent handling, so this entity type is not supported.
 
 # <span style="color:#17BCF2">Installer Setup</span>
 
@@ -186,6 +186,11 @@ See the individual sub-driver documentation for device-specific details.
    driver, and covers other than garage doors, gates and doors can use the
    "ESPHome Blind" driver. In the "Connections" tab, select the "ESPHome" driver
    and bind the entity to the new driver.
+
+1. The driver can't tell what a switch entity turns on and off, so it adds no
+   light for one. To use a switch, plug or relay as a light in Control4, add an
+   "ESPHome Light" driver by hand and bind it to the switch's
+   [`{name} Light`](#switch-light-note) connection.
 
 1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
    driver to that room and bind its `ESPHome Device` connection to this driver's
@@ -545,20 +550,21 @@ offline, or a date or time in another format, goes back to the device's value.
 
 ### Bindings by Entity Type
 
-| Entity Type   | Binding Class                   | Purpose                                                           |
-| ------------- | ------------------------------- | ----------------------------------------------------------------- |
-| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                              |
-| Switch        | `RELAY`                         | Control via Relay proxy                                           |
-| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                        |
-| Cover         | `RELAY`                         | Open/close/stop control relays                                    |
-| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver [\*\*\*](#cover-blind-note)      |
-| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                            |
-| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices             |
-| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver [\*\*](#climate-services-note) |
-| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                    |
-| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                  |
-| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                   |
-| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                |
+| Entity Type   | Binding Class                   | Purpose                                                             |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                                |
+| Switch        | `RELAY`                         | Control via Relay proxy                                             |
+| Switch        | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver ([note](#switch-light-note))       |
+| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                          |
+| Cover         | `RELAY`                         | Open/close/stop control relays                                      |
+| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver ([note](#cover-blind-note))        |
+| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                              |
+| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices               |
+| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver ([note](#climate-services-note)) |
+| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                      |
+| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                    |
+| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
+| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -574,18 +580,23 @@ offline, or a date or time in another format, goes back to the device's value.
 
 <a id="cover-blind-note"></a>
 
-> \*\*\* **Covers as shades:** A cover that is not a garage door, gate or door
-> gets a `{name} Blind` connection for an ESPHome Blind, and one with tilt also
-> gets a `{name} Tilt` connection. Its relays and contacts stay as they are.
+> **Note:** A cover that is not a garage door, gate or door gets a
+> `{name} Blind` connection for an ESPHome Blind, and one with tilt also gets a
+> `{name} Tilt` connection. Its relays and contacts stay as they are.
+
+<a id="switch-light-note"></a>
+
+> **Note:** Each switch has a `{name} Light` connection beside its relay. An
+> ESPHome Light bound to it works in Advanced Lighting Scenes and load groups
+> too, and both connections can be used at once.
 
 <a id="climate-services-note"></a>
 
-> \*\* **Climate remote sensor:** The Climate sub-driver supports using an
-> external Control4 temperature sensor instead of the climate device's built-in
-> sensor. This feature requires the ESPHome device YAML to define user-defined
-> API services (e.g., `set_remote_temperature` and `use_internal_temperature`).
-> See the ESPHome Climate sub-driver documentation for full details and YAML
-> examples.
+> **Note:** The Climate sub-driver supports using an external Control4
+> temperature sensor instead of the climate device's built-in sensor. This
+> feature requires the ESPHome device YAML to define user-defined API services
+> (e.g., `set_remote_temperature` and `use_internal_temperature`). See the
+> ESPHome Climate sub-driver documentation for full details and YAML examples.
 
 ### Bluetooth Proxy Bindings
 
@@ -1151,6 +1162,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
+- Added a light connection for each ESPHome switch, so an ESPHome Light can
+  control a light that a switch, plug or relay turns on and off, in scenes and
+  load groups too.
 
 ### Fixed
 
@@ -1188,6 +1202,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Temperature Service chosen, the setting now turns itself back off.
 - Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
   at all, when it repeats the preset already in force.
+- Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
+  after it was turned on again during it.
 
 ## v20261212 - 2026-12-12
 

@@ -3,8 +3,8 @@
 --- A connection's class names its companion: ESPHOME_LIGHT takes esphome_light.c4z. Each entity and each Bluetooth
 --- device selected on this item whose connection has an ESPHOME_ class gets one, so a new companion driver needs
 --- nothing here when its file is named after its class and its own connection is CONSUMER. An entity ESPHome marks
---- config, diagnostic or disabled by default gets none, nor does a cover whose open, close or stop relay is bound, or a
---- fan with more speeds than a fan driver is built for.
+--- config, diagnostic or disabled by default gets none, nor does a cover whose open, close or stop relay is bound, a
+--- fan with more speeds than a fan driver is built for, or a switch: its light connection is for a light it may not have.
 
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
