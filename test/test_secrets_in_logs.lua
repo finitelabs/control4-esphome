@@ -13,6 +13,7 @@ local T = require("testlib")
 local H = require("ble_driver_harness")
 local deferred = require("deferred")
 local log = require("lib.logging")
+local yale_protocol = require("esphome.ble.yale_protocol")
 local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
 
@@ -144,6 +145,49 @@ H.test("the ESPHome Yale driver never logs its Offline Key or Yale Password", fu
   end)
   T.eq("the offline key is not logged", leaks(text, "00112233445566778899aabbccddeeff"), false)
   T.eq("the password is not logged", leaks(text, "Hunter2Password"), false)
+end)
+
+H.test("the ESPHome Yale driver never logs its half of the session key", function()
+  local encrypt, random = C4.Encrypt, math.random
+  -- Real AES leaves nothing of the plaintext in the encrypted packet, which is logged
+  C4.Encrypt = function(_, _, _, _, data)
+    return (data:gsub(".", function(c)
+      return string.char((c:byte() + 77) % 256)
+    end))
+  end
+  local nextByte = 0xA0
+  math.random = function() -- luacheck: ignore
+    nextByte = nextByte + 1
+    return nextByte
+  end
+  H.boot({
+    ["Offline Key"] = "00112233445566778899aabbccddeeff",
+    ["Log Level"] = "6 - Ultra",
+    ["Log Mode"] = "Print and Log",
+  })
+  local ok, text = pcall(captured, function()
+    H.rfp(5002, "CONNECTED", {
+      name = "Front Door",
+      mac = "AA:BB:CC:DD:EE:FF",
+      services = SerializeSafe({
+        {
+          uuid = H.uuidPairs(yale_protocol.UUID.SERVICE),
+          characteristics = {
+            { uuid = H.uuidPairs(yale_protocol.UUID.WRITE), handle = 20 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.READ), handle = 22 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.SECURE_WRITE), handle = 24 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.SECURE_READ), handle = 26 },
+          },
+        },
+      }),
+    })
+    H.rfp(5002, "GATT_NOTIFY_SUBSCRIBED", { handle = "26", success = "true" })
+  end)
+  C4.Encrypt, math.random = encrypt, random -- luacheck: ignore
+  assert(ok, text)
+  T.eq("the key exchange is sent", H.count("GATT_WRITE", 5002), 1)
+  T.eq("the key bytes are not logged as hex", text:upper():find("A1A2A3A4A5A6A7A8", 1, true), nil)
+  T.eq("or as they are", leaks(text, "\161\162\163\164\165\166\167\168"), false)
 end)
 
 H.use("esphome_bthome")

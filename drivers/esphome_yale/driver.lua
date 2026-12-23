@@ -1393,9 +1393,8 @@ local function startHandshake()
   end
   local packet = table.concat(chars)
 
-  log:info("Handshake plaintext: %s", C4:Encode(packet, "HEX"))
-
-  -- Encrypt with secure session (ECB)
+  -- Encrypt with secure session (ECB). The packet carries half of the session key, so only the
+  -- encrypted form is logged.
   local encrypted = secureSession:encrypt(packet)
 
   log:info("Handshake encrypted: %s", C4:Encode(encrypted, "HEX"))
