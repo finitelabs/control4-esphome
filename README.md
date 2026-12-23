@@ -510,11 +510,12 @@ the matching read-only Device Info properties.
 | Manufacturer | STRING | Manufacturer string reported by ESPHome        |
 | MAC Address  | STRING | ESPHome device MAC address                     |
 
-> **Tip:** Every sub-driver publishes its own `Connected` variable too, tracking
-> the entity it is bound to. Use it in Programming to drive a custom Navigator
-> element, send a notification, or trigger anything else when a device drops
-> off. Thermostats, lights, fans and shades additionally report their connection
-> state to their proxy, so Navigator grays them out on its own.
+> **Tip:** Every sub-driver except ESPHome Navigator publishes its own
+> `Connected` variable too, tracking the entity it is bound to. Use it in
+> Programming to drive a custom Navigator element, send a notification, or
+> trigger anything else when a device drops off. Thermostats, lights, fans and
+> shades additionally report their connection state to their proxy, so Navigator
+> grays them out on its own.
 
 ### Variables by Entity Type
 
@@ -1172,6 +1173,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
+- Fixed an ESPHome event's Last Event variable going blank each time the device
+  reconnects, which also ran any programming on it.
 - Fixed an ESPHome Blind staying shown as moving after it had stopped.
 - Fixed an ESPHome Blind showing the wrong direction, or stopped too soon, after
   a turn or a stop on the way.
