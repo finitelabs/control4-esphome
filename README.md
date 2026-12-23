@@ -1151,6 +1151,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
 - Added Show Only in This Room to the ESPHome Climate driver.
+- Added a light connection for each ESPHome switch, so an ESPHome Light can
+  control a light that a switch, plug or relay turns on and off, in scenes and
+  load groups too.
 
 ### Fixed
 
@@ -1188,8 +1191,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Temperature Service chosen, the setting now turns itself back off.
 - Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
   at all, when it repeats the preset already in force.
-- Fixed the ESPHome Yale driver writing part of the lock's session key to the
-  log each time it connects while Log Mode is on.
+- Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
+  after it was turned on again during it.
 
 ## v20261212 - 2026-12-12
 
