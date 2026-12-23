@@ -72,6 +72,15 @@ do
   sent = {}
   instance:updated(entity, { event_type = "triple_press" })
   T.eq("no binding, no send", table.concat(sent, ","), "")
+
+  T.section("Discovery at a reconnect keeps the last event")
+
+  local values = require("lib.values")
+  instance:discovered(entity)
+  T.eq("Last Event", values:getValue("Touch Last Event").value, "triple_press")
+
+  instance:discovered({ key = 43, ref = "43", name = "Chime", event_types = { "ring" } })
+  T.eq("an entity that sent none starts empty", values:getValue("Chime Last Event").value, "")
 end
 
 -- Tests the Programming events of an ESPHome event entity: the driver declares
