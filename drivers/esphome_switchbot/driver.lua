@@ -757,6 +757,21 @@ end
 -- Dynamic Binding Creation (Relay)
 --------------------------------------------------------------------------------
 
+--- Tell a newly bound relay the state last read, silently, or nothing if none was read.
+--- @param bindingId number The relay binding
+--- @param valueName string The value holding the state, "On" or "Off"
+--- @param default string|nil The state to tell when none was read
+local function tellStoredRelayState(bindingId, valueName, default)
+  log:trace("tellStoredRelayState(%s, %s, %s)", bindingId, valueName, default)
+  local state = Select(values:getValue(valueName), "value")
+  if IsEmpty(state) then
+    state = default
+  end
+  if state then
+    SendToProxy(bindingId, state == "On" and "STATE_CLOSED" or "STATE_OPENED", {}, "NOTIFY")
+  end
+end
+
 --- Get or create channel 1 relay binding (for Switch devices)
 --- @return Binding|nil binding
 local function getOrCreateChannel1Binding()
@@ -779,7 +794,7 @@ local function getOrCreateChannel1Binding()
         _otherBindingId
       )
       if bIsBound then
-        SendToProxy(binding.bindingId, getChannel1State() and "STATE_CLOSED" or "STATE_OPENED", {}, "NOTIFY")
+        tellStoredRelayState(binding.bindingId, "Channel 1 State")
       end
     end
   end
@@ -809,7 +824,7 @@ local function getOrCreateChannel2Binding()
         _otherBindingId
       )
       if bIsBound then
-        SendToProxy(binding.bindingId, getChannel2State() and "STATE_CLOSED" or "STATE_OPENED", {}, "NOTIFY")
+        tellStoredRelayState(binding.bindingId, "Channel 2 State")
       end
     end
   end
@@ -838,7 +853,9 @@ local function getOrCreateBotRelayBinding()
         _otherBindingId
       )
       if bIsBound then
-        SendToProxy(binding.bindingId, getBotState() and "STATE_CLOSED" or "STATE_OPENED", {}, "NOTIFY")
+        -- A Bot in Press mode reports no state: it is open except during a press.
+        local isPressMode = Select(values:getValue("Mode"), "value") == "Press"
+        tellStoredRelayState(binding.bindingId, "State", isPressMode and "Off" or nil)
       end
     end
   end
@@ -1591,36 +1608,47 @@ local function registerBotButtonLinkHandler(binding, action)
   end
 end
 
---- Get or create BUTTON_LINK bindings based on Bot mode.
---- Press mode: single "Press" binding
---- Switch mode: "On", "Off", "Toggle" bindings
+--- The BUTTON_LINK bindings of each Bot mode, in the order they are added.
+--- @type table<string, { action: string, name: string }[]>
+local BOT_MODE_BUTTONS = {
+  Switch = {
+    { action = "on", name = "Turn On" },
+    { action = "off", name = "Turn Off" },
+    { action = "toggle", name = "Toggle" },
+  },
+  Press = {
+    { action = "press", name = "Press" },
+  },
+}
+
+--- Get or create the BUTTON_LINK bindings of the Bot's mode. The other mode's bindings
+--- still work if an earlier mode change kept them.
 --- @param isSwitch boolean Whether the device is in switch mode
 local function getOrCreateBotModeBindings(isSwitch)
   log:trace("getOrCreateBotModeBindings(%s)", isSwitch)
+  for _, button in ipairs(BOT_MODE_BUTTONS[isSwitch and "Switch" or "Press"]) do
+    registerBotButtonLinkHandler(
+      bindings:getOrAddDynamicBinding(BINDINGS_NAMESPACE, button.action, "CONTROL", true, button.name, "BUTTON_LINK"),
+      button.action
+    )
+  end
+  for _, button in ipairs(BOT_MODE_BUTTONS[isSwitch and "Press" or "Switch"]) do
+    registerBotButtonLinkHandler(bindings:getDynamicBinding(BINDINGS_NAMESPACE, button.action), button.action)
+  end
+end
 
-  if isSwitch then
-    -- Switch mode: On, Off, Toggle bindings - remove press binding if exists
-    bindings:deleteBinding(BINDINGS_NAMESPACE, "press")
-
-    local onBinding =
-      bindings:getOrAddDynamicBinding(BINDINGS_NAMESPACE, "on", "CONTROL", true, "Turn On", "BUTTON_LINK")
-    local offBinding =
-      bindings:getOrAddDynamicBinding(BINDINGS_NAMESPACE, "off", "CONTROL", true, "Turn Off", "BUTTON_LINK")
-    local toggleBinding =
-      bindings:getOrAddDynamicBinding(BINDINGS_NAMESPACE, "toggle", "CONTROL", true, "Toggle", "BUTTON_LINK")
-
-    registerBotButtonLinkHandler(onBinding, "on")
-    registerBotButtonLinkHandler(offBinding, "off")
-    registerBotButtonLinkHandler(toggleBinding, "toggle")
-  else
-    -- Press mode: single Press binding - remove switch mode bindings if exist
-    bindings:deleteBinding(BINDINGS_NAMESPACE, "on")
-    bindings:deleteBinding(BINDINGS_NAMESPACE, "off")
-    bindings:deleteBinding(BINDINGS_NAMESPACE, "toggle")
-
-    local pressBinding =
-      bindings:getOrAddDynamicBinding(BINDINGS_NAMESPACE, "press", "CONTROL", true, "Press", "BUTTON_LINK")
-    registerBotButtonLinkHandler(pressBinding, "press")
+--- Remove the BUTTON_LINK bindings of the mode the Bot has left. One with a button connected
+--- stays, since removing it would disconnect that button for good.
+--- @param isSwitch boolean Whether the device is now in switch mode
+local function removeOtherBotModeBindings(isSwitch)
+  log:trace("removeOtherBotModeBindings(%s)", isSwitch)
+  for _, button in ipairs(BOT_MODE_BUTTONS[isSwitch and "Press" or "Switch"]) do
+    local binding = bindings:getDynamicBinding(BINDINGS_NAMESPACE, button.action)
+    if binding and not IsEmpty(C4:GetBoundConsumerDevices(C4:GetDeviceID(), binding.bindingId)) then
+      log:info("Keeping the '%s' connection after the mode change, as it is in use", binding.displayName)
+    else
+      bindings:deleteBinding(BINDINGS_NAMESPACE, button.action)
+    end
   end
 end
 
@@ -1769,7 +1797,12 @@ local function processSwitchBotData(data, rssi)
     if data.isSwitchMode ~= nil then
       local modeChanged = setBotMode(data.isSwitchMode)
       if modeChanged then
+        removeOtherBotModeBindings(data.isSwitchMode)
         getOrCreateBotModeBindings(data.isSwitchMode)
+        -- Press mode reports no state, so an On from Switch mode would stay
+        if not data.isSwitchMode and getBotState() then
+          setBotState(false)
+        end
       end
       table.insert(summaryParts, "Mode: " .. (data.isSwitchMode and "Switch" or "Press"))
       if data.isOn ~= nil then
