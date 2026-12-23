@@ -150,7 +150,7 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current connection status.
+Displays the current status of the driver.
 
 #### Driver Version (read-only)
 
@@ -200,7 +200,7 @@ Leave as `None` if your ESPHome device automatically reverts to its internal
 sensor when remote temperature updates stop (most devices have a configurable
 timeout for this).
 
-#### Remote Temperature Timeout
+#### Remote Temperature Timeout \[ Disabled | 5 Minutes | 10 Minutes | **_30 Minutes_** | 1 Hour | 1.5 Hours | 2 Hours \]
 
 > Only visible once a **Remote Temperature Service** is selected.
 
@@ -211,8 +211,8 @@ when the temperature holds steady, so pick a time longer than how often the
 device reports. Many other sensors report only when the temperature changes, so
 pick a longer time for one that can sit still, or **Disabled** to never time
 out. With **Disabled**, a sensor that goes silent keeps its last reading in use
-until you unbind it or turn off **Use Remote Temperature Sensor**. Default is 30
-minutes.
+until you unbind it or turn off **Use Remote Temperature Sensor**. Default is
+`30 Minutes`.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
