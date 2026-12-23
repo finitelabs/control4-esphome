@@ -139,6 +139,32 @@ do
     T.eq("both turned off", off, { [a.key] = false, [b.key] = false })
   end
 
+  T.section("A newer command ends a pending pulse, from the relay, the light or the State variable")
+  do
+    local entity, relay = newSwitch(906, "Pulse C")
+    local light = bindings:getDynamicBinding(SwitchEntity.TYPE, "light_" .. entity.ref).bindingId
+    local newer = {
+      relay = function()
+        RFP[relay](relay, "CLOSE", {})
+      end,
+      light = function()
+        RFP[light](light, "ENTITY_COMMAND", { body = SerializeSafe({ state = true }) })
+      end,
+      variable = function()
+        OVC["Pulse_C_State"]("1")
+      end,
+    }
+    SwitchEntity:new(client):updated(entity, { state = false })
+    for _, from in ipairs({ "relay", "light", "variable" }) do
+      RFP[relay](relay, "TRIGGER", { TIME = "500" })
+      sent = {}
+      newer[from]()
+      T.eq(from .. ": turned on", sent, { { entity.key, true } })
+      ShimFireTimers()
+      T.eq(from .. ": and left on", sent, { { entity.key, true } })
+    end
+  end
+
   T.section("A cover's trigger relays read open, told once at bind")
   do
     local cover = CoverEntity:new(client)

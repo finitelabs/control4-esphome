@@ -1,3 +1,5 @@
+require("drivers-common-public.global.timer")
+
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
 local values = require("lib.values")
@@ -20,7 +22,7 @@ local LIGHT_KEY_PREFIX = "light_"
 
 --- How long after a light's command its true state is told again. ESPHome answers a switch command only with a
 --- state change, so a switch that ignores one says nothing.
-local LIGHT_CONFIRM_MS = 5000
+local LIGHT_CONFIRM_MS = 5 * ONE_SECOND
 
 --- @class SwitchEntity:Entity
 local SwitchEntity = {
@@ -63,6 +65,13 @@ local function tellLight(entity)
   return true
 end
 
+--- The timer that turns a switch off at the end of a TRIGGER's pulse. Any newer command cancels it.
+--- @param entity table<string, any> The switch entity.
+--- @return string name
+local function pulseTimer(entity)
+  return "FinishPulse_" .. entity.ref
+end
+
 --- Create a new instance of the switch entity.
 --- @param client ESPHomeClient The ESPHome client instance.
 --- @return SwitchEntity entity A new instance of the SwitchEntity entity.
@@ -80,6 +89,7 @@ local function writer(self, entity)
   return function(newValue)
     -- Convert the Control4 value (0/1 string) to a boolean for ESPHome
     local boolValue = toboolean(newValue)
+    CancelTimer(pulseTimer(entity))
     self.client
       :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
         key = entity.key,
@@ -109,6 +119,7 @@ end
 --- @return void
 local function send(self, entity, state, onFailed)
   local command = state and "on" or "off"
+  CancelTimer(pulseTimer(entity))
   self.client
     :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.switch_command, {
       key = entity.key,
@@ -163,7 +174,7 @@ function SwitchEntity:discovered(entity)
 
     send(self, entity, state)
     if pulseTime > 0 then
-      SetTimer("FinishPulse_" .. entity.ref, pulseTime, function()
+      SetTimer(pulseTimer(entity), pulseTime, function()
         log:debug("Turning off %s after pulse time of %dms", ESPHomeClient.describeEntity(entity), pulseTime)
         send(self, entity, false)
       end)
