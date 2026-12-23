@@ -13,6 +13,10 @@ local T = require("testlib")
 local H = require("ble_driver_harness")
 local deferred = require("deferred")
 local log = require("lib.logging")
+local SwitchBot = require("esphome.ble.parsers.switchbot")
+local bindings = require("lib.bindings")
+local persist = require("lib.persist")
+local values = require("lib.values")
 local yale_protocol = require("esphome.ble.yale_protocol")
 local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
@@ -210,6 +214,31 @@ H.test("the ESPHome SwitchBot driver never logs its Encryption Key, Key ID or Sw
   T.eq("the key ID is not logged", leaks(text, "C9"), false)
   T.eq("the key is not logged", leaks(text, "0123456789abcdef0123456789abcdef"), false)
   T.eq("the password is not logged", leaks(text, "Hunter2Password"), false)
+end)
+
+H.test("nor does it log the Key ID while it sends an encrypted command", function()
+  local RELAY = SwitchBot.DEVICE_NAMES[SwitchBot.DeviceTypeCode.RELAY_1]
+  local KEYS = { ["Key ID"] = "C9", ["Encryption Key"] = string.rep("0123456789abcdef", 2) }
+  H.boot(TableMerge(TableMerge({}, ULTRA), KEYS), function()
+    persist:set("TX_HANDLE", 12)
+    persist:set("RX_HANDLE", 14)
+    values:update("Device Type", RELAY, "STRING")
+  end)
+  -- The shim has no AES-128-CTR
+  local realEncrypt = C4.Encrypt
+  function C4:Encrypt(_cipher, _key, _iv, data)
+    return data
+  end
+  local text = captured(function()
+    H.rfp(bindings:getDynamicBinding("SwitchBot", "channel1").bindingId, "ON")
+    H.rfp(5001, "CONNECTED", { name = "Relay", mac = "AA:BB:CC:DD:EE:FF", deviceType = RELAY, services = "{}" })
+    H.rfp(5001, "GATT_NOTIFY_SUBSCRIBED", { handle = "14", success = "true" })
+    local iv = C4:Base64Encode("\1\0\0\0" .. string.rep("\17", 16))
+    H.rfp(5001, "GATT_NOTIFY_DATA", { handle = "14", data = iv })
+  end)
+  C4.Encrypt = realEncrypt
+  T.eq("the IV request and the command go out", H.count("GATT_WRITE", 5001), 2)
+  T.eq("the key ID is not logged", leaks(text, "C9"), false)
 end)
 
 T.finish()

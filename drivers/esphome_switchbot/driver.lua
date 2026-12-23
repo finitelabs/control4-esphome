@@ -1089,14 +1089,14 @@ local function requestIV()
   local keyId = Properties["Key ID"]
   local keyIdByte = tonumber(keyId, 16)
   if not keyIdByte or keyIdByte < 0 or keyIdByte > 255 then
-    log:error("Invalid key ID: %s", keyId or "nil")
+    log:error("Invalid key ID")
     pendingIVRequest = false
     UpdateProperty("Encryption Status", "Error: Invalid Key ID")
     return
   end
 
   local cmd = IV_REQUEST_PREFIX .. string.char(keyIdByte)
-  log:debug("IV request command: %s (%d bytes)", C4:Encode(cmd, "HEX"), #cmd)
+  log:debug("IV request command: %d bytes", #cmd)
 
   SendToProxy(ESPHOME_BINDING, "GATT_WRITE", {
     handle = tostring(txHandle),
@@ -1174,14 +1174,14 @@ local function encryptCommand(cmd)
   local keyId = Properties["Key ID"]
   local keyIdByte = tonumber(keyId, 16)
   if not keyIdByte then
-    log:error("Invalid key ID for encryption: %s", keyId or "nil")
+    log:error("Invalid key ID for encryption")
     return nil
   end
 
   local ivPrefix = encryptionIV:sub(1, 2)
   local packet = cmdHeader .. string.char(keyIdByte) .. ivPrefix .. encryptedPayload
 
-  log:debug("Encrypted command: %s -> %s", C4:Encode(cmd, "HEX"), C4:Encode(packet, "HEX"))
+  log:debug("Encrypted command: %s", C4:Encode(cmd, "HEX"))
 
   return packet
 end
@@ -1361,7 +1361,11 @@ local function sendCommand(cmd, needsEncryption)
 
   awaitingCommandResponse = true
 
-  log:debug("Sending %s command: %s", needsEncryption and "encrypted" or "plain", C4:Encode(dataToSend, "HEX"))
+  if needsEncryption then
+    log:debug("Sending encrypted command: %d bytes", #dataToSend)
+  else
+    log:debug("Sending plain command: %s", C4:Encode(dataToSend, "HEX"))
+  end
 
   SendToProxy(ESPHOME_BINDING, "GATT_WRITE", {
     handle = tostring(txHandle),
