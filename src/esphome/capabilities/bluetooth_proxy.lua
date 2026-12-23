@@ -217,6 +217,8 @@ function BluetoothProxyCapability:new(client)
   return instance
 end
 
+--- Show or hide the Bluetooth proxy properties, those of the mode in use when shown.
+--- @param show number constants.SHOW_PROPERTY or constants.HIDE_PROPERTY.
 function BluetoothProxyCapability:setPropertiesAttribs(show)
   C4:SetPropertyAttribs(self.LABEL_PROPERTY_NAME, show)
   C4:SetPropertyAttribs(self.STATUS_PROPERTY_NAME, show)
@@ -604,11 +606,7 @@ function BluetoothProxyCapability:_updateStatusProperty()
   -- Build MAC filter text if coordinator is connected
   if self._coordinatorConnected then
     if self._advertisementFilter then
-      local count = 0
-      for _ in pairs(self._advertisementFilter) do
-        count = count + 1
-      end
-      table.insert(parts, string.format("MAC Filter: %d device(s)", count))
+      table.insert(parts, string.format("MAC Filter: %d device(s)", TableLength(self._advertisementFilter)))
     else
       table.insert(parts, "MAC Filter: none")
     end

@@ -189,6 +189,7 @@ local CONTACT_BINDINGS = {
 
 --- SwitchBot Cloud API configuration
 local SWITCHBOT_API = {
+  -- Identifies the SwitchBot app, the same for everyone; not a secret.
   CLIENT_ID = "5nnwmhmsa9xxskm14hd85lm9bm",
   BASE_URL = "api.switchbot.net",
   LOGIN_PATH = "/account/api/v1/user/login",
@@ -1220,7 +1221,7 @@ end
 --- @param keyId string 2-character hex key ID
 --- @return boolean valid
 local function validateKeyId(keyId)
-  log:trace("validateKeyId(%s)", keyId)
+  log:trace("validateKeyId(%s)", not IsEmpty(keyId) and "****" or "")
   if not keyId or keyId == "" then
     return false
   end
@@ -1241,7 +1242,7 @@ local function validateKeyId(keyId)
     return false
   end
 
-  log:info("Key ID validated: %s", keyId)
+  log:info("Key ID validated")
   encryptionIV = nil
 
   return true
@@ -2257,7 +2258,7 @@ local function fetchEncryptionKeys()
       end
       --- @cast keyId -nil
       --- @cast encKey -nil
-      log:info("SwitchBot keys retrieved: keyId=%s", keyId)
+      log:info("SwitchBot keys retrieved")
 
       -- Clear existing keys
       UpdateProperty("Key ID", "")

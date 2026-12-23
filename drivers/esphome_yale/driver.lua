@@ -89,6 +89,7 @@ local GATT_WRITE_COOLDOWN_MS = 250
 --- August Cloud API
 local AUGUST_API = {
   BASE_URL = "https://api-production.august.com",
+  -- Identifies the vendor's app, the same for everyone; not a secret.
   API_KEY = "7cab4bbd-2693-4fc1-b99b-dec0fb20f9d4",
   HEADERS = {
     ["Content-Type"] = "application/json",
@@ -1076,8 +1077,12 @@ local function loadedKey(lockInfo)
   return nil, "No offline key found for this lock"
 end
 
+--- @class YaleKeys
+--- @field offlineKey string The offline key, as hex.
+--- @field keySlot string The key slot.
+
 --- Set the Offline Key and Key Slot properties.
---- @param keys table { offlineKey: string, keySlot: string }
+--- @param keys YaleKeys
 --- @return boolean changed Whether either differed from what was set
 local function applyKeys(keys)
   local changed = keys.offlineKey:lower() ~= tostring(Properties["Offline Key"] or ""):lower()

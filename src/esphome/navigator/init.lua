@@ -3125,7 +3125,6 @@ function Navigator:eventPage(thermostat)
   if thermostat == nil or draft == nil or draft.thermostat ~= thermostat or not self:hasThermostat(thermostat) then
     return nil
   end
-  local info = Comfort.read(thermostat)
   local clock24 = clock24()
   local rows = {}
   if draft.slot ~= nil then

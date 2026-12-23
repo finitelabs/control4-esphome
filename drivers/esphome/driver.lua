@@ -1,3 +1,7 @@
+--- ESPHome Driver
+--- Owns the connection to one ESPHome device and offers a connection for each of its
+--- entities and Bluetooth devices, which the companion drivers connect to.
+
 --#ifndef DRIVERCENTRAL
 DRIVER_GITHUB_REPO = "finitelabs/control4-esphome"
 --#endif
@@ -520,7 +524,7 @@ function Connect()
       updateStatus("Not configured", false)
       suspended = false
       disconnectAndNotify()
-      CancelTimer("heartbeat")
+      CancelTimer("Heartbeat")
       return
     end
 
@@ -581,7 +585,7 @@ function Connect()
     end
   end
   -- Perform the initial refresh then schedule it on a repeating timer
-  SetTimer("heartbeat", 10 * ONE_SECOND, heartbeat, true)
+  SetTimer("Heartbeat", 10 * ONE_SECOND, heartbeat, true)
   heartbeat()
 end
 

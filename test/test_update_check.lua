@@ -120,7 +120,7 @@ end
 local function run(seconds)
   for _ = 1, seconds / 10 do
     now = now + 10
-    for _, name in ipairs({ "heartbeat", "UpdateCheck" }) do
+    for _, name in ipairs({ "Heartbeat", "UpdateCheck" }) do
       local handle = Timer[name]
       if handle and now - armedAt[name] >= delays[name] / 1000 then
         armedAt[name] = now

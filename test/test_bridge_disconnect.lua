@@ -2,6 +2,11 @@
 --- true->false edge in its heartbeat. A reconfiguration through Connect() must
 --- not reset that edge, or the children keep reporting a device the bridge has
 --- lost.
+---
+--- Run from the driver root:
+---   make test
+--- or:
+---   ./test/run_test.sh test_bridge_disconnect.lua
 
 local T = require("testlib")
 
@@ -332,7 +337,7 @@ T.section("Resubscribing the device logs tells the children the device is suspen
 do
   -- Each drops the connection, as the log subscription has no unsubscribe, and the heartbeat reconnects.
   local function beat()
-    TimerFunctions[Timer.heartbeat](Timer.heartbeat, 0)
+    TimerFunctions[Timer.Heartbeat](Timer.Heartbeat, 0)
   end
   local function subscribed()
     local sent, state = loadBridge(false)
