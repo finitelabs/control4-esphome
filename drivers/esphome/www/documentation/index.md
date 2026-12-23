@@ -1213,9 +1213,8 @@ Exceeding these limits may cause:
 - "Allocation failed" errors for active connections
 - Delayed or failed commands to active devices
 
-> **Warning:** If you see "Too many BLE events to process" in the logs, the
-> proxy is overwhelmed. Reduce the number of tracked devices or add another
-> proxy.
+> ⚠️ If you see "Too many BLE events to process" in the logs, the proxy is
+> overwhelmed. Reduce the number of tracked devices or add another proxy.
 
 ### Busy BLE Environments
 

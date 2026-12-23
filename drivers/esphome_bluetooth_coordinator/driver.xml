@@ -189,7 +189,7 @@
         <minimum>-100</minimum>
         <maximum>-40</maximum>
         <default>-100</default>
-        <description>Minimum signal strength to assign a device to a room. -100 disables threshold (any signal assigns room). Devices with weaker signals are "home" but not in any room.</description>
+        <description>Weakest signal that places a device in a room; -100 takes any signal.</description>
       </property>
     </properties>
     <commands/>

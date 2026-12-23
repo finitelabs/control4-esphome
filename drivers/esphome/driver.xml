@@ -186,7 +186,7 @@
       <property>
         <name>Select Bluetooth Devices</name>
         <type>DYNAMIC_LIST</type>
-        <description>Select "Refresh List" to scan, then pick a device to add its connection.</description>
+        <description>Select 'Refresh List' to scan, then pick a device to add its connection.</description>
       </property>
       <property>
         <name>Bluetooth Scan Duration</name>
@@ -204,7 +204,7 @@
         </items>
         <multiselect>false</multiselect>
         <default></default>
-        <description>Room where this Bluetooth proxy is located (for presence tracking with Bluetooth Coordinator)</description>
+        <description>The room this Bluetooth proxy is in, for the coordinator's presence tracking.</description>
       </property>
       <property>
         <name>Minimum Room RSSI Override (dBm)</name>
@@ -217,7 +217,7 @@
       <property>
         <name>Restart Bluetooth Proxy When Stuck</name>
         <type>DYNAMIC_LIST</type>
-        <description>The device's Restart button, pressed when the proxy gets stuck. Off only reports it.</description>
+        <description>The device's Restart button, pressed when the proxy gets stuck. 'Off' only reports it.</description>
       </property>
       <property>
         <name>Device Info</name>
