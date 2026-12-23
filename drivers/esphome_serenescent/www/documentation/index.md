@@ -213,19 +213,17 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current driver state. Common values:
+Displays the current status of the driver.
 
-- `Initializing` - Driver is starting up
-- `Disconnected` - Not bound, or no advertisement received since the driver
-  started or was reset
-- `Waiting for data` - Bound, waiting for the first advertisement
-- `Connecting` - A connection has been requested
-- `Connected` - Connected and exchanging commands or status
-- `Listening (next poll in Nm)` - Waiting for the next poll
-- `Connection failed: <reason>`, `Connection timed out`,
-  `No response from device`, `Disconnected: <reason>` or `Error: <message>` -
-  The last cycle failed and its commands were dropped; the next poll reads the
-  status again
+| Status                                                                                                                           | Meaning                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Initializing`                                                                                                                   | The driver is starting up.                                                                 |
+| `Disconnected`                                                                                                                   | Not bound, or no advertisement received since the driver started or was reset.             |
+| `Waiting for data`                                                                                                               | Bound, waiting for the first advertisement.                                                |
+| `Connecting`                                                                                                                     | A connection has been requested.                                                           |
+| `Connected`                                                                                                                      | Connected and exchanging commands or status.                                               |
+| `Listening (next poll in Nm)`                                                                                                    | Waiting for the next poll.                                                                 |
+| `Connection failed: <reason>`, `Connection timed out`, `No response from device`, `Disconnected: <reason>` or `Error: <message>` | The last cycle failed and its commands were dropped. The next poll reads the status again. |
 
 #### Driver Version (read-only)
 

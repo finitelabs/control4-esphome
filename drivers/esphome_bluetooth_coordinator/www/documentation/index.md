@@ -198,10 +198,8 @@ instance per physical device.
 
 ### Step 2: Add the Bluetooth Coordinator
 
-1. Use the "Search" tab to find "ESPHome Bluetooth Coordinator" and add it to
-   your project
-1. You only need **one** Coordinator instance regardless of how many proxies you
-   have
+Add the Coordinator as in [Driver Installation](#driver-installation). You only
+need **one**, regardless of how many proxies you have.
 
 ### Step 3: Connect ESPHome Drivers to the Coordinator
 
@@ -264,16 +262,15 @@ If you want room-level presence tracking:
 
 #### Cloud Status (read-only)
 
-Displays the current DriverCentral cloud connection and license status. Without
-an active license the ESPHome devices disconnect, so presence devices stay as
-they were, with no Away or room events. Once a license is active, each gets a
-whole **Away Timeout** to be heard again.
+Displays the DriverCentral cloud license status. Without an active license the
+ESPHome devices disconnect, so presence devices stay as they were, with no Away
+or room events. Once a license is active, each gets a whole **Away Timeout** to
+be heard again.
 
 #### Automatic Updates \[ Off | **_On_** \]
 
-When enabled, the driver will automatically update to the latest version when
-available. Changing it on any ESPHome driver or sub-driver changes it on all of
-them. Default is `On`.
+Enables or disables automatic driver updates via DriverCentral. Changing it on
+any ESPHome driver or sub-driver changes it on all of them.
 
 <!-- #endif -->
 
@@ -281,7 +278,7 @@ them. Default is `On`.
 
 #### Driver Status (read-only)
 
-Displays the current status of the coordinator.
+Displays the current status of the driver.
 
 #### Driver Version (read-only)
 
@@ -379,25 +376,34 @@ device can be tracked, including:
 
 Controls how quickly the RSSI tracking responds to signal changes.
 
-- **Lower values (0.1)** - Smoother, slower response; better for stable tracking
-- **Higher values (0.5)** - Faster response; may cause more room "flapping"
+- **Lower values (0.1-0.2)** - Smoother, slower response that ignores brief
+  signal spikes; better for most homes. Decrease it if presence flaps between
+  rooms while the device is still.
+- **Higher values (0.3-0.5)** - Faster response; may cause flapping where
+  signals reflect. Increase it if room changes feel delayed.
 
 #### Room Change Hysteresis (dBm) \[ 3 - 15, default: **_6_** \]
 
 The signal improvement (in dBm) required before changing rooms. This prevents
-bouncing between rooms when a device is near a boundary. A room whose proxies
-have not heard the device for 30 seconds no longer holds it, so the room with
-the strongest signal is taken after the dwell time.
+bouncing between rooms when a device is near a boundary. With the default of 6,
+a device whose room hears it at -60 dBm changes rooms only when another room
+hears it at -54 dBm or better. A room whose proxies have not heard the device
+for 30 seconds no longer holds it, so the room with the strongest signal is
+taken after the dwell time.
 
-- **Higher values** - More stable, slower transitions
-- **Lower values** - Faster transitions, may cause flapping
+- **Lower values (3-5)** - Faster transitions, may cause flapping. Decrease it
+  if room changes don't register even when moving across the home.
+- **Higher values (8-15)** - More stable, slower transitions. Increase it if a
+  device flaps between adjacent rooms, especially near doorways.
 
 #### Room Change Dwell Time (seconds) \[ 2 - 30, default: **_5_** \]
 
 How long a new room must have the best signal before committing to the change.
 
-- **Higher values** - More stable, ignores brief signal spikes
-- **Lower values** - Faster room changes
+- **Lower values (2-5)** - Faster room changes; may cause brief wrong ones.
+  Decrease it if entering a room takes too long to register.
+- **Higher values (10-30)** - More stable; ignores brief signal spikes and quick
+  pass-throughs. Increase it if spikes cause wrong room changes.
 
 #### Away Timeout (seconds) \[ 30 - 600, default: **_120_** \]
 
@@ -691,51 +697,11 @@ a monitored room.
 
 ## Understanding the Anti-Flapping Settings
 
-The presence tracking settings work together to prevent false room changes.
-Here's how to tune them for your environment:
-
-### RSSI Smoothing Factor (0.1 - 0.5)
-
-Controls how quickly the system responds to signal changes.
-
-- **Lower values (0.1-0.2)** - Smoother, more stable; ignores brief signal
-  spikes; better for most homes
-- **Higher values (0.3-0.5)** - Faster response; may cause flapping in
-  environments with signal reflections
-
-**When to increase:** If room changes feel sluggish or delayed.
-
-**When to decrease:** If presence flaps between rooms when you're stationary.
-
-### Room Change Hysteresis (3 - 15 dBm)
-
-The signal improvement required before changing rooms. For example, if
-hysteresis is 6 dBm and the current room shows -60 dBm, the new room must show
-at least -54 dBm before a transition is considered. A room whose proxies have
-not heard the device for 30 seconds no longer holds it, so the room with the
-strongest signal is taken after the dwell time.
-
-- **Lower values (3-5)** - More sensitive; faster room transitions
-- **Higher values (8-15)** - More stable; requires definitive signal difference
-
-**When to increase:** Flapping between adjacent rooms, especially near doorways.
-
-**When to decrease:** Room changes don't register even when moving
-significantly.
-
-### Room Change Dwell Time (2 - 30 seconds)
-
-How long the new room must have the best signal before committing to the change.
-
-- **Lower values (2-5)** - Faster room detection; may cause brief incorrect
-  states
-- **Higher values (10-30)** - Very stable; won't register quick pass-throughs
-
-**When to increase:** Brief signal spikes cause incorrect room changes.
-
-**When to decrease:** Entering a room takes too long to register.
-
-### Recommended Starting Points
+[RSSI Smoothing Factor](#rssi-smoothing-factor--01---05-default-02-),
+[Room Change Hysteresis](#room-change-hysteresis-dbm--3---15-default-6-) and
+[Room Change Dwell Time](#room-change-dwell-time-seconds--2---30-default-5-)
+work together to prevent false room changes. Each property's entry says when to
+raise or lower it. These are good starting points:
 
 | Environment          | Smoothing | Hysteresis | Dwell Time |
 | -------------------- | --------- | ---------- | ---------- |

@@ -269,18 +269,19 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current driver state. Common values:
+Displays the current status of the driver.
 
-- `Initializing` - Driver is starting up
-- `Waiting for data` - Driver is up, waiting for the first BLE advertisement
-- `Disconnected` - Not receiving BLE advertisements
-- `Listening` - Receiving advertisements, not connected
-- `Listening (next poll in Ns)` - Poll mode, waiting for next cycle
-- `Connected` - Active BLE session (Persistent mode or mid-query)
-- `Reconnecting (N/5)` - Persistent mode auto-reconnect with attempt count
-- `Listening (reconnect failed)` - Persistent mode retries ran out; the next
-  advertisement at least five minutes later starts a fresh round
-- `Error: <message>` - Configuration or connection error
+| Status                         | Meaning                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `Initializing`                 | The driver is starting up.                                                                                    |
+| `Waiting for data`             | Waiting for the first BLE advertisement from the lock.                                                        |
+| `Disconnected`                 | Not receiving BLE advertisements. Check that the lock is in range of the Bluetooth proxy.                     |
+| `Listening`                    | Receiving advertisements, not connected.                                                                      |
+| `Listening (next poll in Ns)`  | Poll mode, waiting for the next poll.                                                                         |
+| `Connected`                    | Connected to the lock, in Persistent mode or during a poll.                                                   |
+| `Reconnecting (N/5)`           | Persistent mode is reconnecting, with the attempt count.                                                      |
+| `Listening (reconnect failed)` | Persistent mode ran out of attempts. The next advertisement at least five minutes later starts a fresh round. |
+| `Error: <message>`             | A configuration or connection error. See [Troubleshooting](#troubleshooting).                                 |
 
 #### Driver Version (read-only)
 
@@ -594,10 +595,6 @@ are only created when the lock has DoorSense hardware configured. Not all
 Yale/August lock models include DoorSense. If your lock has DoorSense hardware
 but Door Status is not appearing, verify that DoorSense is calibrated in the
 Yale Access app first.
-
-**Key stops working after using the Yale app** The Yale/August cloud may rotate
-the offline key when the lock is operated from a mobile device. If this happens,
-re-run the **Verify and Fetch Keys** action to retrieve the updated key.
 
 <!-- #ifdef DRIVERCENTRAL -->
 

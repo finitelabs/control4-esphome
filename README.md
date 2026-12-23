@@ -505,11 +505,12 @@ the matching read-only Device Info properties.
 | Manufacturer | STRING | Manufacturer string reported by ESPHome        |
 | MAC Address  | STRING | ESPHome device MAC address                     |
 
-> **Tip:** Every sub-driver publishes its own `Connected` variable too, tracking
-> the entity it is bound to. Use it in Programming to drive a custom Navigator
-> element, send a notification, or trigger anything else when a device drops
-> off. Thermostats, lights, fans and shades additionally report their connection
-> state to their proxy, so Navigator grays them out on its own.
+> **Tip:** Every sub-driver except ESPHome Navigator publishes its own
+> `Connected` variable too, tracking the entity it is bound to. Use it in
+> Programming to drive a custom Navigator element, send a notification, or
+> trigger anything else when a device drops off. Thermostats, lights, fans and
+> shades additionally report their connection state to their proxy, so Navigator
+> grays them out on its own.
 
 ### Variables by Entity Type
 
