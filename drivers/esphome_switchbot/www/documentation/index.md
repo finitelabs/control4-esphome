@@ -331,12 +331,12 @@ relevant to the connected device will be shown.
 
 #### Water Leak Detector
 
-| Property      | Description        |
-| ------------- | ------------------ |
-| Leak Detected | Leak state         |
-| Tamper        | Tamper state       |
-| Battery       | Battery level (%)  |
-| Battery Low   | Low battery status |
+| Property      | Description           |
+| ------------- | --------------------- |
+| Leak Detected | Leak state            |
+| Tamper        | Tamper state (Yes/No) |
+| Battery       | Battery level (%)     |
+| Battery Low   | Low battery status    |
 
 ## Driver Actions
 
@@ -506,7 +506,7 @@ The following variables are available for programming (varies by device type):
 | Light Level   | STRING | Motion/Presence | Ambient light level                |
 | Contact       | STRING | Contact Sensor  | Contact state (Open/Closed)        |
 | Leak Detected | STRING | Water Leak      | Leak state (LEAK DETECTED/No Leak) |
-| Tamper        | STRING | Water Leak      | Tamper state                       |
+| Tamper        | STRING | Water Leak      | Tamper state (Yes/No)              |
 
 ## Connections
 

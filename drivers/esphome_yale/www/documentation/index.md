@@ -271,17 +271,18 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 Displays the current status of the driver.
 
-| Status                         | Meaning                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `Initializing`                 | The driver is starting up.                                                                                    |
-| `Waiting for data`             | Waiting for the first BLE advertisement from the lock.                                                        |
-| `Disconnected`                 | Not receiving BLE advertisements. Check that the lock is in range of the Bluetooth proxy.                     |
-| `Listening`                    | Receiving advertisements, not connected.                                                                      |
-| `Listening (next poll in Ns)`  | Poll mode, waiting for the next poll.                                                                         |
-| `Connected`                    | Connected to the lock, in Persistent mode or during a poll.                                                   |
-| `Reconnecting (N/5)`           | Persistent mode is reconnecting, with the attempt count.                                                      |
-| `Listening (reconnect failed)` | Persistent mode ran out of attempts. The next advertisement at least five minutes later starts a fresh round. |
-| `Error: <message>`             | A configuration or connection error. See [Troubleshooting](#troubleshooting).                                 |
+| Status                            | Meaning                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Initializing`                    | The driver is starting up.                                                                                    |
+| `Waiting for data`                | Waiting for the first BLE advertisement from the lock.                                                        |
+| `Disconnected`                    | Not receiving BLE advertisements. Check that the lock is in range of the Bluetooth proxy.                     |
+| `Listening`                       | Receiving advertisements, not connected.                                                                      |
+| `Listening (next poll in Ns)`     | Poll mode, waiting for the next poll.                                                                         |
+| `Connected`                       | Connected to the lock, in Persistent mode or during a poll.                                                   |
+| `Reconnecting (N/5)`              | Persistent mode is reconnecting, with the attempt count.                                                      |
+| `Listening (reconnect failed)`    | Persistent mode ran out of attempts. The next advertisement at least five minutes later starts a fresh round. |
+| `Bluetooth proxy needs a restart` | The proxy is stuck and can't connect to the lock. Press the ESP32's Restart button or power cycle it.         |
+| `Error: <message>`                | A configuration or connection error. See [Troubleshooting](#troubleshooting).                                 |
 
 #### Driver Version (read-only)
 
