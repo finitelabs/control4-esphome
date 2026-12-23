@@ -66,6 +66,7 @@ local ASPECT_NOTIFY = {
 --- @field profile ThermostatCaps
 --- @field told table<string, string> Each notify's params as last told, serialized.
 --- @field connected boolean|nil What CONNECTION last told.
+--- @field presetRefilled boolean|nil The preset was told again since the load.
 local ThermostatProxy = {}
 ThermostatProxy.__index = ThermostatProxy
 
@@ -309,6 +310,12 @@ function ThermostatProxy:sync(view, force)
   -- connection, and only after a temperature is told, or it would write a made-up one.
   if view.online and self.told.TEMPERATURE_CHANGED then
     self:_tell("FORCE_INFO", {})
+  end
+  -- The update blanks the preset variable too, which FORCE_INFO leaves blank and the same name again does not fill.
+  if view.online and not self.presetRefilled and view.preset ~= nil and view.preset ~= "" then
+    self.presetRefilled = true
+    self:_tell("PRESET_CHANGED", { NAME = "" }, true)
+    self:_tell("PRESET_CHANGED", { NAME = view.preset }, true)
   end
   if view.online and self.connected ~= true then
     self:_connection(true)

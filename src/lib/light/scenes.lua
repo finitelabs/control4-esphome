@@ -224,7 +224,11 @@ function Scenes:_apply()
   self:_arm(ms)
   -- A step's own command replaces a scene ramp still running.
   self.ramping = false
-  return stepIntent(step)
+  local intent = stepIntent(step)
+  if intent then
+    intent.step = run.id .. ":" .. run.idx
+  end
+  return intent
 end
 
 --- End the run: no later step moves the light. A step's ramp in flight is Motion's and runs on.

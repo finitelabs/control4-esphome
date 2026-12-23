@@ -434,9 +434,10 @@ api:
 Service requirements:
 
 - **Remote temperature service** (required): Must accept a `float` parameter
-  named `temperature` (in Celsius). The driver calls this each time a new
-  reading arrives from the bound Control4 sensor, and again every minute while
-  the sensor is in use, since most devices drop a remote reading that is not
+  named `temperature` (in Celsius). The driver calls this when the bound
+  Control4 sensor's reading moves by 0.25 °C or more, or by less once the
+  reading in use is five minutes old. It calls it again every minute while the
+  sensor is in use, since most devices drop a remote reading that is not
   refreshed. If the sensor sends no new reading within the **Remote Temperature
   Timeout**, the driver stops, calls the **Internal Temperature Service** (if
   configured) and shows the device's own reading until the sensor reports again.

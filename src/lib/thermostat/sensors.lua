@@ -15,9 +15,14 @@ require("lib.utils")
 --- The persist keys of the remote reading, { celsius, at = os.time() }, and of the proxy's choice.
 local KEY_READING, KEY_IN_USE = "RemoteReading", "RemoteSensorInUse"
 
+-- A reading this close to the one in force replaces it only once that one is this old, so a sensor that wavers by a
+-- tenth of a degree is told and saved a few times an hour rather than at each report. It keeps the sensor fresh.
+local STEADY_C, STEADY_S = 0.25, 300
+
 --- @class ThermostatRemoteReading
 --- @field celsius number
---- @field at integer os.time() of the reading.
+--- @field at integer os.time() of the latest reading.
+--- @field since integer os.time() this one came into force.
 
 --- @class ThermostatSensors
 --- @field profile ThermostatCaps
@@ -38,7 +43,7 @@ function Sensors.new(profile, onChange)
     self.inUse = persist:get(KEY_IN_USE, false) == true
     local r = persist:get(KEY_READING)
     if type(r) == "table" and Scale.finite(r.celsius) and type(r.at) == "number" then
-      self.reading = { celsius = r.celsius, at = r.at }
+      self.reading = { celsius = r.celsius, at = r.at, since = r.at }
     end
   end
   return self
@@ -146,10 +151,15 @@ function Sensors:read(celsius)
   if celsius == nil then
     self.reading = nil
     persist:delete(KEY_READING)
-  else
-    self.reading = { celsius = celsius, at = os.time() }
-    persist:set(KEY_READING, self.reading)
+    return
   end
+  local now, r = os.time(), self.reading
+  if r and math.abs(celsius - r.celsius) < STEADY_C and now - r.since < STEADY_S then
+    r.at = now
+    return
+  end
+  self.reading = { celsius = celsius, at = now, since = now }
+  persist:set(KEY_READING, { celsius = celsius, at = now })
 end
 
 --- The remote command the device should be sent now, or nil when it was sent already. Each connection sends
