@@ -151,6 +151,10 @@ Types.API = 2
 --- @field from LightFrom
 --- @field colorUnchosen boolean The color only follows an on mode (Previous On's, the proxy's follow-up of it,
 ---   Dim-To-Warm's). A device that shows its own list of colors keeps them.
+--- @field step string|nil On the commands an Advanced Lighting Scene's step sends: "<scene id>:<step>", the same on
+---   every run of an unchanged scene. A device that stores scenes may keep what a step sent and play it back
+---   itself when a later run sends the same. Nil on every other command, and on a "walk" device's timed steps:
+---   only a step's first command through the library carries it there.
 
 --- What send returns when the device rests where the command did not say, by its own doing: a favorite that
 --- sets its own volume, or a stop the adapter held where its own wire fade had got to. Never for rounding.
@@ -311,6 +315,7 @@ Types.API = 2
 --- @field presetOrigin integer|nil The preset's origin, told with its id.
 --- @field source LightSource Light skips the cancel of the part it came from.
 --- @field ramp boolean|nil A hold or a scene ramp, which sets Toggle's next hold direction.
+--- @field step string|nil A scene step's key, as LightCommand's.
 
 --- OnColor.choose's answer for an intent that lights the light, or for the proxy's follow-up of one.
 --- @class LightOnChoice

@@ -58,6 +58,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   light turns on and off.
 - Fixed an ESPHome thermostat's HVAC_STATE variable going blank after a driver
   update until the state next changed.
+- Fixed an ESPHome thermostat's preset variable going blank after a driver
+  update until the preset next changed.
+- Fixed an ESPHome thermostat updating at every report from a remote sensor that
+  wavers by a tenth of a degree. A change under 0.25 °C from the reading in use
+  now waits until that reading is five minutes old, and a bigger one shows at
+  once.
 - Fixed a new ESPHome driver listing its connections in random order in
   Composer. They now follow the device's own order.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving

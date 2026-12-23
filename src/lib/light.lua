@@ -493,7 +493,13 @@ function Light:_move(intent, decided)
   if dimToWarm ~= nil then
     self.settings:setDimToWarm(dimToWarm)
   end
-  return self.motion:command(intent, choice, self.settings:forMotion())
+  local cmds = self.motion:command(intent, choice, self.settings:forMotion())
+  if intent.step then
+    for _, cmd in ipairs(cmds) do
+      cmd.step = intent.step
+    end
+  end
+  return cmds
 end
 
 --- What OnColor.choose reads: plain values from the parts that hold them.
