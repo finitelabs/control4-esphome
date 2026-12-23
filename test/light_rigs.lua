@@ -1,11 +1,14 @@
 --- The esphome_light conformance rigs: the driver as it ships, behind a fake of the ESPHome connection
---- alone. Each rig is one family of ESPHome light, named by the color modes its entity lists. The fake
+--- alone. Each rig is one family of ESPHome light, named by the color modes its entity lists, or a switch. The fake
 --- answers every command with a report of the values it now heads to, as ESPHome does, and runs each
 --- transition over its length with ESPHome's easing.
 
 local Rig = require("light_rig")
 local Color = require("lib.light.color")
 local ColorMode = require("esphome.proto_schema").Enum.ColorMode
+local SwitchEntity = require("esphome.entities.switch")
+local bindings = require("lib.bindings")
+local deferred = require("deferred")
 
 local ROOT = (debug.getinfo(1, "S").source:match("^@(.*)/") or ".") .. "/.."
 local ESPHOME = 5002
@@ -234,6 +237,85 @@ local function rig(name, modes, mireds, rest, start)
   return r
 end
 
+--- The rig for a switch as a light: the driver behind the ESPHome driver's switch entity, whose fake switch
+--- reports each change of its state alone.
+local function switchRig(name)
+  local r = { name = name }
+  function r.load(h, state)
+    local entity = { key = 1, ref = "relay", name = "Relay" }
+    local on, connected = Select(state, "on") == true, true
+    local switch, lightId
+
+    local function report()
+      if connected then
+        switch:updated(entity, { state = on })
+      end
+    end
+    local function turn(to)
+      if on ~= to then
+        on = to
+        h.clock.at(ANSWER_MS, report)
+      end
+    end
+
+    switch = SwitchEntity:new({
+      callServiceMethod = function(_, _, body)
+        if not connected then
+          return deferred.new():reject("not connected")
+        end
+        turn(body.state)
+        return deferred.new():resolve(nil)
+      end,
+    })
+    function RefreshStatus() end
+    function RefreshState()
+      h.clock.at(ANSWER_MS, report)
+    end
+    SwitchEntity.clearNotifiedState()
+    switch:discovered(entity)
+    lightId = bindings:getDynamicBinding(SwitchEntity.TYPE, "light_" .. entity.ref).bindingId
+
+    local prior = C4.SendToProxy
+    C4.SendToProxy = function(self, id, cmd, params, ...)
+      if tonumber(id) == ESPHOME then
+        return RFP[lightId](lightId, cmd, params)
+      elseif id == lightId then
+        return ReceivedFromProxy(ESPHOME, cmd, params)
+      end
+      return prior(self, id, cmd, params, ...)
+    end
+
+    gInitialized = false
+    dofile(ROOT .. "/drivers/" .. r.folder:match("[^/]+$") .. "/driver.lua")
+    ShimLateInit()
+
+    local fake = {}
+    function fake.state()
+      return { on = on, level = on and 1 or 0 }
+    end
+    function fake.set(to, _quiet)
+      if to.on ~= nil then
+        turn(to.on)
+      end
+    end
+    function fake.drop()
+      connected = false
+      switch:disconnected()
+    end
+    function fake.suspend()
+      connected = false
+      switch:disconnected(true)
+    end
+    function fake.back()
+      connected = true
+      h.clock.at(ANSWER_MS, report)
+    end
+    fake.resume = fake.back
+    return fake
+  end
+  return r
+end
+
 local RANGE = { min_mireds = 153, max_mireds = 500 }
 
 -- A color fade into a white of another mode, stopped part way, from the rig's start in red: the light rests
@@ -271,6 +353,7 @@ return {
       rig("cold and warm white, no mireds range", { ColorMode.COLOR_MODE_COLD_WARM_WHITE }),
       rig("dimmer", { ColorMode.COLOR_MODE_BRIGHTNESS }),
       rig("on and off", { ColorMode.COLOR_MODE_ON_OFF }),
+      switchRig("a switch"),
     },
   },
 }

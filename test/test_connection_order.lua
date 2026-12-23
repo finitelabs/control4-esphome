@@ -81,7 +81,18 @@ local LISTING = {
   { "ListEntitiesBinarySensorResponse", { key = 20, name = "Input 2" } },
   { "ListEntitiesSwitchResponse", { key = 60, name = "Relay 4" } },
 }
-local INORDER = { "Relay 1", "Relay 2", "Relay 3", "Input 1", "Input 2", "Relay 4" }
+local INORDER = {
+  "Relay 1",
+  "Relay 1 Light",
+  "Relay 2",
+  "Relay 2 Light",
+  "Relay 3",
+  "Relay 3 Light",
+  "Input 1",
+  "Input 2",
+  "Relay 4",
+  "Relay 4 Light",
+}
 
 function ESPHomeClient:isConnected()
   return true
