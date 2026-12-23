@@ -387,9 +387,9 @@ Controls how quickly the RSSI tracking responds to signal changes.
 The signal improvement (in dBm) required before changing rooms. This prevents
 bouncing between rooms when a device is near a boundary. With the default of 6,
 a device whose room hears it at -60 dBm changes rooms only when another room
-hears it at -54 dBm or better. A room whose proxies have not heard the device
-for 30 seconds no longer holds it, so the room with the strongest signal is
-taken after the dwell time.
+hears it better than -54 dBm. A room whose proxies have not heard the device for
+30 seconds no longer holds it, so the room with the strongest signal is taken
+after the dwell time.
 
 - **Lower values (3-5)** - Faster transitions, may cause flapping. Decrease it
   if room changes don't register even when moving across the home.

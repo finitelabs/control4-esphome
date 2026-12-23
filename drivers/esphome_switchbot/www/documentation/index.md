@@ -500,13 +500,13 @@ The following variables are available for programming (varies by device type):
 
 ### Sensor Variables
 
-| Variable      | Type   | Devices         | Description                   |
-| ------------- | ------ | --------------- | ----------------------------- |
-| Motion        | STRING | Motion/Presence | Motion state (Detected/Clear) |
-| Light Level   | STRING | Motion/Presence | Ambient light level           |
-| Contact       | STRING | Contact Sensor  | Contact state (Open/Closed)   |
-| Leak Detected | STRING | Water Leak      | Leak state (Yes/No)           |
-| Tamper        | STRING | Water Leak      | Tamper state                  |
+| Variable      | Type   | Devices         | Description                        |
+| ------------- | ------ | --------------- | ---------------------------------- |
+| Motion        | STRING | Motion/Presence | Motion state (Detected/Clear)      |
+| Light Level   | STRING | Motion/Presence | Ambient light level                |
+| Contact       | STRING | Contact Sensor  | Contact state (Open/Closed)        |
+| Leak Detected | STRING | Water Leak      | Leak state (LEAK DETECTED/No Leak) |
+| Tamper        | STRING | Water Leak      | Tamper state                       |
 
 ## Connections
 
