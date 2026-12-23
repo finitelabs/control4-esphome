@@ -47,6 +47,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
+- Fixed an ESPHome event's Last Event variable going blank each time the device
+  reconnects, which also ran any programming on it.
 - Fixed an ESPHome Blind staying shown as moving after it had stopped.
 - Fixed an ESPHome Blind showing the wrong direction, or stopped too soon, after
   a turn or a stop on the way.
