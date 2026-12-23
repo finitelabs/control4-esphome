@@ -281,6 +281,7 @@ do
     lockSays("bb02003a2e00000001000000000000000000")
     T.eq("the next reading reaches it", H.count("CLOSED", id), 1)
 
+    lockSays(DOOR_UNKNOWN)
     C4:Unbind(300, 1)
     lockSays(DOOR_UNKNOWN)
     T.eq("with nothing connected, the binding goes", doorBinding(), nil)

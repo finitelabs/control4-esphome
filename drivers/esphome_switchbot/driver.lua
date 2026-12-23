@@ -1799,6 +1799,10 @@ local function processSwitchBotData(data, rssi)
       if modeChanged then
         removeOtherBotModeBindings(data.isSwitchMode)
         getOrCreateBotModeBindings(data.isSwitchMode)
+        -- Press mode reports no state, so an On from Switch mode would stay
+        if not data.isSwitchMode and getBotState() then
+          setBotState(false)
+        end
       end
       table.insert(summaryParts, "Mode: " .. (data.isSwitchMode and "Switch" or "Press"))
       if data.isOn ~= nil then

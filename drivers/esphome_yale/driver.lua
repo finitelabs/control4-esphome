@@ -898,6 +898,11 @@ local function setDoorSenseConfigured(configured)
   if doorSenseConfigured == configured then
     return
   end
+  local door = bindings:getDynamicBinding(BINDINGS_NAMESPACE, "door")
+  if not configured and door and not IsEmpty(C4:GetBoundConsumerDevices(C4:GetDeviceID(), door.bindingId)) then
+    log:debug("DoorSense not reported - keeping the Door connection, which is in use")
+    return
+  end
   doorSenseConfigured = configured
 
   if configured then
@@ -906,11 +911,6 @@ local function setDoorSenseConfigured(configured)
     registerDoorContactSeeder()
     C4:SetPropertyAttribs("Door Status", constants.SHOW_PROPERTY)
   else
-    local door = bindings:getDynamicBinding(BINDINGS_NAMESPACE, "door")
-    if door and not IsEmpty(C4:GetBoundConsumerDevices(C4:GetDeviceID(), door.bindingId)) then
-      log:info("DoorSense not reported - keeping the Door connection, which is in use")
-      return
-    end
     log:info("DoorSense not configured - removing contact sensor binding")
     bindings:deleteBinding(BINDINGS_NAMESPACE, "door")
     -- The binding is gone, so a recreated one starts with nothing told.
