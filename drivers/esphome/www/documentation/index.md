@@ -205,8 +205,8 @@ for setting it up.
 1. After a few moments the [`Driver Status`](#driver-status-read-only) will
    display `Connected`. If the driver fails to connect, set the
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`
-   and re-set the [`IP Address`](#ip-address) field to reconnect. Then check the
-   lua output window for more information.
+   and run the [`Reconnect`](#reconnect) action. Then check the lua output
+   window for more information.
 
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
@@ -262,8 +262,8 @@ for setting it up.
 1. After a few moments the [`Driver Status`](#driver-status-read-only) will
    display `Connected`. If the driver fails to connect, set the
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`
-   and re-set the [`IP Address`](#ip-address) field to reconnect. Then check the
-   lua output window for more information.
+   and run the [`Reconnect`](#reconnect) action. Then check the lua output
+   window for more information.
 
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
@@ -628,6 +628,11 @@ Adds a companion driver for every entity, and every device selected in
 as the driver does by itself for a new one, and connects it. A companion driver
 bound to nothing that has the name a new one would get is connected again
 instead. Run it to bring back a companion driver you deleted.
+
+#### Reconnect
+
+Drops the connection to the device, if there is one, and connects again right
+away with the current [Device Settings](#device-settings).
 
 #### Reset Driver
 

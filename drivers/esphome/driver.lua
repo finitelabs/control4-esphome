@@ -918,6 +918,14 @@ function EC.Auto_Setup(params)
   addCompanions()
 end
 
+--- Drop the connection and connect again at once, without waiting out the backoff after a fatal error.
+function EC.Reconnect(params)
+  log:trace("EC.Reconnect(%s)", params)
+  log:print("Reconnecting to the ESPHome device")
+  suspended = suspended or esphome:isConnected()
+  Connect()
+end
+
 function EC.Reset_Driver(params)
   log:trace("EC.Reset_Driver(%s)", params)
   if Select(params, "Are You Sure?") ~= "Yes" then
