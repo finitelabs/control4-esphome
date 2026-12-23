@@ -71,6 +71,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Temperature Service chosen, the setting now turns itself back off.
 - Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
   at all, when it repeats the preset already in force.
+- Fixed the ESPHome Yale driver writing part of the lock's session key to the
+  log each time it connects while Log Mode is on.
 
 ## v20261212 - 2026-12-12
 
