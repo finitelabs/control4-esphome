@@ -550,21 +550,21 @@ offline, or a date or time in another format, goes back to the device's value.
 
 ### Bindings by Entity Type
 
-| Entity Type   | Binding Class                   | Purpose                                                           |
-| ------------- | ------------------------------- | ----------------------------------------------------------------- |
-| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                              |
-| Switch        | `RELAY`                         | Control via Relay proxy                                           |
-| Switch        | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver [\*\*\*\*](#switch-light-note)   |
-| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                        |
-| Cover         | `RELAY`                         | Open/close/stop control relays                                    |
-| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver [\*\*\*](#cover-blind-note)      |
-| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                            |
-| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices             |
-| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver [\*\*](#climate-services-note) |
-| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                    |
-| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                  |
-| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                   |
-| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                |
+| Entity Type   | Binding Class                   | Purpose                                                             |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                                |
+| Switch        | `RELAY`                         | Control via Relay proxy                                             |
+| Switch        | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver ([note](#switch-light-note))       |
+| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                          |
+| Cover         | `RELAY`                         | Open/close/stop control relays                                      |
+| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver ([note](#cover-blind-note))        |
+| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                              |
+| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices               |
+| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver ([note](#climate-services-note)) |
+| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                      |
+| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                    |
+| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
+| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -580,24 +580,24 @@ offline, or a date or time in another format, goes back to the device's value.
 
 <a id="cover-blind-note"></a>
 
-> \*\*\* **Covers as shades:** A cover that is not a garage door, gate or door
-> gets a `{name} Blind` connection for an ESPHome Blind, and one with tilt also
-> gets a `{name} Tilt` connection. Its relays and contacts stay as they are.
+> **Covers as shades:** A cover that is not a garage door, gate or door gets a
+> `{name} Blind` connection for an ESPHome Blind, and one with tilt also gets a
+> `{name} Tilt` connection. Its relays and contacts stay as they are.
 
 <a id="switch-light-note"></a>
 
-> \*\*\*\* **Switches as lights:** Each switch gets a `{name} Light` connection
-> beside its relay, for a switch, plug or relay that turns a light on and off.
-> Bind an ESPHome Light to it by hand to use it as a light in Control4, in
-> Advanced Lighting Scenes and load groups too.
+> **Switches as lights:** Each switch gets a `{name} Light` connection beside
+> its relay, for a switch, plug or relay that turns a light on and off. Bind an
+> ESPHome Light to it by hand to use it as a light in Control4, in Advanced
+> Lighting Scenes and load groups too.
 
 <a id="climate-services-note"></a>
 
-> \*\* **Climate remote sensor:** The Climate sub-driver supports using an
-> external Control4 temperature sensor instead of the climate device's built-in
-> sensor. This feature requires the ESPHome device YAML to define user-defined
-> API services (e.g., `set_remote_temperature` and `use_internal_temperature`).
-> See the ESPHome Climate sub-driver documentation for full details and YAML
+> **Climate remote sensor:** The Climate sub-driver supports using an external
+> Control4 temperature sensor instead of the climate device's built-in sensor.
+> This feature requires the ESPHome device YAML to define user-defined API
+> services (e.g., `set_remote_temperature` and `use_internal_temperature`). See
+> the ESPHome Climate sub-driver documentation for full details and YAML
 > examples.
 
 ### Bluetooth Proxy Bindings
