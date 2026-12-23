@@ -119,6 +119,8 @@ local function connect()
   )
   bindings:getOrAddDynamicBinding("fan", "fan_ceiling", "PROXY", true, "Ceiling", "ESPHOME_FAN_3_SPEED_REVERSE")
   bindings:getOrAddDynamicBinding("fan", "fan_big", "PROXY", true, "Big Fan", "ESPHOME_FAN_9_SPEED")
+  bindings:getOrAddDynamicBinding("switch", "switch_pump", "PROXY", true, "Pump", "RELAY")
+  bindings:getOrAddDynamicBinding("switch", "light_pump", "PROXY", true, "Pump Light", "ESPHOME_LIGHT")
   bindings:getOrAddDynamicBinding("cover", "open_cover_shade", "PROXY", true, "Open Shade", "RELAY")
   bindings:getOrAddDynamicBinding("cover", "blind_shade", "PROXY", true, "Shade Blind", "ESPHOME_BLIND")
   bindings:getOrAddDynamicBinding("cover", "blind_tilt_shade", "PROXY", true, "Shade Tilt", "ESPHOME_BLIND")
@@ -137,7 +139,7 @@ project()
 connect()
 local needs = byKey(CompanionSetup.needs(client, ENTITIES))
 T.eq(
-  "the light, the climate, the fan, the blind's lift and tilt, the garage light and the Yale lock",
+  "the light, the climate, the fan, the blind's lift and tilt, the garage light and the Yale lock, not the switch",
   (function()
     local keys = {}
     for key in pairs(needs) do

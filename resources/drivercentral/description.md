@@ -21,6 +21,7 @@ Bluetooth devices near it join the project too.
 - Lights, fans, locks, shades, climate and water heaters as native Control4
   devices through the included sub-drivers
 - Switches and covers as Control4 relays, and binary sensors as contact sensors
+- A switch, plug or relay that turns a light on and off as a Control4 light
 - Device events as keypad buttons that drive loads, with a light on the device
   as the button's LED
 - Bluetooth proxy support for SwitchBot, BTHome, Govee, Yale and August, and
