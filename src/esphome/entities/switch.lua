@@ -227,8 +227,7 @@ function SwitchEntity:addLight(entity)
 end
 
 --- Tell each switch's ESPHome Light that the ESPHome device has disconnected; the relays are not told.
---- @param suspended? boolean The driver dropped the connection itself, at a lapse or to resubscribe the device
---- logs: the device was not lost.
+--- @param suspended? boolean The driver dropped the connection itself: the device was not lost.
 --- @return void
 function SwitchEntity:disconnected(suspended)
   log:trace("SwitchEntity:disconnected(%s)", suspended)

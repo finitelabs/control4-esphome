@@ -159,8 +159,8 @@ See the individual sub-driver documentation for device-specific details.
 1. After a few moments the [`Driver Status`](#driver-status-read-only) will
    display `Connected`. If the driver fails to connect, set the
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`
-   and re-set the [`IP Address`](#ip-address) field to reconnect. Then check the
-   lua output window for more information.
+   and run the [`Reconnect`](#reconnect) action. Then check the lua output
+   window for more information.
 
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
@@ -464,6 +464,11 @@ Adds a companion driver for every entity, and every device selected in
 as the driver does by itself for a new one, and connects it. A companion driver
 bound to nothing that has the name a new one would get is connected again
 instead. Run it to bring back a companion driver you deleted.
+
+#### Reconnect
+
+Drops the connection to the device, if there is one, and connects again right
+away with the current [Device Settings](#device-settings).
 
 #### Reset Driver
 
@@ -1162,6 +1167,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   back one you delete.
 - Added the Auto Setup action to the ESPHome driver, which adds a companion
   driver for every entity and selected Bluetooth device that has none.
+- Added the Reconnect action to the ESPHome driver, which connects to the device
+  again at once.
 - Added Show Only in This Room to the ESPHome Climate driver.
 - Added a light connection for each ESPHome switch, so an ESPHome Light can
   control a light that a switch, plug or relay turns on and off, in scenes and
