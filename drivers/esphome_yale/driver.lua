@@ -891,7 +891,8 @@ end
 
 --- Enable or disable DoorSense contact sensor based on detection.
 --- When DoorSense is configured on the lock, creates a dynamic CONTACT_SENSOR binding
---- and shows the Door Status property. When not configured, removes the binding and hides it.
+--- and shows the Door Status property. When not configured, removes the binding and hides it,
+--- unless something is connected to the binding: removing it would disconnect that for good.
 --- @param configured boolean Whether DoorSense is configured
 local function setDoorSenseConfigured(configured)
   if doorSenseConfigured == configured then
@@ -905,6 +906,11 @@ local function setDoorSenseConfigured(configured)
     registerDoorContactSeeder()
     C4:SetPropertyAttribs("Door Status", constants.SHOW_PROPERTY)
   else
+    local door = bindings:getDynamicBinding(BINDINGS_NAMESPACE, "door")
+    if door and not IsEmpty(C4:GetBoundConsumerDevices(C4:GetDeviceID(), door.bindingId)) then
+      log:info("DoorSense not reported - keeping the Door connection, which is in use")
+      return
+    end
     log:info("DoorSense not configured - removing contact sensor binding")
     bindings:deleteBinding(BINDINGS_NAMESPACE, "door")
     -- The binding is gone, so a recreated one starts with nothing told.
@@ -2395,17 +2401,16 @@ function EC.Reset_Driver(params)
   doorSenseConfigured = nil
   doorTold:reset()
 
+  for propName, defaultValue in pairs(GetPropertyResetValues({ "Driver Status", "Driver Version", "Cloud Status" })) do
+    UpdateProperty(propName, defaultValue, true)
+  end
   for propName, defaultValue in pairs(RESET_PROPERTY_VALUES) do
     UpdateProperty(propName, defaultValue, true)
   end
+  C4:SetPropertyAttribs("Door Status", constants.HIDE_PROPERTY)
 
   updateStatus("Disconnected", false)
   -- Delete the variables after the final status write so Reset Driver does not
   -- immediately recreate the Connected variable it just removed
   values:reset()
-  UpdateProperty("Lock Status", "Unknown")
-  UpdateProperty("Door Status", "")
-  C4:SetPropertyAttribs("Door Status", constants.HIDE_PROPERTY)
-  UpdateProperty("Battery", "")
-  UpdateProperty("Yale Cloud Status", "")
 end

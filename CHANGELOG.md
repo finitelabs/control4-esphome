@@ -74,6 +74,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Temperature Service chosen, the setting now turns itself back off.
 - Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
   at all, when it repeats the preset already in force.
+- Fixed the ESPHome Yale driver removing its Door connection, and disconnecting
+  the contact sensor on it, when the lock leaves its door out of one report.
+- Fixed the ESPHome SwitchBot driver disconnecting the keypad buttons on a Bot
+  when its mode is changed in the SwitchBot app.
+- Fixed a relay connected to an ESPHome SwitchBot showing open before the device
+  has reported its state.
+- Fixed Reset Driver on the ESPHome Yale driver leaving the old lock's name,
+  address, signal and last-seen time.
 - Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
   after it was turned on again during it.
 

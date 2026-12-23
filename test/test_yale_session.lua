@@ -20,6 +20,7 @@ require("c4_shim")
 ---   so the lock showed unknown and a stall went unreported.
 do
   local H = require("ble_driver_harness")
+  local bindings = require("lib.bindings")
   local yale_protocol = require("esphome.ble.yale_protocol")
 
   H.use("esphome_yale")
@@ -258,6 +259,31 @@ do
     H.clearSent()
     H.fire("Keepalive")
     T.eq("the next keepalive reads the status", H.count("GATT_WRITE", ESPHOME), 1)
+  end)
+
+  local DOOR_UNKNOWN = "bb02003a2e00000000000000000000000000"
+
+  local function doorBinding()
+    return bindings:getDynamicBinding("Yale", "door")
+  end
+
+  H.test("a door the lock stops reporting keeps a Door connection that is in use", function()
+    ShimResetDynamicBindings()
+    bindings:reset()
+    persistentLink()
+    local id = doorBinding().bindingId
+    C4:Bind(C4:GetDeviceID(), id, 300, 1, "CONTACT_SENSOR")
+    lockSays(DOOR_UNKNOWN)
+    T.eq("the Door binding stays", Select(doorBinding(), "bindingId"), id)
+    T.eq("still connected", C4:GetBoundConsumerDevices(C4:GetDeviceID(), id) ~= nil, true)
+
+    H.clearSent()
+    lockSays("bb02003a2e00000001000000000000000000")
+    T.eq("the next reading reaches it", H.count("CLOSED", id), 1)
+
+    C4:Unbind(300, 1)
+    lockSays(DOOR_UNKNOWN)
+    T.eq("with nothing connected, the binding goes", doorBinding(), nil)
   end)
 
   H.test("the parser reads status frames from their data bytes", function()

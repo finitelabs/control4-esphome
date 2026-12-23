@@ -387,7 +387,8 @@ The SwitchBot Bot is a physical button pusher that operates in two modes:
 - State tracking (On/Off)
 
 > **Note:** Mode can only be changed in the SwitchBot app. The driver
-> automatically detects the current mode.
+> automatically detects the current mode. A button connected to one of the other
+> mode's connections stays connected and still works the Bot.
 
 **Properties shown:** State, Battery, Mode
 
