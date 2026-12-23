@@ -2567,6 +2567,12 @@ function RFP.DISCONNECTED(idBinding, strCommand, tParams, args)
   local reason = Select(tParams, "reason") or "unknown"
   log:info("Disconnected from device: %s", reason)
 
+  if reason == constants.BLUETOOTH_UPSTREAM_LOST then
+    resetConnectionState()
+    updateStatus("Waiting for data", false)
+    return
+  end
+
   -- The answer to a failed attempt's DISCONNECT: keep its failure status
   if linkAbandoned then
     log:debug("Ignoring DISCONNECTED - connection already abandoned")
