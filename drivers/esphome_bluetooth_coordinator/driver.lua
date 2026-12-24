@@ -132,8 +132,6 @@ local toldNoProxy = {}
 local function tellNoProxy(mac, bindingId)
   log:trace("tellNoProxy(%s, %s)", mac, bindingId)
   toldNoProxy[mac] = true
-  -- Its driver may wait for the next advertisement, which can be the same as the last
-  deviceRegistry:forgetAdvertisement(mac)
   SendToProxy(bindingId, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
 end
 
