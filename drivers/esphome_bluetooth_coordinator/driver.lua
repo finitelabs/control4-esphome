@@ -151,6 +151,8 @@ local function onDeviceBindingChanged(mac, bindingId, bIsBound)
 
   if bIsBound then
     -- Child driver bound - start forwarding advertisements
+    -- It has heard none yet, and the next can be the same as the last
+    deviceRegistry:forgetAdvertisement(mac)
     if proxyRegistry:getConnectedCount() == 0 then
       tellNoProxy(mac, bindingId)
     elseif device.passive then
