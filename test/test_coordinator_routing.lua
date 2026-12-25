@@ -264,6 +264,25 @@ do
     T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
   end)
 
+  H.test("a device's next advertisement is passed on after its driver restarts or is bound, the same or not", function()
+    local binding = lockConnected()
+    advertise(SCANNER, -60)
+    T.eq("a repeat is not passed on", H.count("BLE_ADVERTISEMENT", binding), 0)
+
+    H.rfp(binding, "REFRESH_STATE", {})
+    advertise(SCANNER, -60)
+    T.eq("the first after a restart is", H.count("BLE_ADVERTISEMENT", binding), 1)
+    advertise(SCANNER, -60)
+    T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
+
+    H.clearSent()
+    OBC[binding](binding, "ESPHOME_YALE", true, 300, 1)
+    advertise(SCANNER, -60)
+    T.eq("the first after a bind is", H.count("BLE_ADVERTISEMENT", binding), 1)
+    advertise(SCANNER, -60)
+    T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
+  end)
+
   H.test("a lock whose link goes with the last proxy hears it once", function()
     local binding = lockConnected()
     proxyLost(OTHER_SCANNER)

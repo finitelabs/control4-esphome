@@ -77,6 +77,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   went offline.
 - Fixed Bluetooth devices on the ESPHome Bluetooth Coordinator still showing
   connected after its last proxy was lost.
+- Fixed an ESPHome SwitchBot on the ESPHome Bluetooth Coordinator staying at
+  Waiting for data after its driver was updated, restarted or first connected,
+  until the device sent something new.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
   Control4 showing the remote sensor in use. On a climate with no Remote
   Temperature Service chosen, the setting now turns itself back off.

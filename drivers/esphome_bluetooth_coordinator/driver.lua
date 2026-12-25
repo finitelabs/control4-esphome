@@ -132,8 +132,6 @@ local toldNoProxy = {}
 local function tellNoProxy(mac, bindingId)
   log:trace("tellNoProxy(%s, %s)", mac, bindingId)
   toldNoProxy[mac] = true
-  -- Its driver may wait for the next advertisement, which can be the same as the last
-  deviceRegistry:forgetAdvertisement(mac)
   SendToProxy(bindingId, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
 end
 
@@ -151,6 +149,8 @@ local function onDeviceBindingChanged(mac, bindingId, bIsBound)
 
   if bIsBound then
     -- Child driver bound - start forwarding advertisements
+    -- It has heard none yet, and the next can be the same as the last
+    deviceRegistry:forgetAdvertisement(mac)
     if proxyRegistry:getConnectedCount() == 0 then
       tellNoProxy(mac, bindingId)
     elseif device.passive then
