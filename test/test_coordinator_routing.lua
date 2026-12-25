@@ -283,6 +283,18 @@ do
     T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
   end)
 
+  H.test("a device's REFRESH_ADVERTISEMENT gets its next advertisement and nothing else", function()
+    local binding = lockConnected()
+    toDevices = {}
+    H.rfp(binding, "REFRESH_ADVERTISEMENT", {})
+    T.eq("nothing is sent to it at once", #H.sent, 0)
+    T.eq("nor to a proxy", #toDevices, 0)
+    advertise(SCANNER, -60)
+    T.eq("the same advertisement is passed on", H.count("BLE_ADVERTISEMENT", binding), 1)
+    advertise(SCANNER, -60)
+    T.eq("and a repeat after it is not", H.count("BLE_ADVERTISEMENT", binding), 1)
+  end)
+
   H.test("a lock whose link goes with the last proxy hears it once", function()
     local binding = lockConnected()
     proxyLost(OTHER_SCANNER)

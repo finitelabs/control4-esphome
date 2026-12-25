@@ -29,6 +29,9 @@ local H = {}
 --- Everything sent since the last boot or H.clearSent().
 H.sent = {}
 
+--- What the last boot itself sent.
+H.bootSent = {}
+
 local driverPath
 local config = ""
 local defaults = {}
@@ -195,8 +198,10 @@ function H.boot(properties, prepare)
     prepare()
   end
   gInitialized = false
+  H.sent = {}
   dofile(driverPath)
   ShimLateInit()
+  H.bootSent = H.sent
   H.sent = {}
 end
 
