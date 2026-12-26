@@ -401,6 +401,58 @@ do
     end)
   end
 
+  --- A restart with the link still up at the parent.
+  local function restartConnected(properties)
+    local all = { ["Connection Mode"] = "Persistent", ["Offline Key"] = OFFLINE_KEY, ["Driver Status"] = "Connected" }
+    for name, value in pairs(properties or {}) do
+      all[name] = value
+    end
+    H.boot(all)
+    H.sent = H.bootSent
+  end
+
+  H.test("a restart while connected closes the old link, then connects", function()
+    restartConnected()
+    T.eq("closes the old link", H.count("DISCONNECT", ESPHOME), 1)
+    T.eq("does not connect over it", H.count("CONNECT", ESPHOME), 0)
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "BLE connection closed" })
+    T.eq("its closing is no failure", H.armed("Reconnect"), false)
+    advertised()
+    T.eq("an advertisement waits for it too", H.count("CONNECT", ESPHOME), 0)
+    H.fire("OldLinkClosed")
+    T.eq("then connects, with no further advertisement", H.count("CONNECT", ESPHOME), 1)
+    advertised()
+    T.eq("once", H.count("CONNECT", ESPHOME), 1)
+    startHandshake()
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "BLE connection closed" })
+    T.eq("losing the new link is a failure", H.armed("Reconnect"), true)
+  end)
+
+  H.test("a lock sent while the old link closes goes out on the new one", function()
+    restartConnected()
+    lock()
+    T.eq("waits", H.count("CONNECT", ESPHOME), 0)
+    H.fire("OldLinkClosed")
+    T.eq("connects once", H.count("CONNECT", ESPHOME), 1)
+    H.rfp(ESPHOME, "CONNECTION_FAILED", { error = "x" })
+    H.clearSent()
+    H.fire("Reconnect")
+    H.rfp(ESPHOME, "CONNECTION_FAILED", { error = "x" })
+    T.eq("and is still the command retried", H.armed("Reconnect"), true)
+  end)
+
+  H.test("a restart while connected with no key closes and connects nothing", function()
+    restartConnected({ ["Offline Key"] = "" })
+    T.eq("no disconnect", H.count("DISCONNECT", ESPHOME), 0)
+    T.eq("no wait", H.armed("OldLinkClosed"), false)
+  end)
+
+  H.test("unbinding while the old link closes connects nothing", function()
+    restartConnected()
+    OBC[ESPHOME](ESPHOME, "ESPHOME_YALE", false)
+    T.eq("no wait", H.armed("OldLinkClosed"), false)
+  end)
+
   H.test("in Persistent mode the first advertisement connects and the next ones wait for it", function()
     H.boot(PERSISTENT)
     advertised()

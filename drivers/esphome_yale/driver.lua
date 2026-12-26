@@ -227,6 +227,10 @@ local BASE_RECONNECT_MS = 5000
 --- Once the reconnects run out, the soonest an advertisement starts a fresh round
 local RECONNECT_ROUND_S = 300
 
+--- Time for the link from before a restart to close (ms)
+--- @type integer
+local OLD_LINK_CLOSE_MS = 3000
+
 --- When the last round of reconnects ran out (os.time)
 --- @type number|nil
 local gaveUpAt = nil
@@ -263,6 +267,10 @@ local expectedDisconnect = false
 --- recovery a second time.
 --- @type boolean
 local linkAbandoned = false
+
+--- Whether the link left from before a restart is being closed; a connect waits for that
+--- @type boolean
+local closingOldLink = false
 
 --- Whether a CONNECT is still waiting on its CONNECTED or CONNECTION_FAILED.
 --- @type boolean
@@ -334,6 +342,8 @@ local function resetConnectionState(clearHandles)
   CancelTimer("Keepalive")
   cancelReconnect()
   CancelTimer("ReconnectRound")
+  closingOldLink = false
+  CancelTimer("OldLinkClosed")
   CancelTimer("PollCycle")
   CancelTimer("JamCheck")
   CancelTimer("CleanDisconnect")
@@ -579,8 +589,9 @@ local function initiateCommand(command)
   if command == "status" and retrying then
     command = retrying
   end
-  -- The link is being set up until its last subscription is answered
+  -- The link is being set up from the old one closing until its last subscription is answered
   local settingUp = pendingConnect
+    or closingOldLink
     or pendingSubscribe ~= nil
     or (handshakeState ~= HANDSHAKE_STATE.IDLE and handshakeState ~= HANDSHAKE_STATE.COMPLETE)
   if settingUp and command == "status" and (pendingCommand == "lock" or pendingCommand == "unlock") then
@@ -600,6 +611,20 @@ local function initiateCommand(command)
     -- Not connected, need to connect first
     requestConnection()
   end
+end
+
+--- Close the link from before a restart, then connect. The parent keeps it open,
+--- but the lock ignores a new handshake on it and drops it only seconds later.
+local function replaceOldLink()
+  log:trace("replaceOldLink()")
+  linkAbandoned = true
+  doDisconnect()
+  closingOldLink = true
+  pendingCommand = "status"
+  SetTimer("OldLinkClosed", OLD_LINK_CLOSE_MS, function()
+    closingOldLink = false
+    initiateCommand(pendingCommand or "status")
+  end)
 end
 
 --- Queue a status poll after lock/unlock command
@@ -1750,6 +1775,7 @@ function OnDriverLateInit()
   if not CheckMinimumVersion("Driver Status") then
     return
   end
+  local wasConnected = Properties["Driver Status"] == "Connected"
 
   for p, _ in pairs(Properties) do
     OnPropertyChanged(p)
@@ -1780,6 +1806,9 @@ function OnDriverLateInit()
   scheduleKeyCheck(KEY_CHECK_STARTUP_DELAY_MS)
 
   requestAdvertisement()
+  if wasConnected and isAuthConfigured() then
+    replaceOldLink()
+  end
 
   --#ifndef DRIVERCENTRAL
   mainDriverCatchup.schedule()
