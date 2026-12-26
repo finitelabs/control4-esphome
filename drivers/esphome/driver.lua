@@ -147,7 +147,8 @@ function OnDriverLateInit()
   C4:SetPropertyAttribs("Firmware Version", constants.HIDE_PROPERTY)
 
   -- Shown once the device lists an update
-  if Select(values:getValue("Firmware Update"), "value") == nil then
+  local firmwareUpdate = values:getValue("Firmware Update")
+  if Select(firmwareUpdate, "value") == nil or firmwareUpdate.property == false then
     C4:SetPropertyAttribs("Firmware Update", constants.HIDE_PROPERTY)
   end
 
