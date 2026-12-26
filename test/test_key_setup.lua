@@ -86,8 +86,31 @@ H.test("a new panel gets a key and the driver connects with it", function()
   T.eq("and is connected", Properties["Driver Status"], "Connected")
 end)
 
+H.test("a panel that takes a key late can still be reached", function()
+  persist:delete("PanelEncryptionKey")
+  local device = fake({ project = "finitelabs.waveshare-touch-lcd-4b" })
+  local answer = ESPHomeClient.setEncryptionKey
+  ESPHomeClient.setEncryptionKey = function(_, key)
+    table.insert(device.given, { key = key })
+    return deferred.new():reject("Timed out")
+  end
+  H.boot({ ["IP Address"] = "192.0.2.10" })
+  H.fire("RefreshStatus")
+  H.fire("Heartbeat")
+  ESPHomeClient.setEncryptionKey = answer
+  H.fire("RefreshStatus")
+  T.eq("the retry sends the key again", device.given[2].key, device.given[1].key)
+
+  device.key = device.given[1].key
+  H.fire("Heartbeat")
+  T.eq("and the driver connects with it", Properties["Driver Status"], "Connected")
+end)
+
 H.test("two panels never get the same key", function()
-  T.check("the keys differ", KeySetup.create() ~= KeySetup.create())
+  persist:delete("PanelEncryptionKey")
+  local first = KeySetup.create()
+  persist:delete("PanelEncryptionKey")
+  T.check("the keys differ", KeySetup.create() ~= first)
 end)
 
 H.test("a driver whose setting was changed goes back to the key it gave", function()
