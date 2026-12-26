@@ -1,0 +1,50 @@
+# What a ready-made install adds to a panel's file: a name of its own, Wi-Fi set up after the install, and updates from
+# the install page. It holds no network and no secret, because everyone gets the same file.
+
+substitutions:
+  firmware_version: dev
+  # The page the panels are installed from, which is also where they look for updates.
+  installer_url: https://example.invalid
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${device_title}
+  name_add_mac_suffix: true
+  project:
+    name: finitelabs.${panel_slug}
+    version: ${firmware_version}
+
+logger:
+
+# A panel waits as long as it takes to be added in Composer. The ESPHome driver gives it its key then.
+api:
+  reboot_timeout: 0s
+  encryption:
+
+wifi:
+  ap:
+
+captive_portal:
+
+# The hotspot can also take new firmware, so joining it takes the password on the panel's own screen.
+control4_navigator:
+  protect_hotspot: true
+
+# The install page sends the Wi-Fi over the same USB cable.
+improv_serial:
+
+# An update that doesn't start is undone: ESPHome puts the last firmware back only with safe mode.
+safe_mode:
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${installer_url}/${panel_slug}/manifest.json
+
+time:
+  - id: !extend controller_time
+    timezone: !remove

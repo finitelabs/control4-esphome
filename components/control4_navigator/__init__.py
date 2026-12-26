@@ -24,6 +24,7 @@ CONF_DIAL_FONT = "dial_font"
 CONF_ICON_FONT = "icon_font"
 CONF_ICON_FONT_LARGE = "icon_font_large"
 CONF_ON_WAKE = "on_wake"
+CONF_PROTECT_HOTSPOT = "protect_hotspot"
 CONF_COLUMNS = "columns"
 CONF_COLUMNS_TURNED = "columns_turned"
 CONF_SCALE = "scale"
@@ -109,6 +110,8 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(lvgl_defines.CONF_LVGL_ID): cv.use_id(LvglComponent),
             **{cv.Required(name): cv.use_id(font.Font) for name in FONTS},
             **{cv.Optional(name): cv.use_id(font.Font) for name in X4_FONTS},
+            # Gives the fallback hotspot a new password at every start, which only the screen shows.
+            cv.Optional(CONF_PROTECT_HOTSPOT, default=False): cv.boolean,
             cv.Optional(CONF_ON_WAKE): automation.validate_automation(single=True),
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -135,5 +138,7 @@ async def to_code(config):
     for name, setter in X4_FONTS.items():
         if name in config:
             cg.add(getattr(var, setter)(await cg.get_variable(config[name])))
+    if config[CONF_PROTECT_HOTSPOT]:
+        cg.add(var.protect_hotspot())
     if on_wake := config.get(CONF_ON_WAKE):
         await automation.build_automation(var.get_wake_trigger(), [], on_wake)

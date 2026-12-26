@@ -1,0 +1,49 @@
+# Kept out of build.yml so `copier update` cannot clobber this.
+name: Panels
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+    paths: &firmware [components/**, panels/**, .github/workflows/panels.yml]
+  pull_request:
+    branches: [main, master]
+    paths: *firmware
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  panels:
+    runs-on: ubuntu-26.04
+
+    steps:
+      # The firmware's version is the date of the last commit that changed it.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Setup ESPHome
+        run: pip install -r panels/installer/requirements.txt
+
+      - name: Build the install page
+        run: >-
+          python3 panels/installer/build.py --url https://esphome.finitelabs.com
+          --output site --data-dir "$RUNNER_TEMP/esphome"
+
+      - name: Upload the install page
+        uses: actions/upload-artifact@v7
+        with:
+          name: panel-installer
+          path: site

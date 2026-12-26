@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install the ESPHome Navigator panel firmware | Finite Labs</title>
+<meta name="description" content="Install the ESPHome Navigator firmware on a supported touch panel from the browser, over USB.">
+<link rel="icon" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f8, #0c0e12);
+  --text: light-dark(#15181e, #eef0f4);
+  --muted: light-dark(#5c6370, #a3aab6);
+  --card: light-dark(#ffffff, #181a21);
+  --line: light-dark(rgba(17, 19, 24, .14), rgba(255, 255, 255, .13));
+  --blue: #17bcf2;
+  --blue-text: light-dark(#006f94, #17bcf2);
+  --glow: light-dark(rgba(23, 188, 242, .16), rgba(23, 188, 242, .20));
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0;
+  background: radial-gradient(900px 600px at 88% 0, var(--glow), transparent 70%) var(--bg);
+  color: var(--text);
+  font: 16px/1.55 Inter, -apple-system, "Segoe UI", sans-serif;
+}
+main, header, footer { max-width: 860px; margin: auto; padding: 0 20px; }
+header { padding-top: 28px; }
+header svg { height: 34px; width: auto; display: block; }
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -.025em; margin: 40px 0 12px; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+a { color: var(--blue-text); }
+.lead { font-size: 18px; color: var(--muted); max-width: 60ch; margin-bottom: 32px; }
+ol.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+ol.steps > li {
+  counter-increment: step; position: relative; padding: 0 0 36px 56px;
+}
+ol.steps > li::before {
+  content: counter(step); position: absolute; left: 0; top: -4px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--blue); color: #06222c; font-weight: 700; display: grid; place-items: center;
+}
+ol.steps > li:not(:last-child)::after {
+  content: ""; position: absolute; left: 17px; top: 40px; bottom: 12px; width: 2px; background: var(--line);
+}
+fieldset { border: 0; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+legend { padding: 0; margin-bottom: 12px; }
+.panel {
+  display: flex; flex-direction: column; gap: 14px; padding: 20px; cursor: pointer;
+  background: var(--card); border: 2px solid var(--line); border-radius: 16px;
+}
+.panel:has(:checked) { border-color: var(--blue); }
+.panel:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 3px; }
+.panel input { position: absolute; opacity: 0; }
+.panel svg { height: 150px; width: 100%; }
+.panel b { display: block; line-height: 1.3; }
+.panel small { color: var(--muted); font-size: 14px; }
+esp-web-install-button { display: block; margin: 14px 0; }
+button.go {
+  font: inherit; font-weight: 600; min-height: 48px; padding: 0 28px; border: 0; border-radius: 999px;
+  background: var(--blue); color: #06222c; cursor: pointer;
+}
+button.go:hover { filter: brightness(1.08); }
+button.go:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.stop { background: var(--card); border: 1px solid var(--line); border-left: 4px solid #e5a50a; border-radius: 10px; padding: 14px 16px; }
+.note { color: var(--muted); font-size: 15px; }
+[hidden] { display: none; }
+ul { margin: 0 0 12px; padding-left: 20px; }
+details { border-top: 1px solid var(--line); padding: 14px 0; }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 600; }
+details > :nth-child(2) { margin-top: 10px; }
+footer { padding: 36px 20px 48px; color: var(--muted); font-size: 14px; }
+</style>
+<script type="module" src="esp-web-tools/install-button.js"></script>
+</head>
+<body>
+<header>
+  <a href="https://finitelabs.com" aria-label="Finite Labs" style="color:inherit"><svg viewBox="0 0 1921 456" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"> <g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"> <g fill="currentColor" fill-rule="nonzero"> <g> <polygon points="0 306.543947 0 394.255303 0 396.175989 1.44185526 395.215646 94.6818288 455.237103 94.6818288 340.956249 261.136008 243.801518 261.136008 135.282724 0 287.657195"></polygon> <polygon points="0 152.219742 0 260.902396 261.136008 108.522592 261.136008 0"></polygon> </g> <g transform="translate(425.2215, 168.0875)"> <path d="M1.20855211e-13,1.83280998 L78.9783711,1.83280998 L78.9783711,22.5748546 L25.6556791,22.5748546 L25.6556791,55.3419208 L66.5081019,55.3419208 L66.5081019,75.7263439 L25.6556791,75.7263439 L25.6556791,129.771887 L1.20855211e-13,129.771887 L1.20855211e-13,1.83280998 Z M146.291006,1.83280998 L171.946686,1.83280998 L171.946686,129.771887 L146.291006,129.771887 L146.291006,1.83280998 Z M355.782588,1.65399925 L355.782588,129.771887 L330.126909,129.771887 L272.066409,41.9758187 L272.066409,129.771887 L246.41073,129.771887 L246.41073,1.65399925 L272.066409,1.65399925 L330.126909,89.6288782 L330.126909,1.65399925 L355.782588,1.65399925 Z M430.246633,1.83280998 L455.902312,1.83280998 L455.902312,129.771887 L430.246633,129.771887 L430.246633,1.83280998 Z M523.572518,1.83280998 L617.434758,1.83280998 L617.434758,22.5748546 L583.331477,22.5748546 L583.331477,129.771887 L557.675798,129.771887 L557.675798,22.5748546 L523.572518,22.5748546 L523.572518,1.83280998 Z M759.479616,22.5748546 L710.939428,22.5748546 L710.939428,54.6266779 L753.98197,54.6266779 L753.98197,74.9663983 L710.939428,74.9663983 L710.939428,108.895734 L759.479616,108.895734 L759.479616,129.771887 L685.283749,129.771887 L685.283749,1.65399925 L759.479616,1.65399925 L759.479616,22.5748546 Z M950.377535,1.83280998 L950.377535,109.432166 L992.52615,109.432166 L992.52615,129.771887 L924.721856,129.771887 L924.721856,1.83280998 L950.377535,1.83280998 Z M1144.85116,129.771887 L1136.40356,105.408925 L1085.49446,105.408925 L1077.04686,129.771887 L1050.09499,129.771887 L1096.08749,1.65399925 L1125.98932,1.65399925 L1171.98182,129.771887 L1144.85116,129.771887 Z M1092.42239,84.8903938 L1129.47563,84.8903938 L1110.97136,31.3365803 L1092.42239,84.8903938 Z M1310.94263,64.1483492 C1318.15363,65.4894297 1324.08334,69.0954461 1328.73176,74.9663983 C1333.35038,80.8373506 1335.65968,87.5576539 1335.65968,95.1273081 L1335.65968,95.1273081 C1335.65968,101.981719 1333.99102,108.001681 1330.6537,113.187192 C1327.28658,118.372703 1322.42958,122.440647 1316.0827,125.391024 C1309.70603,128.311599 1302.18215,129.771887 1293.51107,129.771887 L1293.51107,129.771887 L1238.35583,129.771887 L1238.35583,1.83280998 L1291.14216,1.83280998 C1299.81325,1.83280998 1307.29243,3.24839492 1313.57971,6.0795648 C1319.86699,8.8809329 1324.6346,12.7849672 1327.88253,17.7916676 C1331.13046,22.798368 1332.75442,28.4756087 1332.75442,34.8233896 L1332.75442,34.8233896 C1332.75442,42.2738366 1330.75799,48.5024104 1326.76512,53.5091108 C1322.80205,58.545613 1317.52788,62.0920258 1310.94263,64.1483492 L1310.94263,64.1483492 Z M1264.01151,22.5748546 L1264.01151,54.6266779 L1287.47707,54.6266779 C1293.58556,54.6266779 1298.29357,53.2557956 1301.6011,50.5140311 C1304.87883,47.7722666 1306.51769,43.8235296 1306.51769,38.6678203 L1306.51769,38.6678203 C1306.51769,33.5419127 1304.87883,29.5782748 1301.6011,26.7769067 C1298.29357,23.9755386 1293.58556,22.5748546 1287.47707,22.5748546 L1287.47707,22.5748546 L1264.01151,22.5748546 Z M1289.84597,108.895734 C1296.07366,108.895734 1300.93066,107.420546 1304.41697,104.470169 C1307.90328,101.549593 1309.64643,97.392244 1309.64643,91.9981203 L1309.64643,91.9981203 C1309.64643,86.5145913 1307.81389,82.2082329 1304.14879,79.0790451 C1300.48369,75.9796591 1295.5373,74.4299662 1289.30962,74.4299662 L1289.30962,74.4299662 L1264.01151,74.4299662 L1264.01151,108.895734 L1289.84597,108.895734 Z M1449.54587,131.068265 C1440.60661,131.068265 1432.56127,129.533473 1425.40987,126.463888 C1418.28825,123.424106 1412.64162,119.028342 1408.46997,113.276597 C1404.32811,107.524852 1402.19758,100.744945 1402.07839,92.9368767 L1402.07839,92.9368767 L1429.56662,92.9368767 C1429.92419,98.1819914 1431.78654,102.339341 1435.15366,105.408925 C1438.52078,108.448707 1443.1245,109.968599 1448.96482,109.968599 L1448.96482,109.968599 C1454.95412,109.968599 1459.66213,108.538113 1463.08885,105.677141 C1466.51557,102.816169 1468.22893,99.0611441 1468.22893,94.4120652 L1468.22893,94.4120652 C1468.22893,90.6272381 1467.06682,87.5129512 1464.74261,85.0692046 C1462.41841,82.6254579 1459.51315,80.6883417 1456.02683,79.2578558 C1452.54052,77.8571718 1447.74312,76.3074788 1441.63462,74.6087769 L1441.63462,74.6087769 C1433.35091,72.1650302 1426.60177,69.7510854 1421.3872,67.3669423 C1416.20243,64.9827993 1411.74769,61.3767829 1408.023,56.5488932 C1404.29831,51.7210035 1402.43596,45.2838172 1402.43596,37.2373344 L1402.43596,37.2373344 C1402.43596,29.6378784 1404.32811,23.0367823 1408.11239,17.4340461 C1411.89668,11.8015081 1417.21554,7.49514974 1424.06898,4.51497092 C1430.89261,1.50499031 1438.71447,0 1447.53454,0 L1447.53454,0 C1460.70505,0 1471.41726,3.20369224 1479.67118,9.61107671 C1487.9251,16.048263 1492.48412,25.0037003 1493.34825,36.4773888 L1493.34825,36.4773888 L1465.10018,36.4773888 C1464.8618,32.0965259 1462.99946,28.4607078 1459.51315,25.5699343 C1456.02683,22.7089626 1451.42311,21.2784768 1445.70199,21.2784768 L1445.70199,21.2784768 C1440.6662,21.2784768 1436.65844,22.5599537 1433.67868,25.1229075 C1430.69893,27.6858613 1429.20905,31.4110848 1429.20905,36.2985781 L1429.20905,36.2985781 C1429.20905,39.7257837 1430.32646,42.5718545 1432.56127,44.8367904 C1434.82589,47.1017263 1437.64175,48.9345363 1441.00888,50.3352204 C1444.376,51.7359044 1449.11381,53.345201 1455.2223,55.16311 L1455.2223,55.16311 C1463.53581,57.6068567 1470.31475,60.0506033 1475.55912,62.49435 C1480.80349,64.9380966 1485.31781,68.6037166 1489.1021,73.4912098 C1492.88639,78.3787031 1494.77853,84.8009885 1494.77853,92.7580659 L1494.77853,92.7580659 C1494.77853,99.5826754 1493.00558,105.930456 1489.45967,111.801409 C1485.94356,117.672361 1480.75879,122.351242 1473.90536,125.838051 C1467.05192,129.32486 1458.93209,131.068265 1449.54587,131.068265 L1449.54587,131.068265 Z"></path> </g> </g> </g> </svg></a>
+</header>
+<main>
+  <h1>Install the ESPHome Navigator on a touch panel</h1>
+  <p class="lead">Plug the panel into this computer and install its firmware from this page. It takes a few minutes, and there is nothing else to download.</p>
+
+  <p class="stop" id="unsupported" hidden></p>
+
+  <ol class="steps">
+    <li>
+      <h2>Choose the panel</h2>
+      <fieldset>
+        <legend class="note">The firmware runs on these two panels only.</legend>
+        <label class="panel">
+          <input type="radio" name="panel" value="waveshare-touch-lcd-4b" checked>
+          <svg viewBox="0 0 150 150" role="img" aria-label="A square panel">
+            <rect x="8" y="8" width="134" height="134" rx="12" fill="#20242d"/><rect x="17" y="17" width="116" height="116" rx="3" fill="#0a1020"/>
+            <use href="#screen4"/>
+          </svg>
+          <span><b>Waveshare ESP32-S3-Touch-LCD-4B</b><small>4 inches, 480 x 480</small></span>
+        </label>
+        <label class="panel">
+          <input type="radio" name="panel" value="elecrow-crowpanel-advance-7">
+          <svg viewBox="0 0 250 150" role="img" aria-label="A wide panel">
+            <rect x="4" y="4" width="242" height="142" rx="8" fill="#20242d"/><rect x="15" y="13" width="220" height="124" rx="3" fill="#0a1020"/>
+            <use href="#screen7"/>
+          </svg>
+          <span><b>Elecrow CrowPanel Advance 7.0"</b><small>7 inches, 800 x 480, board versions V1.3 to V1.5</small></span>
+        </label>
+      </fieldset>
+    </li>
+    <li>
+      <h2>Connect it and install</h2>
+      <p data-for="waveshare-touch-lcd-4b">Plug a USB-C data cable into this computer and into the panel's <b>USB-OTG</b> port, the one next to its side buttons. When the browser asks, choose <b>USB JTAG/serial debug unit</b>.</p>
+      <p data-for="elecrow-crowpanel-advance-7" hidden>Plug a USB-C data cable into this computer and into the panel. When the browser asks, choose the port with <b>CH340</b> or <b>USB Serial</b> in its name. A Windows computer is the safer choice for this panel, because a Mac may not recognize its USB port. This firmware has not been tested on a CrowPanel yet.</p>
+      <esp-web-install-button id="install" manifest="waveshare-touch-lcd-4b/manifest.json">
+        <button class="go" slot="activate">Connect and install</button>
+        <span slot="unsupported"></span>
+        <span slot="not-allowed"></span>
+      </esp-web-install-button>
+      <p class="note">Tick <b>Erase device</b> the first time. On a panel already in use, erasing also clears its Wi-Fi and its touch calibration.</p>
+    </li>
+    <li>
+      <h2>Give it the Wi-Fi</h2>
+      <p>When the install finishes, the page asks for the Wi-Fi network and its password. Use a 2.4 GHz network the Control4 controller can reach.</p>
+      <p>The panel's screen then shows its IP address. Reserve that address in the router so it doesn't change.</p>
+    </li>
+    <li>
+      <h2>Add it in Composer</h2>
+      <ul>
+        <li>Add the <b>ESPHome</b> driver and set <b>IP Address</b> to the one on the panel's screen. Leave <b>Authentication Mode</b> at None. The driver gives the panel an encryption key by itself.</li>
+        <li>Add the <b>ESPHome Navigator</b> driver to the room the panel controls, and bind its <b>ESPHome Device</b> connection to that ESPHome driver.</li>
+      </ul>
+      <p>The room's home page appears on the panel within a few seconds.</p>
+    </li>
+  </ol>
+
+  <h2>If something goes wrong</h2>
+  <details>
+    <summary>The browser lists no port</summary>
+    <ul>
+      <li>Try another USB cable. Many only charge.</li>
+      <li data-for="waveshare-touch-lcd-4b">Start the panel for flashing: unplug it, hold the bottom side button, plug it in and let go. Then connect again. When the install finishes, unplug the panel and plug it back in.</li>
+      <li data-for="elecrow-crowpanel-advance-7" hidden>On Windows, the panel needs the CH340 driver. If Windows doesn't install it by itself, get it from <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">its maker, WCH</a>.</li>
+    </ul>
+  </details>
+  <details>
+    <summary>Changing the Wi-Fi later</summary>
+    <p>A panel that can't reach its Wi-Fi opens a network of its own after about a minute and shows that network's name and password. Join it with a phone and pick the new Wi-Fi. Plugging the panel into this page works too.</p>
+  </details>
+  <details>
+    <summary>Updating the panel</summary>
+    <p>An installed panel updates over the network, so it stays on the wall. The ESPHome driver shows when a new version is out, and its <b>Update Firmware</b> action installs it.</p>
+  </details>
+  <details>
+    <summary>The ESPHome driver says the device requires an encryption key</summary>
+    <p>The panel accepts only the driver that set it up. If that driver was deleted, install the firmware again from this page with <b>Erase device</b> ticked, then set <b>Authentication Mode</b> to None in the new driver.</p>
+  </details>
+</main>
+<footer>
+  <p>Firmware <span id="version">version loading</span>. Open source under the <a href="https://github.com/finitelabs/control4-esphome/blob/main/LICENSE">AGPL-3.0</a>, built with ESPHome (GPL-3.0). <a id="source" href="https://github.com/finitelabs/control4-esphome">Source code</a> and <a href="licenses.txt">licenses</a>.</p>
+  <p>This software is neither affiliated with nor endorsed by Control4, ESPHome, Waveshare or Elecrow.</p>
+</footer>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="tile"><rect width="32" height="34" rx="5" fill="#1b2a44"/><circle cx="16" cy="13" r="6" fill="#8fdcf7"/><rect x="7" y="24" width="18" height="3" rx="1.5" fill="#c9d5e6"/></g>
+    <g id="screen4">
+      <rect x="51" y="23" width="48" height="4" rx="2" fill="#eef0f4"/>
+      <use href="#tile" x="22" y="34"/><use href="#tile" x="59" y="34"/><use href="#tile" x="96" y="34"/>
+      <use href="#tile" x="22" y="73"/><use href="#tile" x="59" y="73"/><use href="#tile" x="96" y="73"/>
+      <rect x="22" y="113" width="106" height="14" rx="5" fill="#17bcf2"/>
+    </g>
+    <g id="screen7">
+      <rect x="95" y="20" width="60" height="4" rx="2" fill="#eef0f4"/>
+      <use href="#tile" x="34" y="31"/><use href="#tile" x="84" y="31"/><use href="#tile" x="134" y="31"/><use href="#tile" x="184" y="31"/>
+      <use href="#tile" x="34" y="72"/><use href="#tile" x="84" y="72"/><use href="#tile" x="134" y="72"/><use href="#tile" x="184" y="72"/>
+      <rect x="34" y="115" width="182" height="14" rx="5" fill="#17bcf2"/>
+    </g>
+  </defs>
+</svg>
+<script type="module">
+const install = document.getElementById("install");
+const unsupported = document.getElementById("unsupported");
+
+async function choose(panel) {
+  for (const part of document.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== panel;
+  install.setAttribute("manifest", `${panel}/manifest.json`);
+  const manifest = await (await fetch(`${panel}/manifest.json`)).json();
+  document.getElementById("version").textContent = manifest.version;
+}
+
+for (const input of document.querySelectorAll("[name=panel]")) {
+  input.addEventListener("change", () => choose(input.value));
+}
+choose(document.querySelector("[name=panel]:checked").value);
+
+if (!("serial" in navigator) && !("usb" in navigator)) {
+  unsupported.textContent = "This browser can't install over USB. Open this page in Chrome, Edge or Firefox on a computer.";
+  unsupported.hidden = false;
+  install.hidden = true;
+}
+</script>
+</body>
+</html>

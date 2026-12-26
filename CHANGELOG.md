@@ -28,6 +28,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added firmware updates from Composer for ESPHome devices that offer them. The
   ESPHome driver shows when a new version is out, and the Update Firmware action
   installs it.
+- Added the panel's IP address to the screen an ESPHome Navigator panel shows
+  while it connects to Control4, and its Wi-Fi setup when it has no connection.
 
 ## v20261226 - 2026-12-26
 
