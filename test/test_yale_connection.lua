@@ -1261,14 +1261,19 @@ do
       T.eq("the sixth failure gives up", Properties["Driver Status"], "Listening (reconnect failed)")
       T.falsy("with no reconnect armed", H.armed("Reconnect"))
       T.eq("and tells the lock proxy the lock is offline", toldOnline(), { "false" })
+      T.eq("no advertisement is asked for yet", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 0)
+      T.truthy("but one will be", H.armed("ReconnectRound"))
+      T.eq("once it can start a round", H.delay("ReconnectRound"), 301000)
 
       H.clearSent()
       now = now + 60
       advertise()
       T.eq("an advertisement a minute later connects nothing", H.count("CONNECT", ESPHOME), 0)
       now = now + 300
+      H.fire("ReconnectRound")
+      T.eq("five minutes after giving up it asks for one", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
       advertise()
-      T.eq("one five minutes after giving up starts a fresh round", H.count("CONNECT", ESPHOME), 1)
+      T.eq("which starts a fresh round", H.count("CONNECT", ESPHOME), 1)
     end
   )
 
