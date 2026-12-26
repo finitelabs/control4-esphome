@@ -8,6 +8,9 @@
 local T = require("testlib")
 local H = require("ble_driver_harness")
 local deferred = require("deferred")
+local constants = require("constants")
+local values = require("lib.values")
+local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
 local UpdateEntity = require("esphome.entities.update")
 
@@ -40,9 +43,7 @@ local function start(...)
   UpdateEntity.reset()
   H.boot({ ["IP Address"] = "" })
   sent, connected, sendError = {}, true, nil
-  for _, entity in ipairs({ ... }) do
-    updates:discovered(entity)
-  end
+  updates:listed({ ... })
 end
 
 local function shown()
@@ -59,8 +60,8 @@ H.test("the property follows the device", function()
   T.eq("programming sees it", H.variable("Firmware Update"), "Version 20270105 is available")
   updates:updated(PANEL, state("20261226", "20270105", true))
   T.eq("installing", shown(), "Installing 20270105")
-  updates:discovered(PANEL)
-  T.eq("listing it again changes nothing", shown(), "Installing 20270105")
+  updates:listed({ PANEL })
+  T.eq("a device back from the install hasn't checked yet", shown(), "Not checked yet")
   updates:updated(PANEL, state("20270105", "20270105"))
   T.eq("installed", shown(), "Up to date (20270105)")
 end)
@@ -102,6 +103,36 @@ H.test("with nothing new, the action has the device check", function()
   T.eq("no answer shows too", shown(), "Could not check for an update")
 end)
 
+H.test("a finished install doesn't lock the action", function()
+  start(PANEL)
+  updates:updated(PANEL, state("1", "2", true))
+  updates:listed({ PANEL })
+  ExecuteCommand("Update_Firmware", {})
+  T.eq("it asks for a check", Select(sent, 1, "command"), COMMAND.UPDATE_COMMAND_CHECK)
+
+  updates:updated(PANEL, state("1", "2", true))
+  updates:listed({ RADIO })
+  updates:updated(RADIO, state("2", "2"))
+  T.eq("nor does an update the new firmware names differently", shown(), "Up to date (2)")
+end)
+
+H.test("a new listing drops what the old one left", function()
+  start(PANEL)
+  updates:updated(PANEL, state("1", "2"))
+  updates:listed({ RADIO })
+  T.eq("an update that is out stays shown until the device answers", shown(), "Version 2 is available")
+  ExecuteCommand("Update_Firmware", {})
+  T.eq("but isn't installed on another device", Select(sent, 1, "command"), COMMAND.UPDATE_COMMAND_CHECK)
+  updates:listed({ RADIO })
+  T.eq("a check ends with its connection", shown(), "Not checked yet")
+  T.eq("and so does its wait", H.armed("FirmwareCheck"), false)
+
+  updates:updated(RADIO, state("5", "6"))
+  updates:listed({ { entity_type = "sensor", ref = "3", key = 3 } })
+  T.eq("a device with no updates has no text", shown(), "")
+  T.eq("and no variable", H.variable("Firmware Update"), nil)
+end)
+
 H.test("a device with two updates gets them one at a time", function()
   start(PANEL, RADIO)
   updates:updated(PANEL, state("1", "1"))
@@ -121,6 +152,64 @@ H.test("without a device or an update, the action sends nothing", function()
   connected = false
   ExecuteCommand("Update_Firmware", {})
   T.eq("not connected", #sent, 0)
+end)
+
+H.test("the property is hidden until a device lists an update", function()
+  local hidden
+  local setAttribs = C4.SetPropertyAttribs
+  C4.SetPropertyAttribs = function(self, name, attribs)
+    if name == "Firmware Update" then
+      hidden = attribs == constants.HIDE_PROPERTY
+    end
+    return setAttribs(self, name, attribs)
+  end
+  H.boot({ ["IP Address"] = "" }, function()
+    -- What a reset leaves of a value whose variable has an id
+    local saved = values:getValues()
+    saved["Firmware Update"] = { index = 1, id = 1000, deleted = true }
+    values:_saveValues(saved, true)
+  end)
+  T.eq("hidden at a start after a driver reset", hidden, true)
+  updates:listed({ PANEL })
+  T.eq("shown once one is listed", hidden, false)
+  C4.SetPropertyAttribs = setAttribs
+end)
+
+H.test("the driver hands over each listing and the states after it", function()
+  H.boot({ ["IP Address"] = "" })
+  local hear
+  ESPHomeClient.isConnected = function()
+    return true
+  end
+  ESPHomeClient.getDeviceInfo = function()
+    return deferred.new():resolve({ name = "panel" })
+  end
+  ESPHomeClient.listEntities = function(self)
+    self.listed = { PANEL }
+    return deferred.new():resolve({ ["update:0:1"] = PANEL })
+  end
+  ESPHomeClient.subscribeStates = function(_, callback)
+    hear = callback
+    return deferred.new():resolve(nil)
+  end
+  local function refresh()
+    RefreshStatus()
+    H.fire("RefreshStatus")
+  end
+  local function tell(message)
+    message.key = 1
+    hear(message, ESPHomeProtoSchema.Message.UpdateStateResponse)
+  end
+
+  refresh()
+  T.eq("listed", shown(), "Not checked yet")
+  tell(state("1", "2", true))
+  T.eq("installing", shown(), "Installing 2")
+  refresh()
+  tell({ missing_state = true })
+  T.eq("back, with no state of its own yet", shown(), "Not checked yet")
+  tell(state("2", "2"))
+  T.eq("installed", shown(), "Up to date (2)")
 end)
 
 T.finish()
