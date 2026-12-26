@@ -454,16 +454,6 @@ set to `Encryption Key`. Sets the device encryption key for secure
 communication. This must match the encryption key configured on the ESPHome
 device.
 
-A Finite Labs touch panel with ready-made firmware needs no key from you. Leave
-Authentication Mode at `None`: the first time the driver connects, it gives the
-panel its own key and changes these settings to match.
-
-> **Important:** The panel accepts only that key. If you delete this driver from
-> the project, the panel needs its firmware installed again over USB before a
-> new driver can connect. After installing the firmware again on a panel that
-> keeps its driver, set Authentication Mode to `None` so the driver gives it a
-> new key.
-
 ##### Use OpenSSL \[ **_Yes_** | No \]
 
 Use OpenSSL for encryption. This should typically be left at the default value
