@@ -1297,8 +1297,69 @@ do
     Properties["Offline Key"] = OFFLINE_KEY
     OnPropertyChanged("Offline Key")
     T.eq("an Offline Key puts it back to listening", Properties["Driver Status"], "Listening")
+    T.eq("and asks for its next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
     advertise()
-    T.eq("and the next advertisement reads the lock", H.count("CONNECT", ESPHOME), 1)
+    T.eq("which reads the lock", H.count("CONNECT", ESPHOME), 1)
+  end)
+
+  for _, mode in ipairs({ "Persistent", "Poll" }) do
+    H.test(mode .. ": a first Offline Key entered while listening connects at the next advertisement", function()
+      H.boot({ ["Connection Mode"] = mode })
+      advertise()
+      T.eq("with no key it only listens", H.count("CONNECT", ESPHOME), 0)
+      Properties["Offline Key"] = OFFLINE_KEY
+      OnPropertyChanged("Offline Key")
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+
+    H.test("a change to " .. mode .. " mode connects at the next advertisement", function()
+      H.boot({ ["Connection Mode"] = mode == "Poll" and "Persistent" or "Poll", ["Offline Key"] = OFFLINE_KEY })
+      Properties["Connection Mode"] = mode
+      OnPropertyChanged("Connection Mode")
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+  end
+
+  for _, property in ipairs({
+    { name = "Offline Key", value = string.rep("FEDCBA9876543210", 2) },
+    { name = "Key Slot", value = "2" },
+  }) do
+    H.test("Persistent: a corrected " .. property.name .. " connects soon after the reconnects ran out", function()
+      H.boot(PERSISTENT)
+      advertise()
+      for _ = 1, 5 do
+        failConnect()
+        H.fire("Reconnect")
+      end
+      failConnect()
+      T.eq("the driver has given up", Properties["Driver Status"], "Listening (reconnect failed)")
+      H.clearSent()
+      now = now + 60
+      Properties[property.name] = property.value
+      OnPropertyChanged(property.name)
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+  end
+
+  H.test("clearing the Offline Key asks for nothing", function()
+    H.boot(PERSISTENT)
+    Properties["Offline Key"] = ""
+    OnPropertyChanged("Offline Key")
+    T.eq("no advertisement is asked for", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 0)
+  end)
+
+  H.test("Reset Driver connects at the next advertisement", function()
+    H.boot(PERSISTENT)
+    EC.Reset_Driver({ ["Are You Sure?"] = "Yes" })
+    T.truthy("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME) > 0)
+    advertise()
+    T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
   end)
 end
 
