@@ -254,6 +254,12 @@
         <default>N/A</default>
         <readonly>True</readonly>
       </property>
+      <property>
+        <name>Firmware Update</name>
+        <type>STRING</type>
+        <default/>
+        <readonly>True</readonly>
+      </property>
     </properties>
     <actions>
       <!-- #ifndef DRIVERCENTRAL -->
@@ -269,6 +275,10 @@
       <action>
         <name>Reconnect</name>
         <command>Reconnect</command>
+      </action>
+      <action>
+        <name>Update Firmware</name>
+        <command>Update_Firmware</command>
       </action>
       <action>
         <name>Reset Driver</name>

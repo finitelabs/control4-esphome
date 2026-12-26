@@ -142,7 +142,7 @@ See the individual sub-driver documentation for device-specific details.
 | Text                | ✅                                 |
 | Text Sensor         | ✅                                 |
 | Time                | ✅                                 |
-| Update              | ❌                                 |
+| Update              | ✅                                 |
 | Valve               | ❌                                 |
 | Voice Assistant     | ❌ ([note](#voice-assistant-note)) |
 | Water Heater        | ✅                                 |
@@ -628,6 +628,14 @@ Displays the MAC address of the connected ESPHome device.
 
 Displays the firmware version of the connected ESPHome device.
 
+##### Firmware Update (read-only)
+
+> Only visible when the ESPHome device offers firmware updates.
+
+Shows whether new firmware is out for the device: `Up to date`, the version that
+is available, or the version being installed. The `Firmware Update` variable
+holds the same text for programming.
+
 ### Driver Actions
 
 <!-- #ifndef DRIVERCENTRAL -->
@@ -651,6 +659,13 @@ instead. Run it to bring back a companion driver you deleted.
 
 Drops the connection to the device, if there is one, and connects again right
 away with the current [Device Settings](#device-settings).
+
+#### Update Firmware
+
+Installs the firmware shown as available in
+[`Firmware Update`](#firmware-update-read-only). The device downloads it over
+the network, then restarts, and is unavailable until it is back. When no new
+firmware is known, the device checks for some instead.
 
 #### Reset Driver
 

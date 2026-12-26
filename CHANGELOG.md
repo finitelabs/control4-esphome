@@ -25,6 +25,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added automatic encryption for Finite Labs touch panels with ready-made
   firmware. The ESPHome driver gives the panel its own key the first time they
   connect.
+- Added firmware updates from Composer for ESPHome devices that offer them. The
+  ESPHome driver shows when a new version is out, and the Update Firmware action
+  installs it.
 
 ## v20261226 - 2026-12-26
 
