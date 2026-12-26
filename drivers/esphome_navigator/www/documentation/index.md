@@ -113,10 +113,12 @@ The Control4 Navigator firmware is built for the panels below.
 
 ## Adding the Driver
 
-1. Flash the panel with the Control4 Navigator firmware and add it to the
-   project with the **ESPHome** driver, as any ESPHome device. The firmware is
-   in the `panels` folder at
-   https://github.com/finitelabs/control4-esphome/tree/main/panels.
+1. Open https://esphome.finitelabs.com in Chrome, Edge or Firefox on a computer,
+   connect the panel to it with a USB cable and follow the steps to install the
+   firmware and join the Wi-Fi.
+1. In Composer Pro, add the **ESPHome** driver and set its IP Address to the one
+   on the panel's screen. Leave Authentication Mode at `None`. The driver gives
+   the panel an encryption key by itself.
 1. In Composer Pro, add the **ESPHome Navigator** driver to the room the panel
    controls.
 1. Bind its [`ESPHome Device`](#esphome-device-consumer) connection to the

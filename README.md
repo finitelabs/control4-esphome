@@ -1186,6 +1186,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
+- Added a web page that installs the ESPHome Navigator firmware on a supported
+  panel over USB, at https://esphome.finitelabs.com, with no YAML and no ESPHome
+  install.
 - Added automatic encryption for Finite Labs touch panels with ready-made
   firmware. The ESPHome driver gives the panel its own key the first time they
   connect.

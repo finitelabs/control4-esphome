@@ -12,10 +12,17 @@ panel draws it and sends back what is touched.
 | `installer/`                       | The install page, and the ready-made firmware it installs over USB          |
 | `../components`                    | The `control4_navigator` component the navigator is built on                |
 
-## Flashing a supported panel
+## Installing on a supported panel
 
-Write a file for the device that names it, joins it to Wi-Fi and includes the
-panel's file, then flash it with ESPHome as any device.
+Open https://esphome.finitelabs.com in Chrome, Edge or Firefox on a computer,
+connect the panel with a USB cable and follow the steps. It needs no YAML and no
+ESPHome install, and the panel gets its updates from the same address.
+
+## Flashing it with your own YAML
+
+To add to the firmware or change it, write a file for the device that names it,
+joins it to Wi-Fi and includes the panel's file, then flash it with ESPHome as
+any device.
 
 ```yaml
 esphome:
