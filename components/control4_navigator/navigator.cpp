@@ -1100,6 +1100,7 @@ void Navigator::protect_hotspot() {
   wifi::WiFiAP hotspot = wifi::global_wifi_component->get_ap();
   hotspot.set_password(password);
   wifi::global_wifi_component->set_ap(hotspot);
+  this->hotspot_protected_ = true;
 #endif
 }
 
@@ -1117,12 +1118,15 @@ std::string Navigator::offline_text_() const {
 #ifdef USE_WIFI_AP
   if (wifi->is_ap_active()) {
     const wifi::WiFiAP hotspot = wifi->get_ap();
-    const StringRef name = hotspot.get_ssid(), password = hotspot.get_password();
+    const StringRef name = hotspot.get_ssid();
     std::string text = wifi->has_sta() ? "No Wi-Fi connection.\nTo change the Wi-Fi, connect a phone to\n"
                                        : "Finish the setup in the browser,\nor connect a phone to this Wi-Fi network\n";
     text.append(name.c_str(), name.size());
-    if (!password.empty())
+    // One set in the YAML stays off the screen: it still works at the next outage.
+    if (this->hotspot_protected_) {
+      const StringRef password = hotspot.get_password();
       text.append("\nPassword: ").append(password.c_str(), password.size());
+    }
     return text;
   }
 #endif
