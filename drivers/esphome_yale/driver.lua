@@ -686,6 +686,14 @@ local function onStatusChainComplete()
   end
 end
 
+--- Ask for the lock's next advertisement even if it repeats the last one, which
+--- the coordinator otherwise holds back. Not REFRESH_STATE: a direct proxy
+--- answers that by opening a connection.
+local function requestAdvertisement()
+  log:trace("requestAdvertisement()")
+  SendToProxy(ESPHOME_BINDING, "REFRESH_ADVERTISEMENT", {}, "NOTIFY")
+end
+
 --- Transition to a new connection mode. Cancels all timers, disconnects if connected,
 --- resets toggle tracking, and sets the new mode.
 --- @param newMode string One of CONNECTION_MODE values
@@ -719,6 +727,7 @@ local function setConnectionMode(newMode)
   end
 
   updateStatus("Listening", false)
+  requestAdvertisement()
 end
 
 --- Subscribe to GATT notifications on a handle
@@ -787,6 +796,20 @@ end
 --- @return boolean configured True if offline key is set
 local function isAuthConfigured()
   return getOfflineKey() ~= nil
+end
+
+--- Start with a key that was just set: the lock's next advertisement connects,
+--- also when polling had stopped for want of a key.
+local function onKeySet()
+  log:trace("onKeySet()")
+  if not isAuthConfigured() then
+    return
+  end
+  if Properties["Driver Status"] == "Error: Offline key required" then
+    initialStatusTriggered = false
+    updateStatus("Listening", false)
+  end
+  requestAdvertisement()
 end
 
 --- Schedule reconnect or poll after a connection/handshake failure.
@@ -1095,6 +1118,9 @@ local function applyKeys(keys)
     or keys.keySlot ~= tostring(getKeySlot())
   UpdateProperty("Offline Key", keys.offlineKey)
   UpdateProperty("Key Slot", keys.keySlot)
+  if changed then
+    onKeySet()
+  end
   return changed
 end
 
@@ -1748,9 +1774,7 @@ function OnDriverLateInit()
 
   scheduleKeyCheck(KEY_CHECK_STARTUP_DELAY_MS)
 
-  -- The coordinator holds back an advertisement that repeats the last one.
-  -- Not REFRESH_STATE: a direct proxy answers that by opening a connection.
-  SendToProxy(ESPHOME_BINDING, "REFRESH_ADVERTISEMENT", {}, "NOTIFY")
+  requestAdvertisement()
 
   --#ifndef DRIVERCENTRAL
   mainDriverCatchup.schedule()
@@ -1860,10 +1884,8 @@ OPC.suppressDebug["Offline Key"] = true
 function OPC.Offline_Key(propertyValue)
   log:trace("OPC.Offline_Key('%s')", not IsEmpty(propertyValue) and "****" or "")
   keyRejections = 0
-  -- Polling stopped for want of a key starts again with the next advertisement
-  if gInitialized and isAuthConfigured() and Properties["Driver Status"] == "Error: Offline key required" then
-    initialStatusTriggered = false
-    updateStatus("Listening", false)
+  if gInitialized then
+    onKeySet()
   end
 end
 
