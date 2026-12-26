@@ -82,7 +82,10 @@ function UpdateEntity:listed(entities)
     end
   end
   if #updates == 0 then
-    values:delete(VALUE)
+    -- An entity can have this name too; its value has no property.
+    if Select(values:getValue(VALUE), "property") ~= false then
+      values:delete(VALUE)
+    end
     return
   end
   local text = Select(values:getValue(VALUE), "value")
