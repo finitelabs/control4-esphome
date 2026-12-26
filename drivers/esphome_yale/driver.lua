@@ -333,6 +333,7 @@ local function resetConnectionState(clearHandles)
   CancelTimer("HandshakeTimeout")
   CancelTimer("Keepalive")
   cancelReconnect()
+  CancelTimer("ReconnectRound")
   CancelTimer("PollCycle")
   CancelTimer("JamCheck")
   CancelTimer("CleanDisconnect")
@@ -831,6 +832,8 @@ scheduleRecovery = function(status, savedCommand)
       tellOnline(false)
       reconnectAttempts = 0
       gaveUpAt = os.time()
+      -- A second over, so the advertisement it brings can't come too soon for the round
+      SetTimer("ReconnectRound", (RECONNECT_ROUND_S + 1) * 1000, requestAdvertisement)
       return
     end
     local delay = BASE_RECONNECT_MS * (2 ^ (reconnectAttempts - 1))
