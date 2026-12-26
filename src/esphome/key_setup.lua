@@ -28,11 +28,12 @@ function KeySetup.wanted(deviceInfo)
     and project:sub(1, #PROJECT_PREFIX) == PROJECT_PREFIX
 end
 
---- Makes a key, and saves it before the panel can have it, so a lost answer doesn't lock the driver out.
+--- The key to give the panel: one made and saved before the panel can have it, and that same one in every retry, as
+--- the panel may still take a key whose answer never came.
 --- @return string key The key, base64 encoded.
 function KeySetup.create()
   log:trace("KeySetup.create()")
-  local key = C4:Base64Encode(random.bytes(32))
+  local key = KeySetup.saved() or C4:Base64Encode(random.bytes(32))
   persist:set(PERSIST_KEY, key, true)
   return key
 end
