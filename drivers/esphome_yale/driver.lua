@@ -1779,6 +1779,10 @@ function OnDriverLateInit()
 
   scheduleKeyCheck(KEY_CHECK_STARTUP_DELAY_MS)
 
+  -- The parent keeps a link open over a restart, but the lock ignores a new
+  -- handshake on it and drops it only seconds later. Its DISCONNECTED needs no recovery.
+  linkAbandoned = true
+  doDisconnect()
   requestAdvertisement()
 
   --#ifndef DRIVERCENTRAL

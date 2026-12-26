@@ -385,20 +385,28 @@ do
   end)
 
   for _, mode in ipairs({ "Persistent", "Poll" }) do
-    H.test("in " .. mode .. " mode a restart asks for the next advertisement and opens no connection", function()
-      H.boot({ ["Connection Mode"] = mode, ["Offline Key"] = OFFLINE_KEY })
-      local asked = {}
-      for _, s in ipairs(H.bootSent) do
-        if s.binding == ESPHOME then
-          table.insert(asked, s.command)
+    H.test(
+      "in " .. mode .. " mode a restart closes the old link, asks for the next advertisement and opens no connection",
+      function()
+        H.boot({ ["Connection Mode"] = mode, ["Offline Key"] = OFFLINE_KEY })
+        local asked = {}
+        for _, s in ipairs(H.bootSent) do
+          if s.binding == ESPHOME then
+            table.insert(asked, s.command)
+          end
         end
+        -- REFRESH_STATE would make a direct proxy connect on its own
+        T.eq("all it sends its parent", table.concat(asked, ","), "DISCONNECT,REFRESH_ADVERTISEMENT")
+        -- The link left from before the restart closes
+        H.rfp(ESPHOME, "DISCONNECTED", { reason = "BLE connection closed" })
+        T.eq("the old link closing schedules no reconnect", H.armed("Reconnect"), false)
+        T.eq("nor a poll", H.armed("PollCycle"), false)
+        T.eq("and leaves the status", Properties["Driver Status"], "Disconnected")
+        advertised()
+        T.eq("the next advertisement connects, once", H.count("CONNECT", ESPHOME), 1)
+        T.eq("and brings it online", Properties["Driver Status"], "Listening")
       end
-      -- REFRESH_STATE would make a direct proxy connect on its own
-      T.eq("all it sends its parent", table.concat(asked, ","), "REFRESH_ADVERTISEMENT")
-      advertised()
-      T.eq("the next advertisement connects, once", H.count("CONNECT", ESPHOME), 1)
-      T.eq("and brings it online", Properties["Driver Status"], "Listening")
-    end)
+    )
   end
 
   H.test("in Persistent mode the first advertisement connects and the next ones wait for it", function()

@@ -89,6 +89,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome Yale lock in Persistent mode on the ESPHome Bluetooth
   Coordinator not reconnecting after it was out of range, until the lock sent
   something new.
+- Fixed an ESPHome Yale lock in Persistent mode taking up to 35 seconds to
+  reconnect after its driver was updated or restarted.
 - Fixed an ESPHome Yale lock that had stopped polling for want of an Offline Key
   staying stopped after Verify and Fetch Keys fetched one.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
