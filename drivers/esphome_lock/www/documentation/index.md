@@ -68,16 +68,17 @@ allowing them to be controlled through the Control4 lock proxy.
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for setup instructions. Once the
-main driver is configured and connected to your ESPHome device, bind the ESPHome
-Lock driver to the lock entity exposed by the main driver.
+main driver is connected to your ESPHome device, it adds and binds one of these
+drivers for each lock entity, so you usually don't add this driver yourself. If
+the lock requires a code, set its [`Lock Code`](#lock-code) property.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Lock driver.
 1. Bind the `ESPHome Lock` connection to the lock entity exposed by the main
    ESPHome driver.
-1. If the lock requires a code, set the `Lock Code` property under Device
-   Settings.
 1. The driver will automatically synchronize its state once bound.
 
 ## Driver Properties
