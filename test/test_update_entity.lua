@@ -172,6 +172,14 @@ H.test("the property is hidden until a device lists an update", function()
   T.eq("hidden at a start after a driver reset", hidden, true)
   updates:listed({ PANEL })
   T.eq("shown once one is listed", hidden, false)
+
+  H.boot({ ["IP Address"] = "" }, function()
+    values:update("Firmware Update", "Done", "STRING", nil, nil, { property = false })
+    hidden = nil
+  end)
+  T.eq("hidden when an entity of the device has the name", hidden, true)
+  updates:listed({ { entity_type = "text_sensor", ref = "4", key = 4 } })
+  T.eq("and that entity keeps its variable", H.variable("Firmware Update"), "Done")
   C4.SetPropertyAttribs = setAttribs
 end)
 
