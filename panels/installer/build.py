@@ -89,16 +89,14 @@ def main():
     parser.add_argument("--url", required=True, help="where the page is published")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--data-dir", required=True, type=Path, help="ESPHome's build folder")
-    parser.add_argument("--no-compile", action="store_true", help="use the images already in the build folder")
     args = parser.parse_args()
 
     shutil.copytree(HERE / "page", args.output, dirs_exist_ok=True)
     fetch_web_tools(args.output / "esp-web-tools")
     env = {**os.environ, "ESPHOME_DATA_DIR": str(args.data_dir.resolve())}
     for slug, (device, title) in PANELS.items():
-        if not args.no_compile:
-            settings = ["-s", "firmware_version", args.version, "-s", "installer_url", args.url.rstrip("/")]
-            subprocess.run(["esphome", *settings, "compile", str(HERE / f"{slug}.yaml")], check=True, env=env)
+        settings = ["-s", "firmware_version", args.version, "-s", "installer_url", args.url.rstrip("/")]
+        subprocess.run(["esphome", *settings, "compile", str(HERE / f"{slug}.yaml")], check=True, env=env)
         built = args.data_dir / "build" / device / "build"
         folder = args.output / slug
         folder.mkdir(parents=True, exist_ok=True)

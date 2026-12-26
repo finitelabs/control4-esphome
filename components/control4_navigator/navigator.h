@@ -580,6 +580,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   lv_obj_t *offline_{nullptr}, *offline_label_{nullptr};
   /// What the cover says while the controller isn't connected.
   std::string offline_text_() const;
+  bool hotspot_protected_{false};
 
   /// The screen saver, over every view, and the words it last drew.
   lv_obj_t *saver_{nullptr}, *saver_clock_{nullptr}, *saver_ampm_{nullptr}, *saver_date_{nullptr};
