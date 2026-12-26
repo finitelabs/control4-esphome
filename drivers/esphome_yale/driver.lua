@@ -589,20 +589,14 @@ local function initiateCommand(command)
   if command == "status" and retrying then
     command = retrying
   end
-  -- The link is being set up until its last subscription is answered
+  -- The link is being set up from the old one closing until its last subscription is answered
   local settingUp = pendingConnect
+    or closingOldLink
     or pendingSubscribe ~= nil
     or (handshakeState ~= HANDSHAKE_STATE.IDLE and handshakeState ~= HANDSHAKE_STATE.COMPLETE)
   if settingUp and command == "status" and (pendingCommand == "lock" or pendingCommand == "unlock") then
     -- The queued command reads the status once it is done
     log:info("Status requested with %s queued, keeping it", pendingCommand)
-    return
-  end
-  if closingOldLink then
-    log:info("Old link still closing, command queued")
-    if pendingCommand == "status" or command ~= "status" then
-      pendingCommand = command
-    end
     return
   end
   pendingCommand = command
