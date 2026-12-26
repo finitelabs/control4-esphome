@@ -1748,6 +1748,10 @@ function OnDriverLateInit()
 
   scheduleKeyCheck(KEY_CHECK_STARTUP_DELAY_MS)
 
+  -- The coordinator holds back an advertisement that repeats the last one.
+  -- Not REFRESH_STATE: a direct proxy answers that by opening a connection.
+  SendToProxy(ESPHOME_BINDING, "REFRESH_ADVERTISEMENT", {}, "NOTIFY")
+
   --#ifndef DRIVERCENTRAL
   mainDriverCatchup.schedule()
   --#endif

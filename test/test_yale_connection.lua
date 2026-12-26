@@ -384,6 +384,23 @@ do
     T.eq("the unlock is the command retried", retryCommand(), "unlock")
   end)
 
+  for _, mode in ipairs({ "Persistent", "Poll" }) do
+    H.test("in " .. mode .. " mode a restart asks for the next advertisement and opens no connection", function()
+      H.boot({ ["Connection Mode"] = mode, ["Offline Key"] = OFFLINE_KEY })
+      local asked = {}
+      for _, s in ipairs(H.bootSent) do
+        if s.binding == ESPHOME then
+          table.insert(asked, s.command)
+        end
+      end
+      -- REFRESH_STATE would make a direct proxy connect on its own
+      T.eq("all it sends its parent", table.concat(asked, ","), "REFRESH_ADVERTISEMENT")
+      advertised()
+      T.eq("the next advertisement connects, once", H.count("CONNECT", ESPHOME), 1)
+      T.eq("and brings it online", Properties["Driver Status"], "Listening")
+    end)
+  end
+
   H.test("in Persistent mode the first advertisement connects and the next ones wait for it", function()
     H.boot(PERSISTENT)
     advertised()

@@ -80,6 +80,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed an ESPHome SwitchBot on the ESPHome Bluetooth Coordinator staying at
   Waiting for data after its driver was updated, restarted or first connected,
   until the device sent something new.
+- Fixed an ESPHome Yale lock on the ESPHome Bluetooth Coordinator staying at
+  Disconnected after its driver was updated or restarted, until the lock sent
+  something new.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
   Control4 showing the remote sensor in use. On a climate with no Remote
   Temperature Service chosen, the setting now turns itself back off.

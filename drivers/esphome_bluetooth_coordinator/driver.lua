@@ -203,6 +203,8 @@ local function handleDeviceCommand(mac, bindingId, strCommand, tParams)
     end)
   elseif strCommand == "REFRESH_STATE" then
     onDeviceBindingChanged(mac, bindingId, true)
+  elseif strCommand == "REFRESH_ADVERTISEMENT" then
+    deviceRegistry:forgetAdvertisement(mac)
   elseif strCommand == "DISCONNECT" then
     router:disconnect(mac)
     SendToProxy(bindingId, "DISCONNECTED", {
