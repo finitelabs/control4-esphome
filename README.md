@@ -292,9 +292,9 @@ set to `Encryption Key`. Sets the device encryption key for secure
 communication. This must match the encryption key configured on the ESPHome
 device.
 
-A Finite Labs touch panel with ready-made firmware needs no key from you. Leave
-Authentication Mode at `None`: the first time the driver connects, it gives the
-panel its own key and changes these settings to match.
+A touch panel installed from https://esphome.finitelabs.com needs no key from
+you. Leave Authentication Mode at `None`: the first time the driver connects, it
+gives the panel its own key and changes these settings to match.
 
 > **Important:** The panel accepts only that key. If you delete this driver from
 > the project, the panel needs its firmware installed again over USB before a
@@ -1189,9 +1189,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added a web page that installs the ESPHome Navigator firmware on a supported
   panel over USB, at https://esphome.finitelabs.com, with no YAML and no ESPHome
   install.
-- Added automatic encryption for Finite Labs touch panels with ready-made
-  firmware. The ESPHome driver gives the panel its own key the first time they
-  connect.
+- Added automatic encryption for a panel installed from that page. The ESPHome
+  driver gives the panel its own key the first time they connect.
 - Added firmware updates from Composer for ESPHome devices that offer them. The
   ESPHome driver shows when a new version is out, and the Update Firmware action
   installs it.
