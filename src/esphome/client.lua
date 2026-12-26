@@ -24,7 +24,9 @@ local NULL_BYTE = "\x00"
 --- @param body any The request body.
 --- @return any shown The body, or a copy with its secrets masked.
 local function loggable(body)
-  if type(body) ~= "table" or (body.password == nil and body.code == nil) then
+  -- An entity's key is a number; only an encryption key is text.
+  local hasKey = type(body) == "table" and type(body.key) == "string"
+  if type(body) ~= "table" or (body.password == nil and body.code == nil and not hasKey) then
     return body
   end
   local shown = {}
@@ -33,6 +35,7 @@ local function loggable(body)
   end
   shown.password = body.password ~= nil and "****" or nil
   shown.code = body.code ~= nil and "****" or nil
+  shown.key = hasKey and "****" or body.key
   return shown
 end
 
@@ -120,6 +123,10 @@ ESPHomeClient.SUPERSEDED = setmetatable({ reason = "Superseded by a newer reques
     return str(a) .. str(b)
   end,
 })
+
+--- The fatal error when the device talks only to clients that have its encryption key, and this one has none.
+--- @type string
+ESPHomeClient.KEY_REQUIRED = "Encryption mismatch: device requires encryption key"
 
 --- Rejection reason when a service discovery gets no answer at all from the proxy.
 ESPHomeClient.GATT_SERVICES_TIMEOUT = "GATT service discovery timeout"
@@ -607,6 +614,20 @@ function ESPHomeClient:getDeviceInfo()
     self._deviceInfo = deviceInfo
     return deviceInfo
   end)
+end
+
+--- Give the device its encryption key. It answers, then drops every connection and accepts only that key.
+--- @param key string The key, base64 encoded.
+--- @return Deferred<void, string> result A promise that resolves once the device has saved the key.
+function ESPHomeClient:setEncryptionKey(key)
+  log:trace("ESPHomeClient:setEncryptionKey(****)")
+  return self
+    :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.noise_encryption_set_key, { key = key })
+    :next(function(response)
+      if not toboolean(Select(response, "success")) then
+        return reject("The device didn't accept the encryption key")
+      end
+    end)
 end
 
 --- The display name of the device, or of one of its sub-devices, from the most
@@ -2585,7 +2606,7 @@ function ESPHomeClient:_processBuffer()
     if self._encryptionKey == nil then
       log:error("Protocol mismatch: device sent encrypted data but driver not configured for encryption")
       log:error("Set Authentication Mode to 'Encryption Key' and enter the key from your ESPHome device")
-      self._fatalError = "Encryption mismatch: device requires encryption key"
+      self._fatalError = ESPHomeClient.KEY_REQUIRED
       self:disconnect()
       return
     end

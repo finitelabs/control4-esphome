@@ -18,6 +18,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Added
+
+- Added automatic encryption for Finite Labs touch panels with ready-made
+  firmware. The ESPHome driver gives the panel its own key the first time they
+  connect.
+
 ## v20261226 - 2026-12-26
 
 ### Added

@@ -36,6 +36,7 @@ local bleScannerProperties = require("esphome.ble.scanner_properties")
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
 local CompanionLink = require("esphome.companion_link")
 local CompanionSetup = require("esphome.companion_setup")
+local KeySetup = require("esphome.key_setup")
 local companions = require("lib.companions")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
@@ -458,6 +459,47 @@ local FATAL_ERROR_BACKOFF = 120
 --- sub-drivers would never be told the device went away.
 local wasConnected = false
 
+--- Connect with this key from now on.
+--- @param key string The key, base64 encoded.
+local function useEncryptionKey(key)
+  UpdateProperty("Encryption Key", key)
+  UpdateProperty("Authentication Mode", "Encryption Key", true)
+end
+
+--- Give a panel that has no key one of its own, over a session ESPHome encrypts for it, then connect with that key.
+local function setUpEncryption()
+  log:info("Setting up the panel's encryption key")
+  updateStatus("Setting up encryption", false)
+  local key = KeySetup.create()
+  -- Starts over if the panel never answers.
+  SetTimer("Heartbeat", 30 * ONE_SECOND, Connect)
+  esphome:setConfig(
+    Properties["IP Address"],
+    Properties["Port"],
+    nil,
+    KeySetup.NO_KEY,
+    Properties["Use OpenSSL"] == "Yes"
+  )
+  esphome
+    :connect()
+    :next(function()
+      return esphome:setEncryptionKey(key)
+    end)
+    :next(function()
+      -- The panel starts using the key shortly after it answers.
+      SetTimer("Heartbeat", ONE_SECOND, function()
+        useEncryptionKey(key)
+      end)
+    end, function(err)
+      if err == ESPHomeClient.SUPERSEDED then
+        return
+      end
+      log:error("Could not set the panel's encryption key; %s", err)
+      updateStatus("Encryption setup failed: " .. tostring(err), false)
+      SetTimer("Heartbeat", 10 * ONE_SECOND, Connect)
+    end)
+end
+
 function Connect()
   log:trace("Connect()")
   if not gInitialized then
@@ -539,6 +581,12 @@ function Connect()
     if not esphome:isConnected() then
       -- Check for fatal error and apply backoff
       local fatalError = esphome:getFatalError()
+      local savedKey = fatalError == ESPHomeClient.KEY_REQUIRED and KeySetup.saved() or nil
+      if savedKey then
+        log:info("The device wants an encryption key; using the one this driver gave it")
+        useEncryptionKey(savedKey)
+        return
+      end
       if fatalError then
         if lastFatalErrorTime == 0 then
           -- First time seeing this error, record the time
@@ -594,6 +642,9 @@ end
 --- other's response callbacks in the client registry; refreshes are
 --- serialized instead.
 local refreshInFlight = false
+
+--- Ends a refresh of a panel that has to get its encryption key first. Compared by identity.
+local KEY_WANTED = { reason = "The panel has no encryption key yet" }
 
 --- The entities the device listed last, for Auto Setup.
 --- @type table<string, table>|nil
@@ -742,6 +793,9 @@ function RefreshStatus()
     result
       :next(function(deviceInfo)
         log:debug("Device Info: %s", deviceInfo)
+        if KeySetup.wanted(deviceInfo) then
+          return reject(KEY_WANTED)
+        end
         -- First successful operation confirms authentication succeeded
         updateStatus("Connected", true)
         values:update("Name", esphome:getDeviceName() or "N/A", "STRING")
@@ -863,6 +917,10 @@ function RefreshStatus()
         log:info("Successfully refreshed device status")
       end, function(error)
         refreshInFlight = false
+        if error == KEY_WANTED then
+          setUpEncryption()
+          return
+        end
         if error == ESPHomeClient.SUPERSEDED then
           -- A newer refresh displaced this one's response callbacks. The winner is still
           -- running, so treating this as a failure would tear down its connection; the
