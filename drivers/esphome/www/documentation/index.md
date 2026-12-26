@@ -459,10 +459,10 @@ you. Leave Authentication Mode at `None`: the first time the driver connects, it
 gives the panel its own key and changes these settings to match.
 
 > **Important:** The panel accepts only that key. If you delete this driver from
-> the project, the panel needs its firmware installed again over USB before a
-> new driver can connect. After installing the firmware again on a panel that
-> keeps its driver, set Authentication Mode to `None` so the driver gives it a
-> new key.
+> the project, install the panel's firmware again over USB with **Erase device**
+> ticked before a new driver can connect. After erasing a panel that keeps its
+> driver, set Authentication Mode to `None` so the driver gives it the key
+> again.
 
 ##### Use OpenSSL \[ **_Yes_** | No \]
 
