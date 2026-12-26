@@ -622,9 +622,17 @@ Displays the firmware version of the connected ESPHome device.
 
 > Only visible when the ESPHome device offers firmware updates.
 
-Shows whether new firmware is out for the device: `Up to date`, the version that
-is available, or the version being installed. The `Firmware Update` variable
+Shows whether new firmware is out for the device. The `Firmware Update` variable
 holds the same text for programming.
+
+| Text                            | Meaning                                                |
+| ------------------------------- | ------------------------------------------------------ |
+| `Not checked yet`               | The device hasn't looked for firmware since it started |
+| `Up to date (1.2)`              | The device runs the newest version, 1.2                |
+| `Version 1.3 is available`      | Update Firmware installs version 1.3                   |
+| `Installing 1.3`                | The device is installing it, then restarts             |
+| `Checking for an update`        | Update Firmware had the device look for firmware       |
+| `Could not check for an update` | The device didn't answer that check within 30 seconds  |
 
 ### Driver Actions
 

@@ -69,19 +69,24 @@ local function showState()
   end
 end
 
---- Handle the discovery of an update entity.
---- @param entity table<string, any> The entity data received from the ESPHome client.
+--- Take the updates of a device that has listed its entities. It sends their states again after every listing, so
+--- none is kept: the last one before a restart says the install is still running.
+--- @param entities table<string, any>[] Every entity the device listed.
 --- @return void
-function UpdateEntity:discovered(entity)
-  log:trace("UpdateEntity:discovered(%s)", entity)
-  for _, update in ipairs(updates) do
-    if update.entity.ref == entity.ref then
-      update.entity = entity
-      return
+function UpdateEntity:listed(entities)
+  log:trace("UpdateEntity:listed(<%d entities>)", #entities)
+  UpdateEntity.reset()
+  for _, entity in ipairs(entities) do
+    if entity.entity_type == UpdateEntity.TYPE then
+      table.insert(updates, { client = self.client, entity = entity })
     end
   end
-  table.insert(updates, { client = self.client, entity = entity })
-  if IsEmpty(Select(values:getValue(VALUE), "value")) then
+  if #updates == 0 then
+    values:delete(VALUE)
+    return
+  end
+  local text = Select(values:getValue(VALUE), "value")
+  if IsEmpty(text) or text:find("^Installing ") or text:find("^Checking ") then
     show("Not checked yet")
   end
 end
@@ -101,7 +106,7 @@ function UpdateEntity:updated(entity, state)
   end
 end
 
---- Forget the updates, for a driver reset.
+--- Forget the updates.
 function UpdateEntity.reset()
   CancelTimer("FirmwareCheck")
   updates = {}
