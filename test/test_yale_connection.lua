@@ -1324,6 +1324,29 @@ do
     end)
   end
 
+  for _, property in ipairs({
+    { name = "Offline Key", value = string.rep("FEDCBA9876543210", 2) },
+    { name = "Key Slot", value = "2" },
+  }) do
+    H.test("Persistent: a corrected " .. property.name .. " connects soon after the reconnects ran out", function()
+      H.boot(PERSISTENT)
+      advertise()
+      for _ = 1, 5 do
+        failConnect()
+        H.fire("Reconnect")
+      end
+      failConnect()
+      T.eq("the driver has given up", Properties["Driver Status"], "Listening (reconnect failed)")
+      H.clearSent()
+      now = now + 60
+      Properties[property.name] = property.value
+      OnPropertyChanged(property.name)
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+  end
+
   H.test("clearing the Offline Key asks for nothing", function()
     H.boot(PERSISTENT)
     Properties["Offline Key"] = ""

@@ -1217,8 +1217,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Disconnected after its driver was updated or restarted, until the lock sent
   something new.
 - Fixed an ESPHome Yale lock on the ESPHome Bluetooth Coordinator not connecting
-  after its Offline Key was set, its Connection Mode was changed or its driver
-  was reset, until the lock sent something new.
+  after its Offline Key or Key Slot was set, its Connection Mode was changed or
+  its driver was reset, until the lock sent something new.
 - Fixed an ESPHome Yale lock that had stopped polling for want of an Offline Key
   staying stopped after Verify and Fetch Keys fetched one.
 - Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving

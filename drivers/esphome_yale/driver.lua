@@ -798,14 +798,16 @@ local function isAuthConfigured()
   return getOfflineKey() ~= nil
 end
 
---- Start with a key that was just set: the lock's next advertisement connects,
---- also when polling had stopped for want of a key.
+--- Start with a key or slot that was just set: the lock's next advertisement
+--- connects, also when polling had stopped for want of a key or the reconnects
+--- had run out.
 local function onKeySet()
   log:trace("onKeySet()")
   if not isAuthConfigured() then
     return
   end
-  if Properties["Driver Status"] == "Error: Offline key required" then
+  local driverStatus = Properties["Driver Status"]
+  if driverStatus == "Error: Offline key required" or driverStatus == "Listening (reconnect failed)" then
     initialStatusTriggered = false
     updateStatus("Listening", false)
   end
@@ -1892,6 +1894,9 @@ end
 function OPC.Key_Slot(propertyValue)
   log:trace("OPC.Key_Slot('%s')", propertyValue)
   keyRejections = 0
+  if gInitialized then
+    onKeySet()
+  end
 end
 
 function OPC.Yale_Email(propertyValue)
