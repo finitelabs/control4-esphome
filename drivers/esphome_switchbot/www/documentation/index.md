@@ -139,14 +139,12 @@ for setting it up.
 1. Download the latest `control4-esphome.zip` from
    [DriverCentral](https://drivercentral.io/platforms/control4-drivers/utility/esphome).
 1. Extract and install the `esphome_switchbot.c4z` driver.
-1. Use the "Search" tab to find "ESPHome SwitchBot" and add it to your project.
 
 <!-- #else -->
 
 1. Download the latest `control4-esphome.zip` from
    [Github](https://github.com/finitelabs/control4-esphome/releases/latest).
 1. Extract and install the `esphome_switchbot.c4z` driver.
-1. Use the "Search" tab to find "ESPHome SwitchBot" and add it to your project.
 
 <!-- #endif -->
 
@@ -158,8 +156,10 @@ for setting it up.
    Bluetooth Devices" dropdown.
 1. Select your SwitchBot device from the list. A connection binding will be
    automatically created.
-1. Go to the "Connections" tab and bind the ESPHome SwitchBot driver to the
-   newly created SwitchBot connection.
+1. The ESPHome driver adds an ESPHome SwitchBot driver named after the device,
+   in its room, and binds it to the new connection. To add one by hand instead,
+   use the "Search" tab to find "ESPHome SwitchBot", add it to your project and
+   bind it to the device's connection in the "Connections" tab.
 
 ## Driver Properties
 

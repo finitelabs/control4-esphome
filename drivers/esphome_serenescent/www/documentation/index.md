@@ -170,10 +170,11 @@ for setting it up.
 1. In the ESPHome driver, select your diffuser (listed as
    `<MAC> - ARMH-XXX - [Homedics SereneScent / Active Connection]`) in the
    **Select Bluetooth Devices** property. A connection is created for it.
-1. Use the "Search" tab to find "ESPHome SereneScent" and add it to your
-   project.
-1. In the "Connections" tab, bind the ESPHome SereneScent connection to the
-   diffuser's connection on the ESPHome driver.
+1. The ESPHome driver adds an ESPHome SereneScent driver named after the
+   diffuser, in its room, and binds it to that connection. To add one by hand
+   instead, use the "Search" tab to find "ESPHome SereneScent", add it to your
+   project and bind its ESPHome SereneScent connection to the diffuser's
+   connection in the "Connections" tab.
 
 <!-- #else -->
 
@@ -185,10 +186,11 @@ for setting it up.
 1. In the ESPHome driver, select your diffuser (listed as
    `<MAC> - ARMH-XXX - [Homedics SereneScent / Active Connection]`) in the
    **Select Bluetooth Devices** property. A connection is created for it.
-1. Use the "Search" tab to find "ESPHome SereneScent" and add it to your
-   project.
-1. In the "Connections" tab, bind the ESPHome SereneScent connection to the
-   diffuser's connection on the ESPHome driver.
+1. The ESPHome driver adds an ESPHome SereneScent driver named after the
+   diffuser, in its room, and binds it to that connection. To add one by hand
+   instead, use the "Search" tab to find "ESPHome SereneScent", add it to your
+   project and bind its ESPHome SereneScent connection to the diffuser's
+   connection in the "Connections" tab.
 
 <!-- #endif -->
 

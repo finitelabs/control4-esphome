@@ -65,8 +65,7 @@ where the screen is wide enough for both. The layout has run at 480x480 and
 800x480.
 
 A panel's file gives the display's own width and height and leaves the screen
-unturned. The Navigator turns it by the ESPHome Navigator driver's Rotation
-setting.
+unturned. The Navigator turns it by the Rotation setting on the panel.
 
 | Substitution           | Default           | What it sets                                            |
 | ---------------------- | ----------------- | ------------------------------------------------------- |

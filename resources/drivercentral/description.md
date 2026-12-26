@@ -19,22 +19,24 @@ Bluetooth devices near it join the project too.
   device has an encryption key
 - Real-time updates from every supported entity on the device
 - Lights, fans, locks, shades, climate and water heaters as native Control4
-  devices through the included sub-drivers
+  devices through the included sub-drivers, which the ESPHome driver adds and
+  connects by itself
 - Switches and covers as Control4 relays, and binary sensors as contact sensors
 - A switch, plug or relay that turns a light on and off as a Control4 light
-- Device events as keypad buttons that drive loads, with a light on the device
-  as the button's LED
+- Device events as keypad buttons that drive loads
 - Bluetooth proxy support for SwitchBot, BTHome, Govee, Yale and August, and
   SereneScent devices, with the Bluetooth Coordinator to combine several proxies
 - Sensors and other readings as variables for Control4 programming
+- ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 ## Included drivers
 
 ### ESPHome
 
 Add one for each ESPHome device. It connects to the device and brings in its
-switches, covers, sensors, buttons and events, and its light, fan, lock, cover
-and climate entities bind to the drivers below.
+switches, covers, sensors, buttons and events. It adds and connects the drivers
+below for its light, fan, lock, cover and climate entities and for the Bluetooth
+devices you select.
 
 ### ESPHome Light, Fan, Lock, Blind and Climate
 
@@ -42,6 +44,13 @@ A native Control4 light, fan, lock, shade or thermostat for one of the device's
 entities, bound to the ESPHome driver. ESPHome Blind takes covers other than
 garage doors, gates and doors, with tilt for covers with slats. ESPHome Climate
 also covers water heaters.
+
+### ESPHome Navigator
+
+Makes an ESPHome touch panel a room's remote, with the room's favorites, media,
+lights, shades, thermostats and security, in the OS 3 or X4 look. The panel runs
+the ESPHome Navigator firmware, built for the Waveshare ESP32-S3-Touch-LCD-4B
+and the Elecrow CrowPanel Advance 7.0".
 
 ### ESPHome Bluetooth Coordinator
 
@@ -57,6 +66,8 @@ Bluetooth proxy. The table below lists what each covers.
 
 - Control4 OS 3.3+
 - ESPHome devices on the controller's local network
+- For the ESPHome Navigator, a touch panel running the ESPHome Navigator
+  firmware
 
 ## Compatibility
 

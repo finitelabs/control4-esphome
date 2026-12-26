@@ -103,10 +103,13 @@ can be bound.
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for setup instructions. Once the
-main driver is configured and connected to your ESPHome device, bind the ESPHome
-Fan driver to the fan entity exposed by the main driver.
+main driver is connected to your ESPHome device, it adds and binds the ESPHome
+Fan driver matching each fan entity's speed count and direction support, so you
+usually don't add this driver yourself. A fan with more than 6 speeds gets none.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Fan driver matching your fan's speed count
    and direction support.
