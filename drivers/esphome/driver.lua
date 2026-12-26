@@ -147,7 +147,7 @@ function OnDriverLateInit()
   C4:SetPropertyAttribs("Firmware Version", constants.HIDE_PROPERTY)
 
   -- Shown once the device lists an update
-  if values:getValue("Firmware Update") == nil then
+  if Select(values:getValue("Firmware Update"), "value") == nil then
     C4:SetPropertyAttribs("Firmware Update", constants.HIDE_PROPERTY)
   end
 
@@ -838,6 +838,8 @@ function RefreshStatus()
             log:debug("No Entities['%s']:discovered() handler", entity.entity_type)
           end
         end
+
+        Entities[UpdateEntity.TYPE]:listed(esphome.listed)
 
         local success, ret = xpcall(function()
           companionLink:connected()
