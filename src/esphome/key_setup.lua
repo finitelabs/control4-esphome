@@ -1,5 +1,4 @@
---- Gives a Finite Labs panel its encryption key. The ready-made firmware ships without one, and ESPHome takes one from
---- the first controller that connects.
+--- The encryption key the driver makes for a device that has none. ESPHome takes one from the first client that offers it.
 
 local log = require("lib.logging")
 local persist = require("lib.persist")
@@ -12,24 +11,11 @@ local KeySetup = {}
 --- @type string
 KeySetup.NO_KEY = string.rep("A", 43) .. "="
 
---- Our firmware's project names start with this. Another device may be shared with a client that would be locked out.
 --- @type string
-local PROJECT_PREFIX = "finitelabs."
+local PERSIST_KEY = "AutomaticEncryptionKey"
 
---- @type string
-local PERSIST_KEY = "PanelEncryptionKey"
-
---- Whether the device is one of our panels and still waits for its key.
---- @param deviceInfo ProtoDeviceInfoResponse
---- @return boolean wanted
-function KeySetup.wanted(deviceInfo)
-  local project = Select(deviceInfo, "project_name") or ""
-  return toboolean(Select(deviceInfo, "api_encryption_provisionable")) == true
-    and project:sub(1, #PROJECT_PREFIX) == PROJECT_PREFIX
-end
-
---- The key to give the panel: one made and saved before the panel can have it, and that same one in every retry, as
---- the panel may still take a key whose answer never came.
+--- The key to give the device: one made and saved before the device can have it, and that same one in every retry, as
+--- the device may still take a key whose answer never came.
 --- @return string key The key, base64 encoded.
 function KeySetup.create()
   log:trace("KeySetup.create()")
@@ -38,7 +24,7 @@ function KeySetup.create()
   return key
 end
 
---- The last key made, if any.
+--- The key made before, if any. It outlives the Encryption Key property, which another Authentication Mode empties.
 --- @return string|nil key The key, base64 encoded.
 function KeySetup.saved()
   return persist:get(PERSIST_KEY, nil, true)

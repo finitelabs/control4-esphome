@@ -124,9 +124,9 @@ ESPHomeClient.SUPERSEDED = setmetatable({ reason = "Superseded by a newer reques
   end,
 })
 
---- The fatal error when the device talks only to clients that have its encryption key, and this one has none.
+--- What the device answers a connection whose encryption key is not its own.
 --- @type string
-ESPHomeClient.KEY_REQUIRED = "Encryption mismatch: device requires encryption key"
+ESPHomeClient.KEY_REFUSED = "Handshake MAC failure"
 
 --- Rejection reason when a service discovery gets no answer at all from the proxy.
 ESPHomeClient.GATT_SERVICES_TIMEOUT = "GATT service discovery timeout"
@@ -341,6 +341,9 @@ function ESPHomeClient:connect()
   log:trace("ESPHomeClient:connect()")
   --- @type Deferred<void, string>
   local d = deferred.new()
+  --- Why this attempt failed, for its own socket's close, which can be reported before the reason is.
+  --- @type string|nil
+  local failure
 
   if not self:isConfigured() then
     return d:reject("ESPHome API not configured")
@@ -479,6 +482,7 @@ function ESPHomeClient:connect()
           return d:reject(err)
         end
         log:error("Failed to establish connection: %s", err)
+        failure = err
         self:disconnect()
         d:reject(err)
       end)
@@ -491,7 +495,7 @@ function ESPHomeClient:connect()
     -- A superseded socket closing must not disconnect the client the winner owns
     if client ~= self._client then
       log:debug("Ignoring disconnect from a superseded socket")
-      return d:reject(ESPHomeClient.SUPERSEDED)
+      return d:reject(failure or ESPHomeClient.SUPERSEDED)
     end
 
     log:debug("Disconnected from ESPHome device")
@@ -505,6 +509,7 @@ function ESPHomeClient:connect()
     end
 
     log:error("ESPHome connection error: %s (%s)", errMsg, errCode)
+    failure = errMsg
     self:disconnect()
     d:reject(errMsg)
   end
@@ -2606,7 +2611,7 @@ function ESPHomeClient:_processBuffer()
     if self._encryptionKey == nil then
       log:error("Protocol mismatch: device sent encrypted data but driver not configured for encryption")
       log:error("Set Authentication Mode to 'Encryption Key' and enter the key from your ESPHome device")
-      self._fatalError = ESPHomeClient.KEY_REQUIRED
+      self._fatalError = "Encryption mismatch: device requires encryption key"
       self:disconnect()
       return
     end

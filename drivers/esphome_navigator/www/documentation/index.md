@@ -117,8 +117,9 @@ The Control4 Navigator firmware is built for the panels below.
    connect the panel to it with a USB cable and follow the steps to install the
    firmware and join the Wi-Fi.
 1. In Composer Pro, add the **ESPHome** driver to the room the panel controls
-   and set its IP Address to the one on the panel's screen. Leave Authentication
-   Mode at `None`. The driver gives the panel an encryption key by itself.
+   and set its IP Address to the one on the panel's screen.
+1. Set its Authentication Mode to `Automatic Encryption`. The driver gives the
+   panel an encryption key of its own.
 1. When it connects to the panel, the **ESPHome** driver adds the **ESPHome
    Navigator** driver to the same room and connects it.
 

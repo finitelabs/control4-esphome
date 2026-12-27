@@ -130,7 +130,8 @@ footer { padding: 36px 20px 48px; color: var(--muted); font-size: 14px; }
     <li>
       <h2>Add it in Composer</h2>
       <ul>
-        <li>Add the <b>ESPHome</b> driver to the room the panel controls and set <b>IP Address</b> to the one on the panel's screen. Leave <b>Authentication Mode</b> at None. The driver gives the panel an encryption key by itself.</li>
+        <li>Add the <b>ESPHome</b> driver to the room the panel controls and set <b>IP Address</b> to the one on the panel's screen.</li>
+        <li>Set <b>Authentication Mode</b> to Automatic Encryption. The driver gives the panel an encryption key of its own.</li>
         <li>The ESPHome driver adds the <b>ESPHome Navigator</b> driver to the same room and connects it.</li>
       </ul>
       <p>The room's home page then appears on the panel.</p>
@@ -155,8 +156,8 @@ footer { padding: 36px 20px 48px; color: var(--muted); font-size: 14px; }
     <p>An installed panel updates over the network, so it stays on the wall. The ESPHome driver shows when a new version is out, and its <b>Update Firmware</b> action installs it.</p>
   </details>
   <details>
-    <summary>The ESPHome driver says the device requires an encryption key</summary>
-    <p>The panel accepts only the driver that set it up. If that driver was deleted, install the firmware again from this page with <b>Erase device</b> ticked, then set <b>Authentication Mode</b> to None in the new driver.</p>
+    <summary>The ESPHome driver says the device requires an encryption key, or has a different one</summary>
+    <p>The panel accepts only the driver that gave it a key. If that driver was deleted, install the firmware again from this page with <b>Erase device</b> ticked. Then set <b>Authentication Mode</b> to None in the ESPHome driver, and back to Automatic Encryption.</p>
   </details>
 </main>
 <footer>
