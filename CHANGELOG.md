@@ -18,6 +18,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Added
+
+- Added Automatic Encryption to the ESPHome driver's Authentication Mode. The
+  driver makes an encryption key and gives it to an ESPHome device that has
+  none, so there is no key to copy or enter.
+
 ## v20261226 - 2026-12-26
 
 ### Added
