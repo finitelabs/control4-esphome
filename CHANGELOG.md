@@ -32,9 +32,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   installs it.
 - Added the panel's IP address to the screen an ESPHome Navigator panel shows
   while it connects to Control4, and its Wi-Fi setup when it has no connection.
-- Added automatic setup of the ESPHome Navigator. The ESPHome driver adds and
-  connects it, in its own room, when a touch panel first connects. Run Auto
-  Setup to add it for a panel already in the project.
+- Added automatic setup of the ESPHome Navigator. Add the ESPHome driver to the
+  room a touch panel controls, and when the panel first connects, the driver
+  adds the ESPHome Navigator to the same room and connects it. Run Auto Setup to
+  add it for a panel already in the project.
 
 ## v20261226 - 2026-12-26
 
