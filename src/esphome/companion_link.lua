@@ -22,11 +22,15 @@ local redact = require("lib.redact")
 --- @field linked boolean Whether this connection's imports and actions are taken.
 --- @field imports table<string, CompanionLinkImport> What the device imports this connection, by key.
 --- @field sent table<string, string> The state last sent for each import this connection.
+--- @field onNavigator? fun() Called once a connection, when the device turns out to be a Navigator panel.
 local CompanionLink = {}
 CompanionLink.__index = CompanionLink
 
 --- The Companion Drivers connection in driver.xml.
 CompanionLink.BINDING = 5001
+
+--- What a Navigator panel's own entity is named, whatever its panel name is: the control4_navigator component imports it.
+local NAVIGATOR = "^navigator%."
 
 --- @param entityId string
 --- @param attribute string
@@ -97,11 +101,25 @@ end
 --- @param attribute string
 --- @param once boolean The device wants the value once, not its changes.
 function CompanionLink:imported(entityId, attribute, once)
+  local wasNavigator = self:isNavigator()
   log:debug("Device imports %s %s%s", entityId, attribute, once and " (once)" or "")
   local key = importKey(entityId, attribute)
   self.imports[key] = { entityId = entityId, attribute = attribute, once = once }
   self.sent[key] = nil
   self:tell("IMPORT", { entity_id = entityId, attribute = attribute })
+  if not wasNavigator and self.onNavigator and self:isNavigator() then
+    self.onNavigator()
+  end
+end
+
+--- @return boolean navigator Whether the device draws the ESPHome Navigator's pages.
+function CompanionLink:isNavigator()
+  for _, import in pairs(self.imports) do
+    if import.entityId:find(NAVIGATOR) then
+      return true
+    end
+  end
+  return false
 end
 
 --- Give the device a state, if it imports it and it changed.

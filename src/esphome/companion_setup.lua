@@ -5,12 +5,19 @@
 --- nothing here when its file is named after its class and its own connection is CONSUMER. An entity ESPHome marks
 --- config, diagnostic or disabled by default gets none, nor does a cover whose open, close or stop relay is bound, a
 --- fan with more speeds than a fan driver is built for, or a switch: its light connection is for a light it may not have.
+---
+--- A Navigator panel takes the ESPHome Navigator, on the Companion Drivers connection.
 
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
 local companions = require("lib.companions")
+local CompanionLink = require("esphome.companion_link")
 
 local CompanionSetup = {}
+
+--- The key of a panel's Navigator.
+--- @type string
+CompanionSetup.NAVIGATOR = "companion:navigator"
 
 --- The connection a companion takes its entity on, and the classes whose companion has another.
 local CONSUMER = 5002
@@ -91,8 +98,9 @@ end
 --- goes in the room its name names.
 --- @param client ESPHomeClient
 --- @param entities table<string, table> The entities as listEntities() gives them.
+--- @param navigator? boolean Whether the device is a Navigator panel.
 --- @return CompanionNeed[]
-function CompanionSetup.needs(client, entities)
+function CompanionSetup.needs(client, entities, navigator)
   local needs = {}
   local function add(need)
     if need then
@@ -114,6 +122,16 @@ function CompanionSetup.needs(client, entities)
   for key, binding in pairs(bindings:getDynamicBindings(BLUETOOTH)) do
     -- Its connection's name ends in its address.
     add(needOf(BLUETOOTH, key, ((binding.displayName or ""):gsub("%s*%[[^%]]*%]$", ""))))
+  end
+  if navigator then
+    add({
+      binding = CompanionLink.BINDING,
+      file = "esphome_navigator.c4z",
+      consumer = 5001,
+      class = "ESPHOME_COMPANION",
+      name = nameOf(client, { name = "Navigator" }),
+      key = CompanionSetup.NAVIGATOR,
+    })
   end
   table.sort(needs, function(a, b)
     return a.name < b.name or (a.name == b.name and a.key < b.key)

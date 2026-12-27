@@ -24,6 +24,7 @@ local drivercentral = require("lib.drivercentral")
 local supportCode = require("lib.support-code")
 local diagnostics = require("lib.diagnostics")
 --#endif
+local persist = require("lib.persist")
 local values = require("lib.values")
 
 local ESPHomeClient = require("esphome.client")
@@ -139,6 +140,13 @@ function OnDriverLateInit()
     return
   end
   companions:begin(CompanionSetup.known())
+  -- A panel from before the Navigator was set up by itself has the one its integrator chose, or none.
+  if persist:get("NavigatorSetup") == nil then
+    persist:set("NavigatorSetup", true)
+    if Select(values:getValue("MAC Address"), "value") ~= nil then
+      companions:markDone({ CompanionSetup.NAVIGATOR })
+    end
+  end
 
   -- Restore persisted events (C4:AddEvent is unavailable before OnDriverLateInit)
   events:restoreEvents()
@@ -683,7 +691,7 @@ local function addCompanions(auto)
     end
     return false
   end
-  local needs = CompanionSetup.needs(esphome, gEntities)
+  local needs = CompanionSetup.needs(esphome, gEntities, companionLink:isNavigator())
   if #needs == 0 then
     if not auto then
       log:info("Auto Setup: the device has no entity that takes a companion driver")
@@ -722,7 +730,7 @@ end
 --- Sets up the entities found for the first time, once a listing has one not offered since start. An entity counts as
 --- offered only once a setup started with it, not while another ran.
 local function autoAddCompanions()
-  local needs = CompanionSetup.needs(esphome, gEntities)
+  local needs = CompanionSetup.needs(esphome, gEntities, companionLink:isNavigator())
   local fresh = false
   for _, need in ipairs(needs) do
     fresh = fresh or not gOffered[need.key]
@@ -735,6 +743,9 @@ local function autoAddCompanions()
     end
   end
 end
+
+-- A panel is known by what it imports, which it tells after its entities.
+companionLink.onNavigator = autoAddCompanions
 
 --- Selects or deselects a Bluetooth device. It is set up when it is selected, and forgotten when it is deselected, so it
 --- is set up again if it is selected again. One whose connection goes because a coordinator took over is not forgotten:
