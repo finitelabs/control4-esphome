@@ -243,8 +243,10 @@ for setting it up.
    "ESPHome Light" driver by hand and bind it to the switch's
    [`{name} Light`](#switch-light-note) connection.
 
-1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
-   driver to that room and bind its `ESPHome Device` connection to this driver's
+1. An ESPHome touch panel with the Navigator firmware gets the "ESPHome
+   Navigator" driver the same way, in this driver's room, so add this driver to
+   the room the panel controls. To add it by hand instead, bind its
+   `ESPHome Device` connection to this driver's
    [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
    Navigator's documentation covers the panel's firmware.
 
@@ -302,8 +304,10 @@ for setting it up.
    "ESPHome Light" driver by hand and bind it to the switch's
    [`{name} Light`](#switch-light-note) connection.
 
-1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
-   driver to that room and bind its `ESPHome Device` connection to this driver's
+1. An ESPHome touch panel with the Navigator firmware gets the "ESPHome
+   Navigator" driver the same way, in this driver's room, so add this driver to
+   the room the panel controls. To add it by hand instead, bind its
+   `ESPHome Device` connection to this driver's
    [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
    Navigator's documentation covers the panel's firmware.
 
@@ -659,9 +663,10 @@ the current version.
 
 Adds a companion driver for every entity, and every device selected in
 [`Select Bluetooth Devices`](#select-bluetooth-devices), that doesn't have one,
-as the driver does by itself for a new one, and connects it. A companion driver
-bound to nothing that has the name a new one would get is connected again
-instead. Run it to bring back a companion driver you deleted.
+and the ESPHome Navigator for a touch panel that doesn't have it, as the driver
+does by itself for a new one, and connects it. A companion driver bound to
+nothing that has the name a new one would get is connected again instead. Run it
+to bring back a companion driver you deleted.
 
 #### Reconnect
 
