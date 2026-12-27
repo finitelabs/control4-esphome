@@ -16,7 +16,7 @@ esphome:
 
 logger:
 
-# A panel waits as long as it takes to be added in Composer. The ESPHome driver gives it its key then.
+# A panel waits as long as it takes to be added in Composer. With Automatic Encryption, the ESPHome driver gives it a key then.
 api:
   reboot_timeout: 0s
   encryption:
