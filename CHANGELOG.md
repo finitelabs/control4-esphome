@@ -22,6 +22,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
+- Added Automatic Encryption to the ESPHome driver's Authentication Mode. The
+  driver makes an encryption key and gives it to an ESPHome device that has
+  none, so there is no key to copy or enter.
 - Added firmware updates from Composer for ESPHome devices that offer them. The
   ESPHome driver shows when a new version is out, and the Update Firmware action
   installs it.

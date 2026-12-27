@@ -141,6 +141,7 @@
           <item>None</item>
           <item>Password</item>
           <item>Encryption Key</item>
+          <item>Automatic Encryption</item>
         </items>
       </property>
       <property>
