@@ -306,12 +306,12 @@ ESPHomeClient.listEntities = function(self)
   return deferred.new():resolve(copy)
 end
 
---- Runs every add and timer under way to its end.
+--- Runs every add and timer under way to its end, and a few rounds more for what a timer starts.
 local function settle()
-  for _ = 1, 30 do
+  for round = 1, 30 do
     ShimAnswerAdds()
     ShimFireTimers()
-    if ShimPendingAdds() == 0 and not companions.running then
+    if round > 3 and ShimPendingAdds() == 0 and not companions.running then
       break
     end
   end
@@ -520,12 +520,14 @@ local persist = require("lib.persist")
 local values = require("lib.values")
 local NAVIGATOR = "esphome_navigator.c4z"
 local COMPANION_DRIVERS = 5001
---- What the device imports next.
+--- What the device imports next, which it tells after its entities.
 local imports = {}
 ESPHomeClient.subscribeImports = function(_, callback)
-  for _, import in ipairs(imports) do
-    callback(import[1], import[2], false)
-  end
+  SetTimer("DeviceImports", 100, function()
+    for _, import in ipairs(imports) do
+      callback(import[1], import[2], false)
+    end
+  end)
 end
 local function navigators()
   local n = 0
