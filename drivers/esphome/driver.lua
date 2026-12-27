@@ -293,6 +293,11 @@ function OPC.Port(propertyValue)
   Connect()
 end
 
+--- The Authentication Mode that gives the device a key this driver makes. The key is in the hidden Encryption Key
+--- property once the device has it.
+--- @type string
+local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
+
 function OPC.Authentication_Mode(propertyValue)
   log:trace("OPC.Authentication_Mode('%s')", propertyValue)
   if propertyValue == "None" then
@@ -312,6 +317,16 @@ function OPC.Authentication_Mode(propertyValue)
     UpdateProperty("Password", "")
     C4:SetPropertyAttribs("Password", constants.HIDE_PROPERTY)
     C4:SetPropertyAttribs("Encryption Key", constants.SHOW_PROPERTY)
+    C4:SetPropertyAttribs("Use OpenSSL", constants.SHOW_PROPERTY)
+  end
+  if propertyValue == AUTOMATIC_ENCRYPTION then
+    UpdateProperty("Password", "")
+    if gInitialized then
+      -- Selecting it sets the device up, also one erased since, which no longer has its key.
+      UpdateProperty("Encryption Key", "")
+    end
+    C4:SetPropertyAttribs("Password", constants.HIDE_PROPERTY)
+    C4:SetPropertyAttribs("Encryption Key", constants.HIDE_PROPERTY)
     C4:SetPropertyAttribs("Use OpenSSL", constants.SHOW_PROPERTY)
   end
   if not gInitialized then
@@ -461,55 +476,76 @@ end
 --- Backoff period in seconds after a fatal connection error before retrying.
 local FATAL_ERROR_BACKOFF = 120
 
+--- The status when the device refuses the key this driver made.
+--- @type string
+local DIFFERENT_KEY = "The device has a different encryption key"
+
 --- Whether the last heartbeat saw a live connection. Deliberately outside
 --- Connect(), because changing IP, port or credentials re-runs it: a copy scoped
 --- there would reset to false and the next heartbeat would see no transition, so
 --- sub-drivers would never be told the device went away.
 local wasConnected = false
 
---- Connect with this key from now on.
---- @param key string The key, base64 encoded.
-local function useEncryptionKey(key)
-  UpdateProperty("Encryption Key", key)
-  UpdateProperty("Authentication Mode", "Encryption Key", true)
-end
+--- The encryption setup under way, so one that a later Connect() replaced ends without a trace.
+--- @type table|nil
+local encryptionSetup = nil
 
---- Give a panel that has no key one of its own, over a session ESPHome encrypts for it, then connect with that key.
+--- Give the device a key over the session ESPHome encrypts for a device that has none, then connect with that key. A
+--- key made before is tried first, as the device may have it: its answer was lost, or the setting was changed.
 local function setUpEncryption()
-  log:info("Setting up the panel's encryption key")
+  log:info("Setting up encryption")
   updateStatus("Setting up encryption", false)
-  local key = KeySetup.create()
-  -- Starts over if the panel never answers.
+  local setup = {}
+  encryptionSetup = setup
+  -- Starts over if the device never answers.
   SetTimer("Heartbeat", 30 * ONE_SECOND, Connect)
-  esphome:setConfig(
-    Properties["IP Address"],
-    Properties["Port"],
-    nil,
-    KeySetup.NO_KEY,
-    Properties["Use OpenSSL"] == "Yes"
-  )
-  esphome
-    :connect()
-    :next(function()
-      return esphome:setEncryptionKey(key)
-    end)
-    :next(function()
-      -- The panel starts using the key shortly after it answers.
-      SetTimer("Heartbeat", ONE_SECOND, function()
-        useEncryptionKey(key)
+
+  local function connectWith(key)
+    esphome:setConfig(Properties["IP Address"], Properties["Port"], nil, key, Properties["Use OpenSSL"] == "Yes")
+    return esphome:connect()
+  end
+
+  local function giveKey()
+    local key = KeySetup.create()
+    return connectWith(KeySetup.NO_KEY)
+      :next(function()
+        return esphome:setEncryptionKey(key)
       end)
+      :next(function()
+        return key
+      end)
+  end
+
+  local saved = KeySetup.saved()
+  local ready = saved == nil and giveKey()
+    or connectWith(saved):next(function()
+      return saved
     end, function(err)
-      if err == ESPHomeClient.SUPERSEDED then
-        return
-      end
-      log:error("Could not set the panel's encryption key; %s", err)
-      updateStatus("Encryption setup failed: " .. tostring(err), false)
-      SetTimer("Heartbeat", 10 * ONE_SECOND, Connect)
+      return err == ESPHomeClient.KEY_REFUSED and giveKey() or reject(err)
     end)
+  ready:next(function(key)
+    if encryptionSetup ~= setup then
+      return
+    end
+    -- The device starts using the key shortly after it answers.
+    SetTimer("Heartbeat", ONE_SECOND, function()
+      UpdateProperty("Encryption Key", key)
+      Connect()
+    end)
+  end, function(err)
+    if encryptionSetup ~= setup then
+      return
+    end
+    local refused = err == ESPHomeClient.KEY_REFUSED and DIFFERENT_KEY or esphome:getFatalError()
+    log:error("Could not set up encryption; %s", refused or err)
+    updateStatus(refused or ("Encryption setup failed: " .. tostring(err)), false)
+    SetTimer("Heartbeat", (refused and FATAL_ERROR_BACKOFF or 10) * ONE_SECOND, Connect)
+  end)
 end
 
 function Connect()
   log:trace("Connect()")
+  encryptionSetup = nil
   if not gInitialized then
     updateStatus("Initializing...", false)
     return
@@ -589,12 +625,6 @@ function Connect()
     if not esphome:isConnected() then
       -- Check for fatal error and apply backoff
       local fatalError = esphome:getFatalError()
-      local savedKey = fatalError == ESPHomeClient.KEY_REQUIRED and KeySetup.saved() or nil
-      if savedKey then
-        log:info("The device wants an encryption key; using the one this driver gave it")
-        useEncryptionKey(savedKey)
-        return
-      end
       if fatalError then
         if lastFatalErrorTime == 0 then
           -- First time seeing this error, record the time
@@ -608,6 +638,11 @@ function Connect()
         end
         -- Backoff period elapsed, reset and try again
         lastFatalErrorTime = 0
+      end
+
+      if Properties["Authentication Mode"] == AUTOMATIC_ENCRYPTION and IsEmpty(Properties["Encryption Key"]) then
+        setUpEncryption()
+        return
       end
 
       updateStatus("Connecting", false)
@@ -628,6 +663,9 @@ function Connect()
           -- A newer connection attempt replaced this one; it publishes its own status.
           log:debug("Connection attempt superseded by a newer one; leaving the status to it")
           return
+        end
+        if reason == ESPHomeClient.KEY_REFUSED and Properties["Authentication Mode"] == AUTOMATIC_ENCRYPTION then
+          reason = DIFFERENT_KEY
         end
         updateStatus("Connection failed: " .. reason, false)
         -- Sub-drivers told the device was suspended learn it is lost: it did not come back.
@@ -650,9 +688,6 @@ end
 --- other's response callbacks in the client registry; refreshes are
 --- serialized instead.
 local refreshInFlight = false
-
---- Ends a refresh of a panel that has to get its encryption key first. Compared by identity.
-local KEY_WANTED = { reason = "The panel has no encryption key yet" }
 
 --- The entities the device listed last, for Auto Setup.
 --- @type table<string, table>|nil
@@ -801,9 +836,6 @@ function RefreshStatus()
     result
       :next(function(deviceInfo)
         log:debug("Device Info: %s", deviceInfo)
-        if KeySetup.wanted(deviceInfo) then
-          return reject(KEY_WANTED)
-        end
         -- First successful operation confirms authentication succeeded
         updateStatus("Connected", true)
         values:update("Name", esphome:getDeviceName() or "N/A", "STRING")
@@ -927,10 +959,6 @@ function RefreshStatus()
         log:info("Successfully refreshed device status")
       end, function(error)
         refreshInFlight = false
-        if error == KEY_WANTED then
-          setUpEncryption()
-          return
-        end
         if error == ESPHomeClient.SUPERSEDED then
           -- A newer refresh displaced this one's response callbacks. The winner is still
           -- running, so treating this as a failure would tear down its connection; the
