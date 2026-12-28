@@ -267,10 +267,10 @@ Selects the authentication method for connecting to the ESPHome device.
 - **Encryption Key**: Use an encryption key for secure communication (see
   below).
 - **Automatic Encryption**: The driver makes an encryption key, gives it to the
-  device and connects with it. Use it for a device that has no key yet: one
-  whose ESPHome `api:` configuration has an `encryption:` block with no `key:`,
-  on ESPHome 2026.7 or later. There is no key to copy or enter, and it can't be
-  viewed.
+  device and connects with it. There is no key to copy or enter, and it can't be
+  viewed. This choice appears after the driver connects with `None` to a device
+  that can take a key: one on ESPHome 2026.7 or later whose `api:` configuration
+  has an `encryption:` block with no `key:`.
 
 > **Important:** After Automatic Encryption, the device accepts only this
 > driver's key. Don't use it for a device that another system connects to. If

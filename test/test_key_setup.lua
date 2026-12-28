@@ -1,5 +1,6 @@
 --- Tests Authentication Mode's Automatic Encryption: the ESPHome driver gives a device that has no key one of its own,
---- keeps it in the hidden Encryption Key property, and does none of it in another mode.
+--- keeps it in the hidden Encryption Key property, and does none of it in another mode. It is listed only for a device it
+--- works with.
 ---
 --- Run from the driver root:
 ---   make test
@@ -21,6 +22,15 @@ end
 local shown = {}
 function C4:SetPropertyAttribs(name, attribs)
   shown[name] = attribs
+end
+
+--- Every list Authentication Mode was given since the last boot, and the selection each was given with.
+local lists = {}
+function C4:UpdatePropertyList(name, items, selected)
+  if name == "Authentication Mode" then
+    table.insert(lists, { items = items, selected = selected })
+    Properties[name] = selected
+  end
 end
 
 local real = {}
@@ -61,7 +71,11 @@ local function fake(device)
     return deferred.new():resolve(true)
   end
   ESPHomeClient.getDeviceInfo = function()
-    return deferred.new():resolve({ name = "node" })
+    device.asked = true
+    return deferred.new():resolve({
+      name = "node",
+      api_encryption_provisionable = not device.plaintext and not device.old and device.key == nil or nil,
+    })
   end
   ESPHomeClient.setEncryptionKey = function(_, key)
     table.insert(device.given, { key = key, using = using, saved = KeySetup.saved() })
@@ -79,6 +93,7 @@ end
 
 --- Starts the driver as added to a project, with these settings.
 local function boot(mode, key)
+  lists = {}
   H.boot({ ["IP Address"] = "192.0.2.10", ["Authentication Mode"] = mode, ["Encryption Key"] = key or "" })
 end
 
@@ -86,6 +101,20 @@ end
 local function pick(mode)
   Properties["Authentication Mode"] = mode
   OPC.Authentication_Mode(mode)
+end
+
+local ALWAYS = "None,Password,Encryption Key"
+local WITH_AUTOMATIC = ALWAYS .. ",Automatic Encryption"
+
+--- The Authentication Modes listed now.
+local function listed()
+  return #lists > 0 and lists[#lists].items or nil
+end
+
+--- Has the driver ask the connected device about itself.
+local function ask()
+  H.fire("Heartbeat")
+  H.fire("RefreshStatus")
 end
 
 H.use("esphome")
@@ -202,6 +231,7 @@ H.test("a device that already has another key is left alone", function()
   pick("Automatic Encryption")
   T.eq("no key was sent", #device.given, 0)
   T.eq("the status says why", Properties["Driver Status"], "The device has a different encryption key")
+  T.eq("none was saved for it", KeySetup.saved(), nil)
   T.eq("the property stays empty", Properties["Encryption Key"], "")
 end)
 
@@ -243,6 +273,87 @@ H.test("a mode picked while the device is asked replaces the setup", function()
   T.eq("and the property empty", Properties["Encryption Key"], "")
   T.eq("the device has no key", device.key, nil)
 end)
+
+H.test("Automatic Encryption is listed once a device says it can take a key", function()
+  persist:delete(SAVED)
+  local device = fake({ offline = true })
+  boot("None")
+  T.eq("not before it answers", listed(), ALWAYS)
+  device.offline = false
+  ask()
+  T.eq("then it is", listed(), WITH_AUTOMATIC)
+  T.eq("and the mode is left as it was", lists[#lists].selected, "None")
+  local sent = #lists
+  device.asked = false
+  RefreshStatus()
+  H.fire("RefreshStatus")
+  T.check("the device was asked again", device.asked)
+  T.eq("the same list is not sent again", #lists, sent)
+end)
+
+for name, device in pairs({
+  ["without encryption"] = { plaintext = true },
+  ["whose ESPHome is too old to take a key"] = { old = true },
+}) do
+  H.test("it is not listed for a device " .. name, function()
+    persist:delete(SAVED)
+    fake(device)
+    boot("None")
+    ask()
+    T.check("the device was asked", device.asked)
+    T.eq("the other modes are listed", listed(), ALWAYS)
+
+    persist:set(SAVED, "c2F2ZWQ=", true)
+    boot("None")
+    device.asked = false
+    T.eq("a key made before lists it until the device answers", listed(), WITH_AUTOMATIC)
+    ask()
+    T.check("the device was asked again", device.asked)
+    T.eq("and no longer then", listed(), ALWAYS)
+  end)
+end
+
+H.test("it is not listed for a device with a key of its own", function()
+  persist:delete(SAVED)
+  local device = fake({ key = "b3RoZXI=" })
+  boot("Encryption Key", "b3RoZXI=")
+  ask()
+  T.check("the device was asked", device.asked)
+  T.eq("the other modes are listed", listed(), ALWAYS)
+  T.eq("and the mode is left as it was", lists[#lists].selected, "Encryption Key")
+end)
+
+H.test("it stays listed while in use, and after for the device that has the key", function()
+  persist:delete(SAVED)
+  local device = fake({})
+  boot("None")
+  ask()
+  pick("Automatic Encryption")
+  ask()
+  T.eq("the device has its key", #device.given, 1)
+  T.eq("it is listed", listed(), WITH_AUTOMATIC)
+  boot("Automatic Encryption", device.key)
+  T.eq("also right after a restart", listed(), WITH_AUTOMATIC)
+  T.eq("which leaves it selected", lists[1].selected, "Automatic Encryption")
+  pick("None")
+  ask()
+  T.eq("and in another mode, which can't connect", listed(), WITH_AUTOMATIC)
+  boot("None")
+  T.eq("and after a restart in that mode", listed(), WITH_AUTOMATIC)
+end)
+
+for _, name in ipairs({ "IP Address", "Port" }) do
+  H.test("a new " .. name .. " forgets what the last device could do", function()
+    persist:delete(SAVED)
+    local device = fake({})
+    boot("None")
+    ask()
+    T.eq("the last device can take a key", listed(), WITH_AUTOMATIC)
+    device.offline = true
+    OPC[(name:gsub(" ", "_"))](Properties[name])
+    T.eq("the new one has not said", listed(), ALWAYS)
+  end)
+end
 
 H.test("two drivers never make the same key", function()
   persist:delete(SAVED)
