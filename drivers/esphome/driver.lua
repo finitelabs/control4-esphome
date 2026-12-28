@@ -131,6 +131,30 @@ function OnDriverInit()
   bindings:restoreBindings()
 end
 
+--- The Authentication Mode that gives the device a key this driver makes. The key is in the hidden Encryption Key
+--- property once the device has it.
+--- @type string
+local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
+
+--- The Authentication Modes listed now, comma separated.
+--- @type string|nil
+local listedModes = nil
+
+--- List the Authentication Modes. Automatic Encryption is only listed for a device it works with, and while in use.
+--- @param canEncrypt boolean Whether the device can take a key, or may have the one this driver made.
+local function listAuthenticationModes(canEncrypt)
+  log:trace("listAuthenticationModes(%s)", canEncrypt)
+  local mode = Properties["Authentication Mode"]
+  local modes = "None,Password,Encryption Key"
+  if canEncrypt or mode == AUTOMATIC_ENCRYPTION then
+    modes = modes .. "," .. AUTOMATIC_ENCRYPTION
+  end
+  if modes ~= listedModes then
+    listedModes = modes
+    C4:UpdatePropertyList("Authentication Mode", modes, mode)
+  end
+end
+
 function OnDriverLateInit()
   log:trace("OnDriverLateInit()")
   if not CheckMinimumVersion("Driver Status") then
@@ -151,6 +175,8 @@ function OnDriverLateInit()
   -- selection is persisted configuration, so it must not wait on the connect
   -- that detects proxy support.
   bluetoothProxyCapability:registerDeviceSelectionProperty()
+
+  listAuthenticationModes(KeySetup.saved() ~= nil)
 
   -- Fire OnPropertyChanged to set the initial Headers and other Property
   -- global sets, they'll change if Property is changed.
@@ -274,6 +300,7 @@ function OPC.IP_Address(propertyValue)
   if not gInitialized then
     return
   end
+  listAuthenticationModes(KeySetup.saved() ~= nil)
   Connect()
 end
 
@@ -282,13 +309,9 @@ function OPC.Port(propertyValue)
   if not gInitialized then
     return
   end
+  listAuthenticationModes(KeySetup.saved() ~= nil)
   Connect()
 end
-
---- The Authentication Mode that gives the device a key this driver makes. The key is in the hidden Encryption Key
---- property once the device has it.
---- @type string
-local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
 
 function OPC.Authentication_Mode(propertyValue)
   log:trace("OPC.Authentication_Mode('%s')", propertyValue)
@@ -498,14 +521,12 @@ local function setUpEncryption()
   end
 
   local function giveKey()
-    local key = KeySetup.create()
-    return connectWith(KeySetup.NO_KEY)
-      :next(function()
-        return esphome:setEncryptionKey(key)
-      end)
-      :next(function()
+    return connectWith(KeySetup.NO_KEY):next(function()
+      local key = KeySetup.create()
+      return esphome:setEncryptionKey(key):next(function()
         return key
       end)
+    end)
   end
 
   local saved = KeySetup.saved()
@@ -835,6 +856,7 @@ function RefreshStatus()
         values:update("Manufacturer", Select(deviceInfo, "manufacturer") or "N/A", "STRING")
         values:update("MAC Address", Select(deviceInfo, "mac_address") or "N/A", "STRING")
 
+        listAuthenticationModes(toboolean(Select(deviceInfo, "api_encryption_provisionable")))
         bluetoothProxyCapability:discovered(deviceInfo)
       end)
       :next(function()
