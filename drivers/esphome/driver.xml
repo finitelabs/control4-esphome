@@ -135,14 +135,8 @@
       </property>
       <property>
         <name>Authentication Mode</name>
-        <type>LIST</type>
+        <type>DYNAMIC_LIST</type>
         <default>None</default>
-        <items>
-          <item>None</item>
-          <item>Password</item>
-          <item>Encryption Key</item>
-          <item>Automatic Encryption</item>
-        </items>
       </property>
       <property>
         <name>Password</name>
