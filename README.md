@@ -1179,6 +1179,21 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   creates an encryption key for a device that has none, so there is no key to
   copy or enter.
 
+### Fixed
+
+- Fixed updating a device to ESPHome 2026.12 adding a second set of its
+  connections, events and companion drivers, and leaving the ones already in use
+  no longer working.
+- Fixed systems that already have a second set. At the next connection, anything
+  wired to it moves back to the original connections, which work again, and the
+  extra connections and events are removed. An extra companion driver is renamed
+  to end in `- DELETE` so you can find it and delete it in Composer, unless it
+  is used in programming, in which case it keeps its name and still works. An
+  extra event or button connection is renamed the same way instead of removed
+  when both it and the original are in use.
+- Fixed an ESPHome Navigator page that stopped following a thermostat after the
+  thermostat's driver updated, until the panel changed page.
+
 ## v20261226 - 2026-12-26
 
 ### Added
