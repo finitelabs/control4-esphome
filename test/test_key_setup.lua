@@ -1,6 +1,6 @@
---- Tests Authentication Mode's Automatic Encryption: the ESPHome driver gives a device that has no key one of its own,
---- keeps it in the hidden Encryption Key property, and does none of it in another mode. It is listed only for a device it
---- works with.
+--- Tests Automatic Encryption, the Authentication Mode in which the ESPHome driver sends a device with no key its own,
+--- keeps it in the hidden Encryption Key property, and does none of it in another mode. It is listed only for a device
+--- it works with.
 ---
 --- Run from the driver root:
 ---   make test

@@ -22,14 +22,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
-- Added Automatic Encryption to the ESPHome driver's Authentication Mode. The
-  driver makes an encryption key and gives it to an ESPHome device that has
-  none, so there is no key to copy or enter.
-- Added firmware updates from Composer for ESPHome devices that offer them. The
-  ESPHome driver shows when a new version is out, and the Update Firmware action
-  installs it.
-- Added the panel's IP address to the screen an ESPHome Navigator panel shows
-  while it connects to Control4, and its Wi-Fi setup when it has no connection.
+- Added Automatic Encryption to the ESPHome driver's Authentication Mode, which
+  creates an encryption key for a device that has none, so there is no key to
+  copy or enter.
+- Added firmware updates to the ESPHome driver for devices that offer them, with
+  a Firmware Update property that shows a new version and an Update Firmware
+  action that installs it.
+- Added the IP address to the screen an ESPHome Navigator panel shows while it
+  connects to Control4, and the steps to set up its Wi-Fi when it has none.
 
 ## v20261226 - 2026-12-26
 
