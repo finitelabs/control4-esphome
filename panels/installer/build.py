@@ -24,7 +24,7 @@ PANELS = {
     "elecrow-crowpanel-advance-7": ("crowpanel", 'Navigator for CrowPanel Advance 7.0"'),
 }
 
-# The page's installer, served from the page itself and checked against the sum npm publishes for it.
+# The page's installer. It is served with the page and checked against the checksum published by npm.
 WEB_TOOLS = "https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-10.5.2.tgz"
 WEB_TOOLS_SHA512 = "i5qsHv1bnrb/9gmKEN7qIaDTMOMy6OctrgFVXStrU2s79erY2Z7IKydveNk0eDhQTarfwyR4eXspOUIF6kYawg=="
 
@@ -45,7 +45,7 @@ This page installs it with ESP Web Tools, Apache-2.0: https://github.com/esphome
 
 
 def firmware_version():
-    """When what the firmware is built from last changed, so a release that leaves it alone offers no update."""
+    """The time the firmware's sources last changed, so a release that does not change them offers no update."""
     inputs = ["components", "panels", ":!panels/README.md", ":!panels/installer/page", ":!panels/installer/build.py"]
     command = ["git", "log", "-1", "--format=%cd", "--date=format-local:%Y%m%d.%H%M", "--", *inputs]
     env = {**os.environ, "TZ": "UTC"}

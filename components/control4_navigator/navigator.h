@@ -264,7 +264,7 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void loop() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
-  /// Give the fallback hotspot a password of its own. Called before Wi-Fi is set up.
+  /// Set a random password for the fallback hotspot. Called before Wi-Fi is set up.
   void protect_hotspot();
 
   /// Touch a control by name, as a finger would: `back`, `home`, `now`, `power`, `play`, `key:up`, `row:<id>`,

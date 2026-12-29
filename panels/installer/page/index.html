@@ -84,15 +84,15 @@ footer { padding: 36px 20px 48px; color: var(--muted); font-size: 14px; }
 </header>
 <main>
   <h1>Install the ESPHome Navigator on a touch panel</h1>
-  <p class="lead">Plug the panel into this computer and install its firmware from this page. It takes a few minutes, and there is nothing else to download.</p>
+  <p class="lead">Connect the panel to this computer with a USB cable and install its firmware from this page.</p>
 
   <p class="stop" id="unsupported" hidden></p>
 
   <ol class="steps">
     <li>
-      <h2>Choose the panel</h2>
+      <h2>Select the panel</h2>
       <fieldset>
-        <legend class="note">The firmware runs on these two panels only.</legend>
+        <legend class="note">The firmware only supports these two panels.</legend>
         <label class="panel">
           <input type="radio" name="panel" value="waveshare-touch-lcd-4b" checked>
           <svg viewBox="0 0 150 150" role="img" aria-label="A square panel">
@@ -112,52 +112,52 @@ footer { padding: 36px 20px 48px; color: var(--muted); font-size: 14px; }
       </fieldset>
     </li>
     <li>
-      <h2>Connect it and install</h2>
-      <p data-for="waveshare-touch-lcd-4b">Plug a USB-C data cable into this computer and into the panel's <b>USB-OTG</b> port, the one next to its side buttons. When the browser asks, choose <b>USB JTAG/serial debug unit</b>.</p>
-      <p data-for="elecrow-crowpanel-advance-7" hidden>Plug a USB-C data cable into this computer and into the panel. When the browser asks, choose the port with <b>CH340</b> or <b>USB Serial</b> in its name. A Windows computer is the safer choice for this panel, because a Mac may not recognize its USB port. This firmware has not been tested on a CrowPanel yet.</p>
+      <h2>Install the firmware</h2>
+      <p data-for="waveshare-touch-lcd-4b">Connect a USB-C data cable from this computer to the panel's <b>USB-OTG</b> port, next to its side buttons. When the browser asks for a port, select <b>USB JTAG/serial debug unit</b>.</p>
+      <p data-for="elecrow-crowpanel-advance-7" hidden>Connect a USB-C data cable from this computer to the panel. When the browser asks for a port, select the one with <b>CH340</b> or <b>USB Serial</b> in its name. Use a Windows computer if possible, because a Mac may not recognize the panel's USB port. This firmware has not been tested on a CrowPanel.</p>
       <esp-web-install-button id="install" manifest="waveshare-touch-lcd-4b/manifest.json">
         <button class="go" slot="activate">Connect and install</button>
         <span slot="unsupported"></span>
         <span slot="not-allowed"></span>
       </esp-web-install-button>
-      <p class="note">Tick <b>Erase device</b> the first time. On a panel already in use, erasing also clears its Wi-Fi and its touch calibration.</p>
+      <p class="note">Select <b>Erase device</b> for a first install. Erasing a panel already in use also clears its Wi-Fi settings and touch calibration.</p>
     </li>
     <li>
-      <h2>Give it the Wi-Fi</h2>
-      <p>When the install finishes, the page asks for the Wi-Fi network and its password. Use a 2.4 GHz network the Control4 controller can reach.</p>
-      <p>The panel's screen then shows its IP address. Reserve that address in the router so it doesn't change.</p>
+      <h2>Set up the Wi-Fi</h2>
+      <p>When the install finishes, enter the Wi-Fi network and its password. Use a 2.4 GHz network that the Control4 controller can reach.</p>
+      <p>The panel then shows its IP address. Create a DHCP reservation in the router so the address does not change.</p>
     </li>
     <li>
       <h2>Add it in Composer</h2>
       <ul>
         <li>Add the <b>ESPHome</b> driver to the room the panel controls and set <b>IP Address</b> to the one on the panel's screen.</li>
-        <li>When <b>Driver Status</b> says Connected, set <b>Authentication Mode</b> to Automatic Encryption. The driver gives the panel an encryption key of its own.</li>
+        <li>When <b>Driver Status</b> shows Connected, set <b>Authentication Mode</b> to Automatic Encryption.</li>
         <li>The ESPHome driver adds the <b>ESPHome Navigator</b> driver to the same room and connects it.</li>
       </ul>
-      <p>The room's home page then appears on the panel.</p>
+      <p>The panel then shows the room's home page.</p>
     </li>
   </ol>
 
-  <h2>If something goes wrong</h2>
+  <h2>Troubleshooting</h2>
   <details>
-    <summary>The browser lists no port</summary>
+    <summary>The browser does not list a port</summary>
     <ul>
-      <li>Try another USB cable. Many only charge.</li>
-      <li data-for="waveshare-touch-lcd-4b">Start the panel for flashing: unplug it, hold the bottom side button, plug it in and let go. Then connect again. When the install finishes, unplug the panel and plug it back in.</li>
-      <li data-for="elecrow-crowpanel-advance-7" hidden>On Windows, the panel needs the CH340 driver. If Windows doesn't install it by itself, get it from <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">its maker, WCH</a>.</li>
+      <li>Try another USB cable. Some cables only supply power.</li>
+      <li data-for="waveshare-touch-lcd-4b">Unplug the panel, then hold its bottom side button while plugging it back in. Release the button and connect again. When the install finishes, unplug the panel and plug it back in.</li>
+      <li data-for="elecrow-crowpanel-advance-7" hidden>The panel requires the CH340 driver on Windows. If Windows does not install it automatically, download it from <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">WCH</a>.</li>
     </ul>
   </details>
   <details>
-    <summary>Changing the Wi-Fi later</summary>
-    <p>A panel that can't reach its Wi-Fi opens a network of its own after about a minute and shows that network's name and password. Join it with a phone and pick the new Wi-Fi. Plugging the panel into this page works too.</p>
+    <summary>Changing the Wi-Fi network</summary>
+    <p>When the panel cannot connect to its Wi-Fi network, it starts a hotspot after about a minute and shows the hotspot's name and password. Connect a phone to the hotspot and select the new network. The Wi-Fi network can also be changed from this page over USB.</p>
   </details>
   <details>
-    <summary>Updating the panel</summary>
-    <p>An installed panel updates over the network, so it stays on the wall. The ESPHome driver shows when a new version is out, and its <b>Update Firmware</b> action installs it.</p>
+    <summary>Updating the firmware</summary>
+    <p>The panel updates over the network. The ESPHome driver's <b>Firmware Update</b> property shows when a new version is available, and its <b>Update Firmware</b> action installs it.</p>
   </details>
   <details>
-    <summary>The ESPHome driver says the device requires an encryption key, or has a different one</summary>
-    <p>The panel accepts only the driver that gave it a key. If that driver was deleted, install the firmware again from this page with <b>Erase device</b> ticked. Then set <b>Authentication Mode</b> to None in the ESPHome driver and, when <b>Driver Status</b> says Connected, to Automatic Encryption.</p>
+    <summary>The ESPHome driver shows that the device requires an encryption key or has a different one</summary>
+    <p>With Automatic Encryption, the panel only accepts connections from the driver that set it up. If that driver was deleted, install the firmware again from this page with <b>Erase device</b> selected. Then set the new driver's <b>Authentication Mode</b> to None. When <b>Driver Status</b> shows Connected, set it to Automatic Encryption.</p>
   </details>
 </main>
 <footer>
@@ -198,7 +198,7 @@ for (const input of document.querySelectorAll("[name=panel]")) {
 choose(document.querySelector("[name=panel]:checked").value);
 
 if (!("serial" in navigator) && !("usb" in navigator)) {
-  unsupported.textContent = "This browser can't install over USB. Open this page in Chrome, Edge or Firefox on a computer.";
+  unsupported.textContent = "This browser does not support installing over USB. Open this page in Chrome, Edge or Firefox on a computer.";
   unsupported.hidden = false;
   install.hidden = true;
 }

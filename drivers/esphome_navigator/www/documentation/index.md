@@ -117,13 +117,16 @@ The Control4 Navigator firmware is built for the panels below.
    project with the **ESPHome** driver, as any ESPHome device, in the room the
    panel controls. The firmware is in the `panels` folder at
    https://github.com/finitelabs/control4-esphome/tree/main/panels.
-1. When it connects to the panel, the **ESPHome** driver adds the **ESPHome
-   Navigator** driver to the same room and connects it.
+1. The **ESPHome** driver adds the **ESPHome Navigator** driver to the same room
+   when it first connects to the panel, and binds it.
 
-The panel then shows the room's home page. In a project that already had the
-panel, or to add the driver by hand, run **Auto Setup** on the panel's
-**ESPHome** driver, or add the **ESPHome Navigator** driver to the room and bind
-its [`ESPHome Device`](#esphome-device-consumer) connection to it.
+The panel shows the room's home page within a few seconds.
+
+For a panel already in the project, run the **Auto Setup** action on its
+**ESPHome** driver. To add the **ESPHome Navigator** driver by hand, add it to
+the room the panel controls and bind its
+[`ESPHome Device`](#esphome-device-consumer) connection to the panel's
+**ESPHome** driver.
 
 ## Driver Properties
 

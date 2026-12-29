@@ -243,12 +243,11 @@ for setting it up.
    "ESPHome Light" driver by hand and bind it to the switch's
    [`{name} Light`](#switch-light-note) connection.
 
-1. An ESPHome touch panel with the Navigator firmware gets the "ESPHome
-   Navigator" driver the same way, in this driver's room, so add this driver to
-   the room the panel controls. To add it by hand instead, bind its
-   `ESPHome Device` connection to this driver's
-   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
-   Navigator's documentation covers the panel's firmware.
+1. To make an ESPHome touch panel a room's remote, add this driver to that room.
+   It adds the "ESPHome Navigator" driver to the same room and connects it. If
+   you add that driver by hand, bind its `ESPHome Device` connection to this
+   driver's [`Companion Drivers`](#companion-drivers-provider) connection. The
+   ESPHome Navigator's documentation covers the panel's firmware.
 
 <!-- #else -->
 
@@ -304,12 +303,11 @@ for setting it up.
    "ESPHome Light" driver by hand and bind it to the switch's
    [`{name} Light`](#switch-light-note) connection.
 
-1. An ESPHome touch panel with the Navigator firmware gets the "ESPHome
-   Navigator" driver the same way, in this driver's room, so add this driver to
-   the room the panel controls. To add it by hand instead, bind its
-   `ESPHome Device` connection to this driver's
-   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
-   Navigator's documentation covers the panel's firmware.
+1. To make an ESPHome touch panel a room's remote, add this driver to that room.
+   It adds the "ESPHome Navigator" driver to the same room and connects it. If
+   you add that driver by hand, bind its `ESPHome Device` connection to this
+   driver's [`Companion Drivers`](#companion-drivers-provider) connection. The
+   ESPHome Navigator's documentation covers the panel's firmware.
 
 <!-- #endif -->
 
@@ -432,18 +430,20 @@ Selects the authentication method for connecting to the ESPHome device.
 - **Password**: Use a password for authentication (see below).
 - **Encryption Key**: Use an encryption key for secure communication (see
   below).
-- **Automatic Encryption**: The driver makes an encryption key, gives it to the
-  device and connects with it. There is no key to copy or enter, and it can't be
-  viewed. This choice appears once the driver, set to `None`, reaches a device
-  that can take a key: one on ESPHome 2026.7 or later whose `api:` configuration
-  has an `encryption:` block with no `key:`.
+- **Automatic Encryption**: Use an encryption key that the driver creates and
+  sends to the device (see below).
 
-> **Important:** After Automatic Encryption, the device accepts only this
-> driver's key. Don't use it for a device that another system connects to. If
-> you delete this driver from the project, erase the device and install its
-> firmware again before another driver can connect. If you erase a device that
-> keeps its driver, set Authentication Mode to `None` and then back to
-> `Automatic Encryption`.
+> **Note:** `Automatic Encryption` is only listed when the device supports it,
+> which the driver checks when it connects with `None`. It requires ESPHome
+> 2026.7 or later and an `encryption` block with no `key` in the ESPHome `api:`
+> configuration.
+
+> ⚠️ With `Automatic Encryption`, the device only accepts connections from this
+> driver, so do not use it for a device that is shared with another system. The
+> key is not shown and is lost when the driver is deleted. The device must then
+> be erased and flashed again before another driver can connect to it. After
+> erasing a device that is still in the project, set Authentication Mode to
+> `None` and then back to `Automatic Encryption`.
 
 > **Tip:** For ESPHome devices used primarily as Bluetooth proxies, consider
 > configuring the firmware without API encryption. In busy BLE environments, the
@@ -638,17 +638,17 @@ Displays the firmware version of the connected ESPHome device.
 
 > Only visible when the ESPHome device offers firmware updates.
 
-Shows whether new firmware is out for the device. The `Firmware Update` variable
-holds the same text for programming.
+Displays the firmware update status of the connected ESPHome device. The
+`Firmware Update` variable holds the same text.
 
-| Text                            | Meaning                                                |
-| ------------------------------- | ------------------------------------------------------ |
-| `Not checked yet`               | The device hasn't looked for firmware since it started |
-| `Up to date (1.2)`              | The device runs the newest version, 1.2                |
-| `Version 1.3 is available`      | Update Firmware installs version 1.3                   |
-| `Installing 1.3`                | The device is installing it, then restarts             |
-| `Checking for an update`        | Update Firmware had the device look for firmware       |
-| `Could not check for an update` | The device didn't answer that check within 30 seconds  |
+| Text                            | Meaning                                                  |
+| ------------------------------- | -------------------------------------------------------- |
+| `Not checked yet`               | The device has not checked for firmware since it started |
+| `Up to date (1.2)`              | The device runs the latest version                       |
+| `Version 1.3 is available`      | Version 1.3 can be installed with Update Firmware        |
+| `Installing 1.3`                | The device is installing version 1.3                     |
+| `Checking for an update`        | The device is checking for new firmware                  |
+| `Could not check for an update` | The device did not answer the check within 30 seconds    |
 
 ### Driver Actions
 
@@ -665,10 +665,10 @@ the current version.
 
 Adds a companion driver for every entity, and every device selected in
 [`Select Bluetooth Devices`](#select-bluetooth-devices), that doesn't have one,
-and the ESPHome Navigator for a touch panel that doesn't have it, as the driver
-does by itself for a new one, and connects it. A companion driver bound to
-nothing that has the name a new one would get is connected again instead. Run it
-to bring back a companion driver you deleted.
+as the driver does by itself for a new one, and connects it. A touch panel gets
+the ESPHome Navigator driver the same way. A companion driver bound to nothing
+that has the name a new one would get is connected again instead. Run it to
+bring back a companion driver you deleted.
 
 #### Reconnect
 
@@ -677,10 +677,9 @@ away with the current [Device Settings](#device-settings).
 
 #### Update Firmware
 
-Installs the firmware shown as available in
-[`Firmware Update`](#firmware-update-read-only). The device downloads it over
-the network, then restarts, and is unavailable until it is back. When no new
-firmware is known, the device checks for some instead.
+Installs the version shown in [`Firmware Update`](#firmware-update-read-only).
+The device downloads it over the network and restarts. If no new version is
+shown, the device checks for one instead.
 
 #### Reset Driver
 

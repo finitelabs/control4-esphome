@@ -6,7 +6,7 @@
 --- config, diagnostic or disabled by default gets none, nor does a cover whose open, close or stop relay is bound, a
 --- fan with more speeds than a fan driver is built for, or a switch: its light connection is for a light it may not have.
 ---
---- A Navigator panel takes the ESPHome Navigator, on the Companion Drivers connection.
+--- A Navigator panel also gets the ESPHome Navigator driver, bound to the Companion Drivers connection.
 
 local log = require("lib.logging")
 local bindings = require("lib.bindings")

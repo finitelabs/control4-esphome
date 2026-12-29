@@ -1122,7 +1122,7 @@ std::string Navigator::offline_text_() const {
     std::string text = wifi->has_sta() ? "No Wi-Fi connection.\nTo change the Wi-Fi, connect a phone to\n"
                                        : "Finish the setup in the browser,\nor connect a phone to this Wi-Fi network\n";
     text.append(name.c_str(), name.size());
-    // One set in the YAML stays off the screen: it still works at the next outage.
+    // A password set in the YAML is not shown, because it stays valid after this outage.
     if (this->hotspot_protected_) {
       const StringRef password = hotspot.get_password();
       text.append("\nPassword: ").append(password.c_str(), password.size());
