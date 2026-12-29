@@ -1157,6 +1157,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Fixed
+
+- Fixed an ESPHome Navigator page that stopped following a thermostat after the
+  thermostat's driver updated, until the panel changed page.
+
 ## v20261226 - 2026-12-26
 
 ### Added
