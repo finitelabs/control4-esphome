@@ -9,6 +9,7 @@ require("lib.utils")
 require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.lib")
 local log = require("lib.logging")
+local variableListeners = require("lib.variable-listeners")
 local Devices = require("esphome.navigator.devices")
 local Pictures = require("esphome.navigator.pictures")
 local Xml = require("esphome.navigator.xml")
@@ -189,9 +190,9 @@ function RoomMedia:watch(room)
     end
   end
   for _, id in pairs(self.VAR) do
-    RegisterVariableListener(room, id, changed)
+    variableListeners.register(room, id, changed)
   end
-  RegisterVariableListener(self.DIGITAL_MEDIA, self.QUEUE_STATUS, changed)
+  variableListeners.register(self.DIGITAL_MEDIA, self.QUEUE_STATUS, changed)
 end
 
 --- One field of the room's media info. The rest of it is never read out: it holds secrets.
