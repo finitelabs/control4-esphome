@@ -692,10 +692,12 @@ removes the second one. What it can't remove, it renames to end in `- DELETE`:
 
 - **A companion driver**, such as `Porch Light - DELETE`. Delete it in Composer.
   One that is used in programming keeps its name and still works.
-- **A button connection**, when each copy is connected to a different load.
-  Connect the load to the original button connection.
-- **An event**, when both copies have programming. Move its programming to the
-  original event.
+- **A button connection**, when each copy is connected to a different load. The
+  original has the load that was working. Disconnect the other load from the
+  renamed connection.
+- **An event**, when both copies have programming. The original has the
+  programming that was running. Delete the renamed event's programming, after
+  copying anything you still need to the original.
 
 The driver removes a renamed connection or event the next time the device
 connects after nothing uses it.
