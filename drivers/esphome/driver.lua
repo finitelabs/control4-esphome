@@ -36,6 +36,8 @@ local bleScannerProperties = require("esphome.ble.scanner_properties")
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
 local CompanionLink = require("esphome.companion_link")
 local CompanionSetup = require("esphome.companion_setup")
+local DuplicateSets = require("esphome.duplicate_sets") -- TODO: Remove in a later release, as its file says.
+local EntityRefs = require("esphome.entity_refs")
 local companions = require("lib.companions")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
@@ -739,9 +741,11 @@ function RefreshStatus()
       esphome:disconnect()
       return
     end
+    local version
     result
       :next(function(deviceInfo)
         log:debug("Device Info: %s", deviceInfo)
+        version = Select(deviceInfo, "esphome_version")
         -- First successful operation confirms authentication succeeded
         updateStatus("Connected", true)
         values:update("Name", esphome:getDeviceName() or "N/A", "STRING")
@@ -755,12 +759,33 @@ function RefreshStatus()
         return esphome:listEntities()
       end)
       :next(function(entities)
+        -- TODO: Remove in a later release, as the file says.
+        local success, ret = xpcall(function()
+          DuplicateSets.merge(esphome.listed, version)
+        end, debug.traceback)
+        if not success then
+          log:error("Merging second sets of connections failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.DuplicateSets")
+          --#endif
+        end
+
+        success, ret = xpcall(function()
+          EntityRefs.keep(esphome.listed)
+        end, debug.traceback)
+        if not success then
+          log:error("Looking up the entities' saved connections failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.EntityRefs")
+          --#endif
+        end
+
         -- Call registered handler for each entity type, in the device's order, as Composer lists connections in the order
         -- they were made.
         for _, entity in ipairs(esphome.listed) do
           if Entities[entity.entity_type] ~= nil and type(Entities[entity.entity_type].discovered) == "function" then
             log:debug("Calling Entities['%s']:discovered(%s) handler", entity.entity_type, entity)
-            local success, ret = xpcall(function()
+            success, ret = xpcall(function()
               Entities[entity.entity_type]:discovered(entity)
             end, debug.traceback)
             local errMessage = ""
@@ -778,7 +803,7 @@ function RefreshStatus()
           end
         end
 
-        local success, ret = xpcall(function()
+        success, ret = xpcall(function()
           companionLink:connected()
         end, debug.traceback)
         if not success then
@@ -954,6 +979,7 @@ function EC.Reset_Driver(params)
 
   -- Delete the event entities' events
   events:reset()
+  EntityRefs.reset()
 
   -- Forget the Bluetooth proxy's restart button
   bluetoothProxyCapability:resetRestart()
