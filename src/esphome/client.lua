@@ -124,6 +124,10 @@ ESPHomeClient.SUPERSEDED = setmetatable({ reason = "Superseded by a newer reques
   end,
 })
 
+--- The fatal error when the device takes no unencrypted connection.
+--- @type string
+ESPHomeClient.KEY_REQUIRED = "Encryption mismatch: device requires encryption key"
+
 --- What the device answers a connection whose encryption key is not its own.
 --- @type string
 ESPHomeClient.KEY_REFUSED = "Handshake MAC failure"
@@ -495,7 +499,8 @@ function ESPHomeClient:connect()
     -- A superseded socket closing must not disconnect the client the winner owns
     if client ~= self._client then
       log:debug("Ignoring disconnect from a superseded socket")
-      return d:reject(failure or ESPHomeClient.SUPERSEDED)
+      -- With no newer attempt, a fatal error is this one's.
+      return d:reject(failure or self._client == nil and self._fatalError or ESPHomeClient.SUPERSEDED)
     end
 
     log:debug("Disconnected from ESPHome device")
@@ -2611,7 +2616,7 @@ function ESPHomeClient:_processBuffer()
     if self._encryptionKey == nil then
       log:error("Protocol mismatch: device sent encrypted data but driver not configured for encryption")
       log:error("Set Authentication Mode to 'Encryption Key' and enter the key from your ESPHome device")
-      self._fatalError = "Encryption mismatch: device requires encryption key"
+      self._fatalError = ESPHomeClient.KEY_REQUIRED
       self:disconnect()
       return
     end
