@@ -666,8 +666,10 @@ function ESPHomeClient:getDeviceName(deviceId)
 end
 
 --- Give each entity a name no other entity has, and the `ref` its connections and
---- events are keyed by. The entity the driver kept when it stored entities by key
---- alone keeps its name and its key as `ref`, so existing installs stay wired to it.
+--- events are keyed by, unless EntityRefs finds them under another. The entity the
+--- driver kept when it stored entities by key alone keeps its name and its key as
+--- `ref`, so existing installs stay wired to it. `given_name` is the name the device
+--- gave, "" for none, and `names` are all those the entity could have been given here.
 --- @private
 --- @param listed table[] The entities in the order the device listed them.
 function ESPHomeClient:_nameEntities(listed)
@@ -727,23 +729,27 @@ function ESPHomeClient:_nameEntities(listed)
     entity.ref = ref
 
     local device = self:getDeviceName(entity.device_id)
+    entity.given_name = entity.name or ""
     if IsEmpty(entity.name) then
       -- An unnamed entity has no name on the wire before ESPHome 2026.4 and "" since.
       -- Home Assistant shows it under its device's name.
       entity.name = device
     end
-    local name = entity.name
-    if name == nil then
+    if entity.name == nil then
       return
     end
-    if isTaken(entity.entity_type, name) then
-      if (entity.device_id or 0) ~= 0 and device ~= nil and name:sub(1, #device) ~= device then
-        name = device .. " " .. name
-      end
-      if isTaken(entity.entity_type, name) then
-        local label =
-          entity.entity_type:gsub("^datetime_", ""):gsub("_", " "):gsub("^%l", string.upper):gsub(" %l", string.upper)
-        name = string.format("%s (%s)", entity.name, label)
+    local label =
+      entity.entity_type:gsub("^datetime_", ""):gsub("_", " "):gsub("^%l", string.upper):gsub(" %l", string.upper)
+    local labelled = string.format("%s (%s)", entity.name, label)
+    entity.names = { entity.name, labelled }
+    if (entity.device_id or 0) ~= 0 and device ~= nil and entity.name:sub(1, #device) ~= device then
+      table.insert(entity.names, 2, device .. " " .. entity.name)
+    end
+    local name = labelled
+    for _, candidate in ipairs(entity.names) do
+      if not isTaken(entity.entity_type, candidate) then
+        name = candidate
+        break
       end
     end
     names[entity.entity_type .. ":" .. name] = true
