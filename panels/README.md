@@ -9,18 +9,18 @@ panel draws it and sends back what is touched.
 | `common/navigator.yaml`            | The navigator itself. Every panel includes it.                              |
 | `waveshare-touch-lcd-4b.yaml`      | Waveshare ESP32-S3-Touch-LCD-4B: display, touch and backlight               |
 | `elecrow-crowpanel-advance-7.yaml` | Elecrow CrowPanel Advance 7.0" (V1.3 to V1.5): display, touch and backlight |
-| `installer/`                       | The install page, and the ready-made firmware it installs over USB          |
+| `installer/`                       | The install page and the prebuilt firmware it installs over USB             |
 | `../components`                    | The `control4_navigator` component the navigator is built on                |
 
 ## Installing on a supported panel
 
-Open https://esphome.finitelabs.com in Chrome, Edge or Firefox on a computer,
-connect the panel with a USB cable and follow the steps. It needs no YAML and no
-ESPHome install, and the panel gets its updates from the same address.
+Open https://esphome.finitelabs.com in Chrome, Edge or Firefox on a computer and
+follow the steps to install the firmware on the panel over USB. The panel gets
+its updates from the same address.
 
-## Flashing it with your own YAML
+## Flashing with your own YAML
 
-To add to the firmware or change it, write a file for the device that names it,
+To change the firmware or add to it, write a file for the device that names it,
 joins it to Wi-Fi and includes the panel's file, then flash it with ESPHome as
 any device.
 
@@ -43,9 +43,9 @@ ota:
 
 ## In Composer
 
-Add the ESPHome driver to the room the panel controls and connect it to the
-panel, as any ESPHome device. It adds the ESPHome Navigator driver to the same
-room and connects it.
+Add the panel with the ESPHome driver, as any ESPHome device, in the room the
+panel controls. It adds the ESPHome Navigator driver to the same room and
+connects it.
 
 The Waveshare panel's two side buttons show up on its ESPHome driver as the
 `Top Button` and `Bottom Button` events, each with a `press` and a

@@ -110,7 +110,7 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(lvgl_defines.CONF_LVGL_ID): cv.use_id(LvglComponent),
             **{cv.Required(name): cv.use_id(font.Font) for name in FONTS},
             **{cv.Optional(name): cv.use_id(font.Font) for name in X4_FONTS},
-            # Gives the fallback hotspot a new password at every start, which only the screen shows.
+            # Sets a new hotspot password at every start and shows it on the screen.
             cv.Optional(CONF_PROTECT_HOTSPOT, default=False): cv.boolean,
             cv.Optional(CONF_ON_WAKE): automation.validate_automation(single=True),
         }

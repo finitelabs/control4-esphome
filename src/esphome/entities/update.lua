@@ -3,7 +3,7 @@ local values = require("lib.values")
 local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
 
---- The property and variable that say whether new firmware is out.
+--- The property and variable that show the firmware update status.
 --- @type string
 local VALUE = "Firmware Update"
 
@@ -69,8 +69,8 @@ local function showState()
   end
 end
 
---- Take the updates of a device that has listed its entities. It sends their states again after every listing, so
---- none is kept: the last one before a restart says the install is still running.
+--- Take the updates of a device that has listed its entities. Their old states are dropped, because the last one before
+--- a restart says the install is still running. The device sends them again after every listing.
 --- @param entities table<string, any>[] Every entity the device listed.
 --- @return void
 function UpdateEntity:listed(entities)
@@ -130,7 +130,7 @@ local function send(update, command)
     end)
 end
 
---- Action: install the firmware the device has found, or have it look for some.
+--- Install the firmware the device has found, or have it check for new firmware.
 function EC.Update_Firmware(params)
   log:trace("EC.Update_Firmware(%s)", params)
   if #updates == 0 or not updates[1].client:isConnected() then

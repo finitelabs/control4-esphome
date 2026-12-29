@@ -29,7 +29,7 @@ CompanionLink.__index = CompanionLink
 --- The Companion Drivers connection in driver.xml.
 CompanionLink.BINDING = 5001
 
---- What a Navigator panel's own entity is named, whatever its panel name is: the control4_navigator component imports it.
+--- The entity the control4_navigator component imports, which every Navigator panel has whatever its Panel Name.
 local NAVIGATOR = "^navigator%."
 
 --- @param entityId string

@@ -134,8 +134,8 @@ function OnDriverInit()
   bindings:restoreBindings()
 end
 
---- The Authentication Mode that gives the device a key this driver makes. The key is in the hidden Encryption Key
---- property once the device has it.
+--- The Authentication Mode that sends the device a key created by this driver. Once the device has the key, it is
+--- stored in the hidden Encryption Key property.
 --- @type string
 local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
 
@@ -144,7 +144,7 @@ local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
 local listedModes = nil
 
 --- List the Authentication Modes. Automatic Encryption is only listed for a device it works with, and while in use.
---- @param canEncrypt boolean Whether the device can take a key, or may have the one this driver made.
+--- @param canEncrypt boolean Whether the device can take a key, or may have the one created by this driver.
 local function listAuthenticationModes(canEncrypt)
   log:trace("listAuthenticationModes(%s)", canEncrypt)
   local mode = Properties["Authentication Mode"]
@@ -164,7 +164,7 @@ function OnDriverLateInit()
     return
   end
   companions:begin(CompanionSetup.known())
-  -- A panel from before the Navigator was set up by itself has the one its integrator chose, or none.
+  -- A panel added before automatic setup keeps the Navigator its integrator added, or none.
   if persist:get("NavigatorSetup") == nil then
     persist:set("NavigatorSetup", true)
     if Select(values:getValue("MAC Address"), "value") ~= nil then
@@ -507,7 +507,7 @@ end
 --- Backoff period in seconds after a fatal connection error before retrying.
 local FATAL_ERROR_BACKOFF = 120
 
---- The status when the device refuses the key this driver made.
+--- The status when the device refuses the key created by this driver.
 --- @type string
 local DIFFERENT_KEY = "The device has a different encryption key"
 
@@ -530,7 +530,7 @@ local function connectWith(key)
 end
 
 --- Find out whether a device that refuses an unencrypted connection has no key yet, to list Automatic Encryption for
---- it. ESPHome is dropping the unencrypted connection such a device could say so over.
+--- it. ESPHome is removing the unencrypted connection that reports this.
 local function checkForNoKey()
   log:trace("checkForNoKey()")
   local check = {}
@@ -548,7 +548,8 @@ local function checkForNoKey()
 end
 
 --- Give the device a key over the session ESPHome encrypts for a device that has none, then connect with that key. A
---- key made before is tried first, as the device may have it: its answer was lost, or the setting was changed.
+--- key created before is tried first, since the device already has it if its answer was lost or the setting was
+--- changed.
 local function setUpEncryption()
   log:info("Setting up encryption")
   updateStatus("Setting up encryption", false)
@@ -724,7 +725,7 @@ function Connect()
           notifyEntitiesDisconnected()
         end
         if esphome:getFatalError() == ESPHomeClient.KEY_REQUIRED then
-          -- Not at once: the client is still closing the refused connection, and would close the check's with it.
+          -- The client is still closing the refused connection, and would also close one opened now.
           SetTimer("Heartbeat", ONE_SECOND, checkForNoKey)
         end
       end)
@@ -825,7 +826,7 @@ local function autoAddCompanions()
   end
 end
 
--- A panel is known by what it imports, which it tells after its entities.
+-- A panel is recognized by what it imports, which it reports after its entities.
 companionLink.onNavigator = autoAddCompanions
 
 --- Selects or deselects a Bluetooth device. It is set up when it is selected, and forgotten when it is deselected, so it
@@ -900,7 +901,7 @@ function RefreshStatus()
         values:update("Manufacturer", Select(deviceInfo, "manufacturer") or "N/A", "STRING")
         values:update("MAC Address", Select(deviceInfo, "mac_address") or "N/A", "STRING")
 
-        -- A device that has the key this driver made can't take another, but the choice is what connects to it.
+        -- A device with this driver's key can't take another, but the mode is still needed to connect to it.
         local hasMadeKey = Properties["Encryption Key"] == KeySetup.saved()
         listAuthenticationModes(hasMadeKey or toboolean(Select(deviceInfo, "api_encryption_provisionable")))
         bluetoothProxyCapability:discovered(deviceInfo)

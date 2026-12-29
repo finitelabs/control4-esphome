@@ -1,9 +1,9 @@
-# What a ready-made install adds to a panel's file: a name of its own, Wi-Fi set up after the install, and updates from
-# the install page. It holds no network and no secret, because everyone gets the same file.
+# Adds a unique name, Wi-Fi setup after the install and updates from the install page to a panel's file. Everyone gets
+# the same firmware, so it must not contain a network or a secret.
 
 substitutions:
   firmware_version: dev
-  # The page the panels are installed from, which is also where they look for updates.
+  # The install page's address, which the panels also check for updates.
   installer_url: https://example.invalid
 
 esphome:
@@ -16,7 +16,8 @@ esphome:
 
 logger:
 
-# A panel waits as long as it takes to be added in Composer. With Automatic Encryption, the ESPHome driver gives it a key then.
+# The panel does not restart while it waits to be added in Composer. Automatic Encryption in the ESPHome driver sets the
+# encryption key.
 api:
   reboot_timeout: 0s
   encryption:
@@ -26,14 +27,14 @@ wifi:
 
 captive_portal:
 
-# The hotspot can also take new firmware, so joining it takes the password on the panel's own screen.
+# The hotspot also accepts new firmware, so it requires the password shown on the panel.
 control4_navigator:
   protect_hotspot: true
 
-# The install page sends the Wi-Fi over the same USB cable.
+# Lets the install page set up the Wi-Fi over USB.
 improv_serial:
 
-# An update that doesn't start is undone: ESPHome puts the last firmware back only with safe mode.
+# ESPHome only restores the last firmware after a failed update when safe mode is enabled.
 safe_mode:
 
 ota:
