@@ -8,6 +8,7 @@
 local log = require("lib.logging")
 local persist = require("lib.persist")
 local Scale = require("lib.thermostat.scale")
+local variableListeners = require("lib.variable-listeners")
 
 require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.timer")
@@ -147,7 +148,7 @@ function Display:_listen()
     return
   end
   self.listening = id
-  RegisterVariableListener(id, SCALE_VARIABLE, function(_, _, value)
+  variableListeners.register(id, SCALE_VARIABLE, function(_, _, value)
     self:_heard(value)
   end)
 end

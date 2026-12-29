@@ -67,6 +67,10 @@ local ok, url = pcall(MakeURL, "https://h.example.com/p?debug&b=2")
 T.check("does not raise", ok, url)
 T.eq("written as debug=", url, "https://h.example.com/p?b=2&debug=")
 
+T.section("A value that holds = stays whole")
+T.eq("a base64 value", MakeURL("https://h.example.com/p?sig=YWJj=="), "https://h.example.com/p?sig=YWJj%3D%3D")
+T.eq("one = in the middle", MakeURL("https://h.example.com/p?q=a=b"), "https://h.example.com/p?q=a%3Db")
+
 T.section("Ordinary pairs are unchanged")
 T.eq("k=v pairs, sorted", MakeURL("https://h.example.com/p?z=1&a=2"), "https://h.example.com/p?a=2&z=1")
 T.eq(
