@@ -1,4 +1,5 @@
---- The encryption key the driver makes for a device that has none. ESPHome takes one from the first client that offers it.
+--- The encryption key the driver creates for a device that has none. ESPHome takes one from the first client that
+--- offers it.
 
 local log = require("lib.logging")
 local persist = require("lib.persist")
@@ -7,15 +8,15 @@ local random = require("crypto.random")
 --- @class KeySetup
 local KeySetup = {}
 
---- The key ESPHome accepts from a client only while the device has none: 32 zero bytes, base64 encoded.
+--- 32 zero bytes, base64 encoded. ESPHome accepts this key only while the device has none.
 --- @type string
 KeySetup.NO_KEY = string.rep("A", 43) .. "="
 
 --- @type string
 local PERSIST_KEY = "AutomaticEncryptionKey"
 
---- The key to give the device: one made and saved before the device can have it, and that same one in every retry, as
---- the device may still take a key whose answer never came.
+--- The key to send to the device. It is saved before it is sent and reused in every retry, because the device may have
+--- taken a key even if its answer never arrived.
 --- @return string key The key, base64 encoded.
 function KeySetup.create()
   log:trace("KeySetup.create()")
@@ -24,7 +25,7 @@ function KeySetup.create()
   return key
 end
 
---- The key made before, if any. It outlives the Encryption Key property, which another Authentication Mode empties.
+--- The key created before, if any. It outlives the Encryption Key property, which another Authentication Mode empties.
 --- @return string|nil key The key, base64 encoded.
 function KeySetup.saved()
   return persist:get(PERSIST_KEY, nil, true)

@@ -24,7 +24,7 @@ local NULL_BYTE = "\x00"
 --- @param body any The request body.
 --- @return any shown The body, or a copy with its secrets masked.
 local function loggable(body)
-  -- An entity's key is a number; only an encryption key is text.
+  -- An entity's key is a number, so a string is an encryption key.
   local hasKey = type(body) == "table" and type(body.key) == "string"
   if type(body) ~= "table" or (body.password == nil and body.code == nil and not hasKey) then
     return body
