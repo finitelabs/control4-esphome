@@ -108,6 +108,18 @@ function ESPHomeClient:callServiceMethod(method, body)
   return deferred.new():resolve(nil)
 end
 
+--- What keeps the states told, to start a load of the driver with.
+local tellers = {}
+do
+  local StateTell = require("esphome.state_tell")
+  local new = StateTell.new
+  function StateTell:new(...)
+    local teller = new(self, ...)
+    tellers[#tellers + 1] = teller
+    return teller
+  end
+end
+
 dofile(F.repoRoot() .. "/drivers/esphome/driver.lua")
 local setTimer = SetTimer
 function SetTimer(id, delay, fn, ...)
@@ -188,6 +200,27 @@ local function count(namespace)
   return TableLength(bindings:getDynamicBindings(namespace))
 end
 
+--- The driver restarts, and reads what it stored.
+local function restart()
+  for _, teller in ipairs(tellers) do
+    teller:clear()
+  end
+end
+--- What an entity's state sends to some connections.
+local function tell(messageName, state, ids)
+  sent = {}
+  onState(state, ESPHomeProtoSchema.Message[messageName .. "StateResponse"])
+  local out = {}
+  for _, line in ipairs(sent) do
+    local id, command = line:match("^(%d+) (.+)$")
+    if ids[tonumber(id)] then
+      out[#out + 1] = ids[tonumber(id)] .. " " .. command
+    end
+  end
+  table.sort(out)
+  return out
+end
+
 for _, firmware in ipairs({ NEW, OLD }) do
   T.section("Two sets with nothing on the second, on firmware " .. firmware)
   do
@@ -220,6 +253,74 @@ for _, firmware in ipairs({ NEW, OLD }) do
     T.eq("beside what the first had", { connections(open), connections(close) }, { "659/1 700/1 702/1", "700/2" })
     T.eq("and one set is left", count("cover"), 6)
   end
+end
+
+T.section("A contact is told of a change only when there is one")
+do
+  local MOTION = { 2012559111, 1282127463 }
+  local function motion(firmware)
+    return { "BinarySensor", { name = "Motion", key = MOTION[firmware == OLD and 1 or 2] } }
+  end
+  --- Both sets are told a state, then the driver restarts and merges them.
+  local function merged(firmware, first, second)
+    twoSets(motion)
+    connect(OLD, motion(OLD))
+    if first ~= nil then
+      tell("BinarySensor", { key = MOTION[1], state = first }, {})
+    end
+    require("esphome.duplicate_sets").merge = function() end
+    EntityRefs.keep = function() end
+    EntityRefs.reset()
+    connect(NEW, motion(NEW))
+    if second ~= nil then
+      tell("BinarySensor", { key = MOTION[2], state = second }, {})
+    end
+    require("esphome.duplicate_sets").merge, EntityRefs.keep = merge, keep
+    C4:Bind(ME, idOf("binary_sensor", "binary_sensor_" .. MOTION[2]), 700, 1, "CONTACT_SENSOR")
+    restart()
+    connect(firmware, motion(firmware))
+    return function(state)
+      local id = idOf("binary_sensor", "binary_sensor_" .. MOTION[1])
+      return tell(
+        "BinarySensor",
+        { key = MOTION[firmware == OLD and 1 or 2], state = state },
+        { [id] = connections(id) }
+      )
+    end
+  end
+  local state = merged(NEW, false, true)
+  T.eq("the state the second set was told", state(true), { "700/1 STATE_CLOSED" })
+  T.eq("and a change after it", state(false), { "700/1 OPENED" })
+  T.eq("a change while the driver restarted", merged(NEW, false, true)(false), { "700/1 OPENED" })
+  T.eq("a second set told nothing", merged(NEW, false, nil)(true), { "700/1 STATE_CLOSED" })
+  T.eq("a first set told nothing", merged(NEW, nil, true)(true), { "700/1 STATE_CLOSED" })
+  T.eq("on older firmware, the state the first was told", merged(OLD, false, true)(false), { "700/1 STATE_OPENED" })
+  T.eq("and a change after it", merged(OLD, false, true)(true), { "700/1 CLOSED" })
+  T.eq("what the second set was told is gone", require("lib.persist"):get("BinarySensorStates"), {
+    [tostring(MOTION[1])] = "CLOSED",
+  })
+end
+do
+  twoSets(door)
+  local function position(key, value, ids)
+    return tell("Cover", { key = key, position = value, current_operation = 0 }, ids or {})
+  end
+  require("esphome.duplicate_sets").merge, EntityRefs.keep = function() end, function() end
+  connect(OLD, door(OLD))
+  position(DOOR[1], 0)
+  connect(NEW, door(NEW))
+  position(DOOR[2], 1)
+  require("esphome.duplicate_sets").merge, EntityRefs.keep = merge, keep
+  C4:Bind(ME, idOf("cover", "cover_open_" .. DOOR[2]), 700, 1, "CONTACT_SENSOR")
+  C4:Bind(ME, idOf("cover", "cover_closed_" .. DOOR[2]), 700, 2, "CONTACT_SENSOR")
+  restart()
+  connect(NEW, door(NEW))
+  local ids = {
+    [idOf("cover", "cover_open_" .. DOOR[1])] = "open",
+    [idOf("cover", "cover_closed_" .. DOOR[1])] = "closed",
+  }
+  T.eq("a door that stayed open", position(DOOR[2], 1, ids), { "closed STATE_OPENED", "open STATE_CLOSED" })
+  T.eq("and one that closes", position(DOOR[2], 0, ids), { "closed CLOSED", "open OPENED" })
 end
 
 T.section("A driver with a connection on each set")

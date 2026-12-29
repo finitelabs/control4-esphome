@@ -17,6 +17,7 @@
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
 local events = require("lib.events")
+local persist = require("lib.persist")
 local EntityRefs = require("esphome.entity_refs")
 
 local DuplicateSets = {}
@@ -26,6 +27,13 @@ local SUFFIX = " - DELETE"
 
 --- A cover's relays. With one connected the cover is wired as a door, which companion setup adds no blind for.
 local RELAY_PREFIXES = { "open_cover_", "close_cover_", "stop_cover_" }
+
+--- Where the state each contact was last told is stored, and what its key there has before the ref.
+--- @type table<string, { key: string, prefixes: string[] }>
+local TOLD = {
+  binary_sensor = { key = "BinarySensorStates", prefixes = { "" } },
+  cover = { key = "CoverContactStates", prefixes = { "open_", "closed_" } },
+}
 
 --- How long an entity is left alone after something of its did not move, in seconds. A cover refreshes the driver when its
 --- connections change, which moving them and putting them back does, so trying again at once would never end.
@@ -315,6 +323,27 @@ local function moveConnection(namespace, firstKey, secondKey, isSecondLive, move
   return result
 end
 
+--- Keep the contact states told on the set in use as the first set's. The next state is compared with them, and runs the
+--- contact's programming when it differs.
+--- @param namespace string
+--- @param firstRef string
+--- @param secondRef string
+--- @param isSecondLive boolean
+local function mergeTold(namespace, firstRef, secondRef, isSecondLive)
+  local stored = TOLD[namespace]
+  if stored == nil then
+    return
+  end
+  local told = persist:get(stored.key, {})
+  for _, prefix in ipairs(stored.prefixes) do
+    if isSecondLive then
+      told[prefix .. firstRef] = told[prefix .. secondRef]
+    end
+    told[prefix .. secondRef] = nil
+  end
+  persist:set(stored.key, told)
+end
+
 --- Merge an event entity's second set of events into the first.
 --- @param firstRef string
 --- @param secondRef string
@@ -417,6 +446,7 @@ local function mergeSet(entity, firstRef, secondRef, readings)
   end
 
   EntityRefs.record(entity, firstRef)
+  mergeTold(namespace, firstRef, secondRef, isSecondLive)
   for _, second in ipairs(seconds) do
     local binding = second.binding
     if second.outcome == "delete" then
