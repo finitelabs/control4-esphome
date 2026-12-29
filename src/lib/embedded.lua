@@ -43,21 +43,25 @@ end
 --- items run an older version than this driver, so updating a host updates them too. A file the project has no item of
 --- is left out: lib.companions installs it just before it adds the first. Only the item of this driver's file with the
 --- lowest id does this, so a project with many of them checks once. A driver that embeds none does nothing. An error is
---- logged, never raised, so the rest of OnDriverLateInit runs.
+--- logged, never raised, so the rest of OnDriverLateInit runs. A host that shows its update status, or checks for
+--- updates itself, can say from the result that an install failed, and call this again: one whose write or update was
+--- lost is asked for again.
+--- @return Deferred<string[], string> installed As InstallDrivers; resolves with none when there is nothing to
+---   install, or when another item of this driver does it.
 function Embedded:install()
-  local ok, err = pcall(function()
+  local ok, installed = pcall(function()
     local own = host()
     local files = own and EMBEDDED[own]
     if IsEmpty(files or {}) then
       if not IsEmpty(EMBEDDED) then
         log:info("Embedded: %s is not a driver that embeds others under its build name", tostring(own))
       end
-      return
+      return nil
     end
     local me = tointeger(C4:GetDeviceID())
     for id in pairs(C4:GetDevicesByC4iName(own) or {}) do
       if tointeger(id) < me then
-        return
+        return nil
       end
     end
     local packages = {}
@@ -68,15 +72,19 @@ function Embedded:install()
     end
     log:info("Embedded: checking %d of %d embedded drivers the project uses", #packages, #files)
     if #packages == 0 then
-      return
+      return nil
     end
-    InstallDrivers(packages):next(nil, function(reason)
+    local result = InstallDrivers(packages)
+    result:next(nil, function(reason)
       log:warn("Embedded: could not install the drivers this driver embeds: %s", tostring(reason))
     end)
+    return result
   end)
   if not ok then
-    log:error("Embedded: could not install the drivers this driver embeds: %s", tostring(err))
+    log:error("Embedded: could not install the drivers this driver embeds: %s", tostring(installed))
+    return reject(tostring(installed))
   end
+  return installed or resolve({})
 end
 
 --- Prepare selected packages before an explicit add outside lib.companions. No devices are added or bound.

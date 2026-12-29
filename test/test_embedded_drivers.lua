@@ -93,6 +93,38 @@ T.eq(
   { method = "install", phase = "OnDriverLateInit" }
 )
 
+T.section("install tells its host how it went")
+do
+  --- @param answer Deferred|string What InstallDrivers returns, or raises.
+  --- @param used? string[]
+  --- @return table result { ok = files } or { failed = reason }
+  local function outcome(answer, used)
+    local devices = { [tostring(ME)] = { deviceName = "Hub", driverFileName = "example.c4z" } }
+    for i, file in ipairs(used or { "example_lock.c4z" }) do
+      devices[tostring(9000 + i)] = { deviceName = file, driverFileName = file }
+    end
+    ShimSetDevices(devices)
+    local result, installDrivers = {}, InstallDrivers
+    InstallDrivers = function()
+      if type(answer) == "string" then
+        error(answer, 0)
+      end
+      return answer
+    end
+    F.builtEmbedded(HUB):install():next(function(files)
+      result.ok = files
+    end, function(reason)
+      result.failed = reason
+    end)
+    InstallDrivers = installDrivers
+    return result
+  end
+  T.eq("installed", outcome(resolve({ "example_lock.c4z" })), { ok = { "example_lock.c4z" } })
+  T.eq("refused", outcome(reject("Error 111")), { failed = "Error 111" })
+  T.eq("raised", outcome("the store is gone"), { failed = "the store is gone" })
+  T.eq("nothing to install", outcome("not asked", {}), { ok = {} })
+end
+
 T.section("Prepare selected files on a system without GetDriverFileName")
 do
   local getName = C4.GetDriverFileName
