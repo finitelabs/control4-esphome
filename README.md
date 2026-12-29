@@ -502,6 +502,23 @@ it was given is connected again, so none is doubled.
 Bind an **ESPHome Navigator** driver's `ESPHome Device` connection here to make
 this device's touch panel a room's remote.
 
+### Names Ending in DELETE
+
+Earlier versions of this driver added a second set of connections, events and
+companion drivers when a device was updated to ESPHome 2026.12. The driver now
+moves everything back to the original set the next time the device connects, and
+removes the second one. What it can't remove, it renames to end in `- DELETE`:
+
+- **A companion driver**, such as `Porch Light - DELETE`. Delete it in Composer.
+  One that is used in programming keeps its name and still works.
+- **A button connection**, when each copy is connected to a different load.
+  Connect the load to the original button connection.
+- **An event**, when both copies have programming. Move its programming to the
+  original event.
+
+The driver removes a renamed connection or event the next time the device
+connects after nothing uses it.
+
 ## Programming Reference
 
 Once connected, the driver automatically creates variables and bindings for each
@@ -1157,20 +1174,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
-## Unreleased
+## v20261229 - 2026-12-29
 
 ### Fixed
 
 - Fixed updating a device to ESPHome 2026.12 adding a second set of its
   connections, events and companion drivers, and leaving the ones already in use
   no longer working.
-- Fixed systems that already have a second set. At the next connection, anything
-  wired to it moves back to the original connections, which work again, and the
-  extra connections and events are removed. An extra companion driver is renamed
-  to end in `- DELETE` so you can find it and delete it in Composer, unless it
-  is used in programming, in which case it keeps its name and still works. An
-  extra event or button connection is renamed the same way instead of removed
-  when both it and the original are in use.
+- Fixed systems that already have a second set. The next time the device
+  connects, its wiring moves back to the original connections, which work again,
+  and the extras are removed or renamed to end in DELETE.
 - Fixed an ESPHome Navigator page that stopped following a thermostat after the
   thermostat's driver updated, until the panel changed page.
 
