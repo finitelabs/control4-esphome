@@ -61,8 +61,8 @@ local function fake(device)
     elseif device.plaintext and using ~= nil then
       self._fatalError = PLAINTEXT
       return deferred.new():reject("Disconnected")
-    elseif device.key ~= nil and using == nil then
-      self._fatalError = "Encryption mismatch: device requires encryption key"
+    elseif (device.key ~= nil or device.strict) and using == nil then
+      self._fatalError = ESPHomeClient.KEY_REQUIRED
       return deferred.new():reject("Disconnected")
     elseif using ~= nil and using ~= (device.key or KeySetup.NO_KEY) then
       return deferred.new():reject("Handshake MAC failure")
@@ -342,6 +342,70 @@ H.test("it stays listed while in use, and after for the device that has the key"
   T.eq("and after a restart in that mode", listed(), WITH_AUTOMATIC)
 end)
 
+H.test("it stays listed when the driver's own key is used in Encryption Key mode", function()
+  persist:delete(SAVED)
+  local device = fake({})
+  boot("None")
+  ask()
+  pick("Automatic Encryption")
+  ask()
+  device.asked = false
+  pick("Encryption Key")
+  ask()
+  T.check("the device was asked again", device.asked)
+  T.eq("it is listed", listed(), WITH_AUTOMATIC)
+  pick("None")
+  ask()
+  T.eq("also once that key is gone from the property", listed(), WITH_AUTOMATIC)
+end)
+
+H.test("it is listed for a device with no key that takes no unencrypted connection", function()
+  persist:delete(SAVED)
+  local device = fake({ strict = true })
+  boot("None")
+  T.eq("the check waits for the refused connection to close", #device.tried, 1)
+  H.fire("Heartbeat")
+  T.eq("it is listed", listed(), WITH_AUTOMATIC)
+  T.eq("no key was sent", #device.given, 0)
+  T.eq("the status says why it can't connect", Properties["Driver Status"], ESPHomeClient.KEY_REQUIRED)
+  H.fire("Heartbeat")
+  H.fire("Heartbeat")
+  T.eq("which a retry leaves", Properties["Driver Status"], ESPHomeClient.KEY_REQUIRED)
+  pick("Automatic Encryption")
+  H.fire("Heartbeat")
+  T.eq("picking it connects", Properties["Driver Status"], "Connected")
+end)
+
+H.test("it is not listed for a device with a key of its own that refuses None", function()
+  persist:delete(SAVED)
+  local device = fake({ key = "b3RoZXI=", strict = true })
+  boot("None")
+  H.fire("Heartbeat")
+  T.eq(
+    "the device was tried without a key, then as one with none",
+    table.concat(device.tried, " "),
+    "none " .. KeySetup.NO_KEY
+  )
+  T.eq("it is not listed", listed(), ALWAYS)
+  T.eq("the status says why it can't connect", Properties["Driver Status"], ESPHomeClient.KEY_REQUIRED)
+end)
+
+H.test("a check that a new setting replaced lists nothing", function()
+  persist:delete(SAVED)
+  local device = fake({ strict = true })
+  local pending, connect = deferred.new(), ESPHomeClient.connect
+  ESPHomeClient.connect = function(self)
+    return #device.tried == 1 and table.insert(device.tried, "pending") == nil and pending or connect(self)
+  end
+  boot("None")
+  H.fire("Heartbeat")
+  T.eq("the check is under way", device.tried[2], "pending")
+  device.offline = true
+  OPC.IP_Address(Properties["IP Address"])
+  pending:resolve(true)
+  T.eq("it is not listed", listed(), ALWAYS)
+end)
+
 for _, name in ipairs({ "IP Address", "Port" }) do
   H.test("a new " .. name .. " forgets what the last device could do", function()
     persist:delete(SAVED)
@@ -405,6 +469,20 @@ client:connect():next(nil, function(err)
 end)
 socket:OnErrorHandler(113, "No route to host")
 T.eq("an unreachable device", reason, "No route to host")
+
+client:setConfig("192.0.2.10", 6053, nil, nil, false)
+client:connect():next(nil, function(err)
+  reason = err
+end)
+socket:OnConnectHandler()
+socket:OnReadHandler(frame("\1node\0AABBCCDDEEFF\0"))
+T.eq("a device that takes no unencrypted connection", reason, ESPHomeClient.KEY_REQUIRED)
+
+client:connect():next(nil, function(err)
+  reason = err
+end)
+client:connect()
+T.eq("an attempt a newer one replaced", reason, ESPHomeClient.SUPERSEDED)
 C4.CreateTCPClient = createTcpClient
 
 T.finish()
