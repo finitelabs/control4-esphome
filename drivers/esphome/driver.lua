@@ -501,9 +501,35 @@ local DIFFERENT_KEY = "The device has a different encryption key"
 --- sub-drivers would never be told the device went away.
 local wasConnected = false
 
---- The encryption setup under way, so one that a later Connect() replaced ends without a trace.
+--- The encryption setup or check under way, so one that a later Connect() replaced ends without a trace.
 --- @type table|nil
 local encryptionSetup = nil
+
+--- Connect with this encryption key in place of the one in the properties.
+--- @param key string The key, base64 encoded.
+--- @return Deferred<void, string> result A promise that resolves once connected.
+local function connectWith(key)
+  esphome:setConfig(Properties["IP Address"], Properties["Port"], nil, key, Properties["Use OpenSSL"] == "Yes")
+  return esphome:connect()
+end
+
+--- Find out whether a device that refuses an unencrypted connection has no key yet, to list Automatic Encryption for
+--- it. ESPHome is dropping the unencrypted connection such a device could say so over.
+local function checkForNoKey()
+  log:trace("checkForNoKey()")
+  local check = {}
+  encryptionSetup = check
+  updateStatus(ESPHomeClient.KEY_REQUIRED, false)
+  SetTimer("Heartbeat", FATAL_ERROR_BACKOFF * ONE_SECOND, Connect)
+  connectWith(KeySetup.NO_KEY):next(function()
+    if encryptionSetup == check then
+      esphome:disconnect()
+      listAuthenticationModes(true)
+    end
+  end, function(err)
+    log:debug("The device has an encryption key; %s", err)
+  end)
+end
 
 --- Give the device a key over the session ESPHome encrypts for a device that has none, then connect with that key. A
 --- key made before is tried first, as the device may have it: its answer was lost, or the setting was changed.
@@ -514,11 +540,6 @@ local function setUpEncryption()
   encryptionSetup = setup
   -- Starts over if the device never answers.
   SetTimer("Heartbeat", 30 * ONE_SECOND, Connect)
-
-  local function connectWith(key)
-    esphome:setConfig(Properties["IP Address"], Properties["Port"], nil, key, Properties["Use OpenSSL"] == "Yes")
-    return esphome:connect()
-  end
 
   local function giveKey()
     return connectWith(KeySetup.NO_KEY):next(function()
@@ -685,6 +706,10 @@ function Connect()
         if suspended then
           suspended = false
           notifyEntitiesDisconnected()
+        end
+        if esphome:getFatalError() == ESPHomeClient.KEY_REQUIRED then
+          -- Not at once: the client is still closing the refused connection, and would close the check's with it.
+          SetTimer("Heartbeat", ONE_SECOND, checkForNoKey)
         end
       end)
     else
@@ -856,7 +881,9 @@ function RefreshStatus()
         values:update("Manufacturer", Select(deviceInfo, "manufacturer") or "N/A", "STRING")
         values:update("MAC Address", Select(deviceInfo, "mac_address") or "N/A", "STRING")
 
-        listAuthenticationModes(toboolean(Select(deviceInfo, "api_encryption_provisionable")))
+        -- A device that has the key this driver made can't take another, but the choice is what connects to it.
+        local hasMadeKey = Properties["Encryption Key"] == KeySetup.saved()
+        listAuthenticationModes(hasMadeKey or toboolean(Select(deviceInfo, "api_encryption_provisionable")))
         bluetoothProxyCapability:discovered(deviceInfo)
       end)
       :next(function()
