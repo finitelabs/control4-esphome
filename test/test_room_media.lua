@@ -143,6 +143,17 @@ T.section("A room that is off")
 media:watch(ROOM)
 T.truthy("its variables are watched", listeners[ROOM .. ":1031"])
 T.truthy("and the Digital Media queue", listeners[DIGITAL_MEDIA .. ":1006"])
+for device, id in pairs({ [ROOM] = 1031, [DIGITAL_MEDIA] = 1006 }) do
+  listeners[device .. ":" .. id] = nil
+  OnSystemEvent(
+    '<c4soap async="1" name="OnVariableAdded" result="0"><param name="iddevice" type="ulong">'
+      .. device
+      .. '</param><param name="idvariable" type="ulong">'
+      .. id
+      .. "</param></c4soap>"
+  )
+  T.truthy(device .. ":" .. id .. " is watched again once it is added back", listeners[device .. ":" .. id])
+end
 T.truthy("a change to the media info is kept out of the handler's debug output", OWVC.suppressDebug[ROOM][1031])
 media:push()
 T.eq("state", published[""], "off")
