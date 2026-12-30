@@ -58,6 +58,7 @@ local SelectEntity = require("esphome.entities.select")
 local TextEntity = require("esphome.entities.text")
 local TextSensorEntity = require("esphome.entities.text_sensor")
 local TimeEntity = require("esphome.entities.time")
+local UpdateEntity = require("esphome.entities.update")
 local WaterHeaterEntity = require("esphome.entities.water_heater")
 
 local constants = require("constants")
@@ -98,6 +99,7 @@ local Entities = {
   [TextEntity.TYPE] = TextEntity:new(esphome),
   [TextSensorEntity.TYPE] = TextSensorEntity:new(esphome),
   [TimeEntity.TYPE] = TimeEntity:new(esphome),
+  [UpdateEntity.TYPE] = UpdateEntity:new(esphome),
   [WaterHeaterEntity.TYPE] = WaterHeaterEntity:new(esphome),
 }
 
@@ -169,6 +171,12 @@ function OnDriverLateInit()
 
   -- Firmware version is usually an entity and will be picked up by state updates
   C4:SetPropertyAttribs("Firmware Version", constants.HIDE_PROPERTY)
+
+  -- Shown once the device lists an update
+  local firmwareUpdate = values:getValue("Firmware Update")
+  if Select(firmwareUpdate, "value") == nil or firmwareUpdate.property == false then
+    C4:SetPropertyAttribs("Firmware Update", constants.HIDE_PROPERTY)
+  end
 
   -- Hide Bluetooth Proxy properties until we detect support
   bluetoothProxyCapability:setPropertiesAttribs(constants.HIDE_PROPERTY)
@@ -939,6 +947,8 @@ function RefreshStatus()
           end
         end
 
+        Entities[UpdateEntity.TYPE]:listed(esphome.listed)
+
         success, ret = xpcall(function()
           companionLink:connected()
         end, debug.traceback)
@@ -1073,6 +1083,7 @@ local RESET_PROPERTY_VALUES = {
   ["Manufacturer"] = "N/A",
   ["MAC Address"] = "N/A",
   ["Firmware Version"] = "N/A",
+  ["Firmware Update"] = "",
   --#ifdef DRIVERCENTRAL
   ["Cloud Monitoring"] = "Enabled",
   --#endif
@@ -1125,6 +1136,7 @@ function EC.Reset_Driver(params)
   CoverEntity.clearNotifiedState()
   SensorEntity.clearNotifiedState()
   SwitchEntity.clearNotifiedState()
+  UpdateEntity.reset()
 
   -- Reset BLE scanner state
   bleScanner:abortScan()
@@ -1143,6 +1155,7 @@ function EC.Reset_Driver(params)
 
   -- Hide Firmware Version property (usually comes from entity)
   C4:SetPropertyAttribs("Firmware Version", constants.HIDE_PROPERTY)
+  C4:SetPropertyAttribs("Firmware Update", constants.HIDE_PROPERTY)
 
   -- Trigger Authentication Mode handler to set correct visibility for
   -- Password, Encryption Key, and Use OpenSSL based on preserved setting

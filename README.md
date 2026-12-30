@@ -123,7 +123,7 @@ See the individual sub-driver documentation for device-specific details.
 | Text                | ✅                                 |
 | Text Sensor         | ✅                                 |
 | Time                | ✅                                 |
-| Update              | ❌                                 |
+| Update              | ✅                                 |
 | Valve               | ❌                                 |
 | Voice Assistant     | ❌ ([note](#voice-assistant-note)) |
 | Water Heater        | ✅                                 |
@@ -470,6 +470,22 @@ Displays the MAC address of the connected ESPHome device.
 
 Displays the firmware version of the connected ESPHome device.
 
+##### Firmware Update (read-only)
+
+> Only visible when the ESPHome device offers firmware updates.
+
+Displays the firmware update status of the connected ESPHome device. The
+`Firmware Update` variable holds the same text.
+
+| Text                            | Meaning                                                  |
+| ------------------------------- | -------------------------------------------------------- |
+| `Not checked yet`               | The device has not checked for firmware since it started |
+| `Up to date (1.2)`              | The device runs the latest version                       |
+| `Version 1.3 is available`      | Version 1.3 can be installed with Update Firmware        |
+| `Installing 1.3`                | The device is installing version 1.3                     |
+| `Checking for an update`        | The device is checking for new firmware                  |
+| `Could not check for an update` | The device did not answer the check within 30 seconds    |
+
 ### Driver Actions
 
 #### Update Drivers
@@ -489,6 +505,12 @@ instead. Run it to bring back a companion driver you deleted.
 
 Drops the connection to the device, if there is one, and connects again right
 away with the current [Device Settings](#device-settings).
+
+#### Update Firmware
+
+Installs the version shown in [`Firmware Update`](#firmware-update-read-only).
+The device downloads it over the network and restarts. If no new version is
+shown, the device checks for one instead.
 
 #### Reset Driver
 
@@ -1197,6 +1219,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added Automatic Encryption to the ESPHome driver's Authentication Mode, which
   creates an encryption key for a device that has none, so there is no key to
   copy or enter.
+- Added firmware updates to the ESPHome driver for devices that offer them, with
+  a Firmware Update property that shows a new version and an Update Firmware
+  action that installs it.
 
 ## v20261229 - 2026-12-29
 
