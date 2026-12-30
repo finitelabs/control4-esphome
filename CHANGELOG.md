@@ -22,6 +22,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
+- Added a web page that installs the ESPHome Navigator firmware on a supported
+  panel over USB, at https://esphome.finitelabs.com.
 - Added Automatic Encryption to the ESPHome driver's Authentication Mode, which
   creates an encryption key for a device that has none, so there is no key to
   copy or enter.
