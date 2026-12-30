@@ -697,6 +697,25 @@ Monitoring is Enabled.
 Bind an **ESPHome Navigator** driver's `ESPHome Device` connection here to make
 this device's touch panel a room's remote.
 
+### Names Ending in DELETE
+
+Earlier versions of this driver added a second set of connections, events and
+companion drivers when a device was updated to ESPHome 2026.12. The driver now
+moves everything back to the original set the next time the device connects, and
+removes the second one. What it can't remove, it renames to end in `- DELETE`:
+
+- **A companion driver**, such as `Porch Light - DELETE`. Delete it in Composer.
+  One that is used in programming keeps its name and still works.
+- **A button connection**, when each copy is connected to a different load. The
+  original has the load that was working. Disconnect the other load from the
+  renamed connection.
+- **An event**, when both copies have programming. The original has the
+  programming that was running. Delete the renamed event's programming, after
+  copying anything you still need to the original.
+
+The driver removes a renamed connection or event the next time the device
+connects after nothing uses it.
+
 ## Programming Reference
 
 Once connected, the driver automatically creates variables and bindings for each
