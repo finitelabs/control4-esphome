@@ -420,7 +420,7 @@ HTTPS is not supported.
 
 Sets the device port. The default port for ESPHome devices is `6053`.
 
-##### Authentication Mode \[ **_None_** | Password | Encryption Key \]
+##### Authentication Mode \[ **_None_** | Password | Encryption Key | Automatic Encryption \]
 
 Selects the authentication method for connecting to the ESPHome device.
 
@@ -428,6 +428,20 @@ Selects the authentication method for connecting to the ESPHome device.
 - **Password**: Use a password for authentication (see below).
 - **Encryption Key**: Use an encryption key for secure communication (see
   below).
+- **Automatic Encryption**: Use an encryption key that the driver creates and
+  sends to the device (see below).
+
+> **Note:** `Automatic Encryption` is only listed when the device supports it,
+> which the driver checks when it connects with `None`. It requires ESPHome
+> 2026.7 or later and an `encryption` block with no `key` in the ESPHome `api:`
+> configuration.
+
+> ⚠️ With `Automatic Encryption`, the device only accepts connections from this
+> driver, so do not use it for a device that is shared with another system. The
+> key is not shown and is lost when the driver is deleted. The device must then
+> be erased and flashed again before another driver can connect to it. After
+> erasing a device that is still in the project, set Authentication Mode to
+> `None` and then back to `Automatic Encryption`.
 
 > **Tip:** For ESPHome devices used primarily as Bluetooth proxies, consider
 > configuring the firmware without API encryption. In busy BLE environments, the
@@ -442,15 +456,15 @@ Selects the authentication method for connecting to the ESPHome device.
 ##### Password
 
 Shown only if
-[Authentication Mode](#authentication-mode--none--password--encryption-key-) is
-set to `Password`. Sets the device password. This must match the password
+[Authentication Mode](#authentication-mode--none--password--encryption-key--automatic-encryption-)
+is set to `Password`. Sets the device password. This must match the password
 configured on the ESPHome device.
 
 ##### Encryption Key
 
 Shown only if
-[Authentication Mode](#authentication-mode--none--password--encryption-key-) is
-set to `Encryption Key`. Sets the device encryption key for secure
+[Authentication Mode](#authentication-mode--none--password--encryption-key--automatic-encryption-)
+is set to `Encryption Key`. Sets the device encryption key for secure
 communication. This must match the encryption key configured on the ESPHome
 device.
 

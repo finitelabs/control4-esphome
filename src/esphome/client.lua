@@ -24,7 +24,9 @@ local NULL_BYTE = "\x00"
 --- @param body any The request body.
 --- @return any shown The body, or a copy with its secrets masked.
 local function loggable(body)
-  if type(body) ~= "table" or (body.password == nil and body.code == nil) then
+  -- An entity's key is a number, so a string is an encryption key.
+  local hasKey = type(body) == "table" and type(body.key) == "string"
+  if type(body) ~= "table" or (body.password == nil and body.code == nil and not hasKey) then
     return body
   end
   local shown = {}
@@ -33,6 +35,7 @@ local function loggable(body)
   end
   shown.password = body.password ~= nil and "****" or nil
   shown.code = body.code ~= nil and "****" or nil
+  shown.key = hasKey and "****" or body.key
   return shown
 end
 
@@ -120,6 +123,14 @@ ESPHomeClient.SUPERSEDED = setmetatable({ reason = "Superseded by a newer reques
     return str(a) .. str(b)
   end,
 })
+
+--- The fatal error when the device takes no unencrypted connection.
+--- @type string
+ESPHomeClient.KEY_REQUIRED = "Encryption mismatch: device requires encryption key"
+
+--- What the device answers a connection whose encryption key is not its own.
+--- @type string
+ESPHomeClient.KEY_REFUSED = "Handshake MAC failure"
 
 --- Rejection reason when a service discovery gets no answer at all from the proxy.
 ESPHomeClient.GATT_SERVICES_TIMEOUT = "GATT service discovery timeout"
@@ -334,6 +345,9 @@ function ESPHomeClient:connect()
   log:trace("ESPHomeClient:connect()")
   --- @type Deferred<void, string>
   local d = deferred.new()
+  --- Why this attempt failed, for its own socket's close, which can be reported before the reason is.
+  --- @type string|nil
+  local failure
 
   if not self:isConfigured() then
     return d:reject("ESPHome API not configured")
@@ -472,6 +486,7 @@ function ESPHomeClient:connect()
           return d:reject(err)
         end
         log:error("Failed to establish connection: %s", err)
+        failure = err
         self:disconnect()
         d:reject(err)
       end)
@@ -484,7 +499,8 @@ function ESPHomeClient:connect()
     -- A superseded socket closing must not disconnect the client the winner owns
     if client ~= self._client then
       log:debug("Ignoring disconnect from a superseded socket")
-      return d:reject(ESPHomeClient.SUPERSEDED)
+      -- With no newer attempt, a fatal error is this one's.
+      return d:reject(failure or self._client == nil and self._fatalError or ESPHomeClient.SUPERSEDED)
     end
 
     log:debug("Disconnected from ESPHome device")
@@ -498,6 +514,7 @@ function ESPHomeClient:connect()
     end
 
     log:error("ESPHome connection error: %s (%s)", errMsg, errCode)
+    failure = errMsg
     self:disconnect()
     d:reject(errMsg)
   end
@@ -607,6 +624,20 @@ function ESPHomeClient:getDeviceInfo()
     self._deviceInfo = deviceInfo
     return deviceInfo
   end)
+end
+
+--- Give the device its encryption key. It answers, then drops every connection and accepts only that key.
+--- @param key string The key, base64 encoded.
+--- @return Deferred<void, string> result A promise that resolves once the device has saved the key.
+function ESPHomeClient:setEncryptionKey(key)
+  log:trace("ESPHomeClient:setEncryptionKey(****)")
+  return self
+    :callServiceMethod(ESPHomeProtoSchema.RPC.APIConnection.noise_encryption_set_key, { key = key })
+    :next(function(response)
+      if not toboolean(Select(response, "success")) then
+        return reject("The device didn't accept the encryption key")
+      end
+    end)
 end
 
 --- The display name of the device, or of one of its sub-devices, from the most
@@ -2591,7 +2622,7 @@ function ESPHomeClient:_processBuffer()
     if self._encryptionKey == nil then
       log:error("Protocol mismatch: device sent encrypted data but driver not configured for encryption")
       log:error("Set Authentication Mode to 'Encryption Key' and enter the key from your ESPHome device")
-      self._fatalError = "Encryption mismatch: device requires encryption key"
+      self._fatalError = ESPHomeClient.KEY_REQUIRED
       self:disconnect()
       return
     end

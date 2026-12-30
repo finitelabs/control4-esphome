@@ -38,6 +38,7 @@ local CompanionLink = require("esphome.companion_link")
 local CompanionSetup = require("esphome.companion_setup")
 local DuplicateSets = require("esphome.duplicate_sets") -- TODO: Remove in a later release, as its file says.
 local EntityRefs = require("esphome.entity_refs")
+local KeySetup = require("esphome.key_setup")
 local companions = require("lib.companions")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
@@ -132,6 +133,30 @@ function OnDriverInit()
   bindings:restoreBindings()
 end
 
+--- The Authentication Mode that sends the device a key created by this driver. Once the device has the key, it is
+--- stored in the hidden Encryption Key property.
+--- @type string
+local AUTOMATIC_ENCRYPTION = "Automatic Encryption"
+
+--- The Authentication Modes listed now, comma separated.
+--- @type string|nil
+local listedModes = nil
+
+--- List the Authentication Modes. Automatic Encryption is only listed for a device it works with, and while in use.
+--- @param canEncrypt boolean Whether the device can take a key, or may have the one created by this driver.
+local function listAuthenticationModes(canEncrypt)
+  log:trace("listAuthenticationModes(%s)", canEncrypt)
+  local mode = Properties["Authentication Mode"]
+  local modes = "None,Password,Encryption Key"
+  if canEncrypt or mode == AUTOMATIC_ENCRYPTION then
+    modes = modes .. "," .. AUTOMATIC_ENCRYPTION
+  end
+  if modes ~= listedModes then
+    listedModes = modes
+    C4:UpdatePropertyList("Authentication Mode", modes, mode)
+  end
+end
+
 function OnDriverLateInit()
   log:trace("OnDriverLateInit()")
   if not CheckMinimumVersion("Driver Status") then
@@ -152,6 +177,8 @@ function OnDriverLateInit()
   -- selection is persisted configuration, so it must not wait on the connect
   -- that detects proxy support.
   bluetoothProxyCapability:registerDeviceSelectionProperty()
+
+  listAuthenticationModes(KeySetup.saved() ~= nil)
 
   -- Fire OnPropertyChanged to set the initial Headers and other Property
   -- global sets, they'll change if Property is changed.
@@ -275,6 +302,7 @@ function OPC.IP_Address(propertyValue)
   if not gInitialized then
     return
   end
+  listAuthenticationModes(KeySetup.saved() ~= nil)
   Connect()
 end
 
@@ -283,6 +311,7 @@ function OPC.Port(propertyValue)
   if not gInitialized then
     return
   end
+  listAuthenticationModes(KeySetup.saved() ~= nil)
   Connect()
 end
 
@@ -305,6 +334,16 @@ function OPC.Authentication_Mode(propertyValue)
     UpdateProperty("Password", "")
     C4:SetPropertyAttribs("Password", constants.HIDE_PROPERTY)
     C4:SetPropertyAttribs("Encryption Key", constants.SHOW_PROPERTY)
+    C4:SetPropertyAttribs("Use OpenSSL", constants.SHOW_PROPERTY)
+  end
+  if propertyValue == AUTOMATIC_ENCRYPTION then
+    UpdateProperty("Password", "")
+    if gInitialized then
+      -- Selecting it sets the device up, also one erased since, which no longer has its key.
+      UpdateProperty("Encryption Key", "")
+    end
+    C4:SetPropertyAttribs("Password", constants.HIDE_PROPERTY)
+    C4:SetPropertyAttribs("Encryption Key", constants.HIDE_PROPERTY)
     C4:SetPropertyAttribs("Use OpenSSL", constants.SHOW_PROPERTY)
   end
   if not gInitialized then
@@ -454,14 +493,96 @@ end
 --- Backoff period in seconds after a fatal connection error before retrying.
 local FATAL_ERROR_BACKOFF = 120
 
+--- The status when the device refuses the key created by this driver.
+--- @type string
+local DIFFERENT_KEY = "The device has a different encryption key"
+
 --- Whether the last heartbeat saw a live connection. Deliberately outside
 --- Connect(), because changing IP, port or credentials re-runs it: a copy scoped
 --- there would reset to false and the next heartbeat would see no transition, so
 --- sub-drivers would never be told the device went away.
 local wasConnected = false
 
+--- The encryption setup or check under way, so one that a later Connect() replaced ends without a trace.
+--- @type table|nil
+local encryptionSetup = nil
+
+--- Connect with this encryption key in place of the one in the properties.
+--- @param key string The key, base64 encoded.
+--- @return Deferred<void, string> result A promise that resolves once connected.
+local function connectWith(key)
+  esphome:setConfig(Properties["IP Address"], Properties["Port"], nil, key, Properties["Use OpenSSL"] == "Yes")
+  return esphome:connect()
+end
+
+--- Find out whether a device that refuses an unencrypted connection has no key yet, to list Automatic Encryption for
+--- it. ESPHome is removing the unencrypted connection that reports this.
+local function checkForNoKey()
+  log:trace("checkForNoKey()")
+  local check = {}
+  encryptionSetup = check
+  updateStatus(ESPHomeClient.KEY_REQUIRED, false)
+  SetTimer("Heartbeat", FATAL_ERROR_BACKOFF * ONE_SECOND, Connect)
+  connectWith(KeySetup.NO_KEY):next(function()
+    if encryptionSetup == check then
+      esphome:disconnect()
+      listAuthenticationModes(true)
+    end
+  end, function(err)
+    log:debug("The device has an encryption key; %s", err)
+  end)
+end
+
+--- Give the device a key over the session ESPHome encrypts for a device that has none, then connect with that key. A
+--- key created before is tried first, since the device already has it if its answer was lost or the setting was
+--- changed.
+local function setUpEncryption()
+  log:info("Setting up encryption")
+  updateStatus("Setting up encryption", false)
+  local setup = {}
+  encryptionSetup = setup
+  -- Starts over if the device never answers.
+  SetTimer("Heartbeat", 30 * ONE_SECOND, Connect)
+
+  local function giveKey()
+    return connectWith(KeySetup.NO_KEY):next(function()
+      local key = KeySetup.create()
+      return esphome:setEncryptionKey(key):next(function()
+        return key
+      end)
+    end)
+  end
+
+  local saved = KeySetup.saved()
+  local ready = saved == nil and giveKey()
+    or connectWith(saved):next(function()
+      return saved
+    end, function(err)
+      return err == ESPHomeClient.KEY_REFUSED and giveKey() or reject(err)
+    end)
+  ready:next(function(key)
+    if encryptionSetup ~= setup then
+      return
+    end
+    -- The device starts using the key shortly after it answers.
+    SetTimer("Heartbeat", ONE_SECOND, function()
+      UpdateProperty("Encryption Key", key)
+      Connect()
+    end)
+  end, function(err)
+    if encryptionSetup ~= setup then
+      return
+    end
+    local refused = err == ESPHomeClient.KEY_REFUSED and DIFFERENT_KEY or esphome:getFatalError()
+    log:error("Could not set up encryption; %s", refused or err)
+    updateStatus(refused or ("Encryption setup failed: " .. tostring(err)), false)
+    SetTimer("Heartbeat", (refused and FATAL_ERROR_BACKOFF or 10) * ONE_SECOND, Connect)
+  end)
+end
+
 function Connect()
   log:trace("Connect()")
+  encryptionSetup = nil
   if not gInitialized then
     updateStatus("Initializing...", false)
     return
@@ -556,6 +677,11 @@ function Connect()
         lastFatalErrorTime = 0
       end
 
+      if Properties["Authentication Mode"] == AUTOMATIC_ENCRYPTION and IsEmpty(Properties["Encryption Key"]) then
+        setUpEncryption()
+        return
+      end
+
       updateStatus("Connecting", false)
       esphome:connect():next(function()
         lastFatalErrorTime = 0 -- Clear on successful connection
@@ -575,11 +701,18 @@ function Connect()
           log:debug("Connection attempt superseded by a newer one; leaving the status to it")
           return
         end
+        if reason == ESPHomeClient.KEY_REFUSED and Properties["Authentication Mode"] == AUTOMATIC_ENCRYPTION then
+          reason = DIFFERENT_KEY
+        end
         updateStatus("Connection failed: " .. reason, false)
         -- Sub-drivers told the device was suspended learn it is lost: it did not come back.
         if suspended then
           suspended = false
           notifyEntitiesDisconnected()
+        end
+        if esphome:getFatalError() == ESPHomeClient.KEY_REQUIRED then
+          -- The client is still closing the refused connection, and would also close one opened now.
+          SetTimer("Heartbeat", ONE_SECOND, checkForNoKey)
         end
       end)
     else
@@ -753,6 +886,9 @@ function RefreshStatus()
         values:update("Manufacturer", Select(deviceInfo, "manufacturer") or "N/A", "STRING")
         values:update("MAC Address", Select(deviceInfo, "mac_address") or "N/A", "STRING")
 
+        -- A device with this driver's key can't take another, but the mode is still needed to connect to it.
+        local hasMadeKey = Properties["Encryption Key"] == KeySetup.saved()
+        listAuthenticationModes(hasMadeKey or toboolean(Select(deviceInfo, "api_encryption_provisionable")))
         bluetoothProxyCapability:discovered(deviceInfo)
       end)
       :next(function()
