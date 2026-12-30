@@ -197,10 +197,11 @@ See the individual sub-driver documentation for device-specific details.
    "ESPHome Light" driver by hand and bind it to the switch's
    [`{name} Light`](#switch-light-note) connection.
 
-1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
-   driver to that room and bind its `ESPHome Device` connection to this driver's
-   [`Companion Drivers`](#companion-drivers-provider) connection. The ESPHome
-   Navigator's documentation covers the panel's firmware.
+1. To make an ESPHome touch panel a room's remote, add this driver to that room.
+   It adds the "ESPHome Navigator" driver to the same room and connects it. If
+   you add that driver by hand, bind its `ESPHome Device` connection to this
+   driver's [`Companion Drivers`](#companion-drivers-provider) connection. The
+   ESPHome Navigator's documentation covers the panel's firmware.
 
 ## Driver Setup
 
@@ -497,9 +498,10 @@ the current version.
 
 Adds a companion driver for every entity, and every device selected in
 [`Select Bluetooth Devices`](#select-bluetooth-devices), that doesn't have one,
-as the driver does by itself for a new one, and connects it. A companion driver
-bound to nothing that has the name a new one would get is connected again
-instead. Run it to bring back a companion driver you deleted.
+as the driver does by itself for a new one, and connects it. A touch panel gets
+the ESPHome Navigator driver the same way. A companion driver bound to nothing
+that has the name a new one would get is connected again instead. Run it to
+bring back a companion driver you deleted.
 
 #### Reconnect
 
@@ -1224,6 +1226,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   action that installs it.
 - Added the IP address to the screen an ESPHome Navigator panel shows while it
   connects to Control4, and the steps to set up its Wi-Fi when it has none.
+- Added automatic setup of the ESPHome Navigator driver, so the ESPHome driver
+  adds it to its own room and connects it when a touch panel first connects. Run
+  Auto Setup to add it for a panel already in the project.
 
 ## v20261229 - 2026-12-29
 

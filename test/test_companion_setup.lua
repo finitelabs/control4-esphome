@@ -69,6 +69,7 @@ local function project(devices)
     "esphome_govee.c4z",
     "esphome_serenescent.c4z",
     "esphome_switchbot.c4z",
+    "esphome_navigator.c4z",
   })
 end
 
@@ -305,12 +306,12 @@ ESPHomeClient.listEntities = function(self)
   return deferred.new():resolve(copy)
 end
 
---- Runs every add and timer under way to its end.
+--- Runs every add and timer under way to its end, and a few rounds more for what a timer starts.
 local function settle()
-  for _ = 1, 30 do
+  for round = 1, 30 do
     ShimAnswerAdds()
     ShimFireTimers()
-    if ShimPendingAdds() == 0 and not companions.running then
+    if round > 3 and ShimPendingAdds() == 0 and not companions.running then
       break
     end
   end
@@ -513,6 +514,74 @@ for i, kind in ipairs({ "bthome", "govee", "serenescent", "switchbot" }) do
   toggle()
   T.eq("selected again, it has the same one", lockOf(mac), companion)
 end
+
+T.section("A Navigator panel gets the ESPHome Navigator, on Companion Drivers")
+local persist = require("lib.persist")
+local values = require("lib.values")
+local NAVIGATOR = "esphome_navigator.c4z"
+local COMPANION_DRIVERS = 5001
+--- What the device imports next, which it tells after its entities.
+local imports = {}
+ESPHomeClient.subscribeImports = function(_, callback)
+  SetTimer("DeviceImports", 100, function()
+    for _, import in ipairs(imports) do
+      callback(import[1], import[2], false)
+    end
+  end)
+end
+local function navigators()
+  local n = 0
+  for _ in pairs(C4:GetDevicesByC4iName(NAVIGATOR) or {}) do
+    n = n + 1
+  end
+  return n
+end
+local function navigator()
+  return next(C4:GetBoundConsumerDevices(ME, COMPANION_DRIVERS) or {})
+end
+--- A driver just added to the project, whose device lists nothing that takes a companion.
+local function newItem()
+  project()
+  ShimResetDynamicBindings()
+  bindings:reset()
+  companions:reset()
+  values:reset()
+  persist:delete("CompanionsSetUp")
+  persist:delete("NavigatorSetup")
+  listed = {}
+end
+newItem()
+imports = { { "media_player.room", "volume_level" } }
+start()
+T.eq("another device that imports states gets none", navigators(), 0)
+
+newItem()
+imports = { { "navigator.hallway", "page" }, { "navigator.hallway", "cue" } }
+start()
+T.truthy("a panel has one, whatever its panel name", navigator())
+T.eq("one was added", navigators(), 1)
+T.eq("in this driver's room", tonumber(C4:GetDevices({ DeviceIds = tostring(navigator()) })[navigator()].roomId), PORCH)
+start()
+T.eq("a restart adds no other", navigators(), 1)
+C4:Unbind(navigator(), COMPANION_DRIVERS)
+start()
+T.eq("one the integrator disconnects stays so", navigator(), nil)
+EC.Auto_Setup({})
+settle()
+T.truthy("Auto Setup connects it again", navigator())
+T.eq("the same one", navigators(), 1)
+
+newItem()
+persist:set("CompanionsSetUp", {})
+values:update("MAC Address", "AA:BB:CC:DD:EE:FF", "STRING")
+start()
+T.eq("a panel an updated item already had gets none by itself", navigators(), 0)
+start()
+T.eq("nor at the next start", navigators(), 0)
+EC.Auto_Setup({})
+settle()
+T.eq("but Auto Setup adds it", navigators(), 1)
+imports = {}
 
 T.section("Auto Setup before the device has listed its entities says so")
 dofile(DRIVER)

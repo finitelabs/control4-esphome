@@ -36,10 +36,9 @@ ota:
 
 ## In Composer
 
-1. Add the panel with the ESPHome driver, as any ESPHome device.
-1. Add the ESPHome Navigator driver to the room the panel controls, and bind
-   its `ESPHome Device` connection to the `Companion Drivers` connection of the
-   panel's ESPHome driver.
+Add the panel with the ESPHome driver, as any ESPHome device, in the room the
+panel controls. It adds the ESPHome Navigator driver to the same room and
+connects it.
 
 The Waveshare panel's two side buttons show up on its ESPHome driver as the
 `Top Button` and `Bottom Button` events, each with a `press` and a
