@@ -1,0 +1,9 @@
+substitutions:
+  panel_slug: waveshare-touch-lcd-4b
+  device_name: waveshare-panel
+  device_title: Waveshare Panel
+  navigator_source: ../../components
+
+packages:
+  panel: !include ../waveshare-touch-lcd-4b.yaml
+  installer: !include common.yaml

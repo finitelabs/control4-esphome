@@ -1,0 +1,51 @@
+# Adds a unique name, Wi-Fi setup after the install and updates from the install page to a panel's file. Everyone gets
+# the same firmware, so it must not contain a network or a secret.
+
+substitutions:
+  firmware_version: dev
+  # The install page's address, which the panels also check for updates.
+  installer_url: https://example.invalid
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${device_title}
+  name_add_mac_suffix: true
+  project:
+    name: finitelabs.${panel_slug}
+    version: ${firmware_version}
+
+logger:
+
+# The panel does not restart while it waits to be added in Composer. Automatic Encryption in the ESPHome driver sets the
+# encryption key.
+api:
+  reboot_timeout: 0s
+  encryption:
+
+wifi:
+  ap:
+
+captive_portal:
+
+# The hotspot also accepts new firmware, so it requires the password shown on the panel.
+control4_navigator:
+  protect_hotspot: true
+
+# Lets the install page set up the Wi-Fi over USB.
+improv_serial:
+
+# ESPHome only restores the last firmware after a failed update when safe mode is enabled.
+safe_mode:
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${installer_url}/${panel_slug}/manifest.json
+
+time:
+  - id: !extend controller_time
+    timezone: !remove

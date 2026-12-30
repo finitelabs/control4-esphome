@@ -18,6 +18,10 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
+#ifdef USE_WIFI
+#include "esphome/components/wifi/wifi_component.h"
+#endif
+
 #ifdef USE_ESP32
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -965,6 +969,7 @@ void Navigator::build_ui_() {
   this->offline_label_ =
       this->label_(this->offline_, this->medium_(), this->palette_->text_soft, "Connecting to Control4");
   lv_obj_set_style_text_align(this->offline_label_, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_width(this->offline_label_, lv_pct(90));
   lv_obj_center(this->offline_label_);
 }
 
@@ -1082,6 +1087,55 @@ void Navigator::rebuild_ui_() {
   this->show_saver_(saving);
 }
 
+void Navigator::protect_hotspot() {
+#if defined(USE_WIFI) && defined(USE_WIFI_AP)
+  // Without l, o, 0 and 1, which are easily misread. 32 of them, so each random byte picks evenly.
+  static const char LETTERS[] = "abcdefghijkmnpqrstuvwxyz23456789";
+  uint8_t random[10];
+  if (!random_bytes(random, sizeof(random)))
+    return;
+  std::string password;
+  for (const uint8_t byte : random)
+    password += LETTERS[byte % 32];
+  wifi::WiFiAP hotspot = wifi::global_wifi_component->get_ap();
+  hotspot.set_password(password);
+  wifi::global_wifi_component->set_ap(hotspot);
+  this->hotspot_protected_ = true;
+#endif
+}
+
+std::string Navigator::offline_text_() const {
+#ifdef USE_WIFI
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi->is_connected()) {
+    for (const auto &address : wifi->get_ip_addresses()) {
+      char ip[network::IP_ADDRESS_BUFFER_SIZE];
+      if (address.is_set())
+        return std::string("Connecting to Control4\n") + address.str_to(ip);
+    }
+    return "Connecting to Control4";
+  }
+#ifdef USE_WIFI_AP
+  if (wifi->is_ap_active()) {
+    const wifi::WiFiAP hotspot = wifi->get_ap();
+    const StringRef name = hotspot.get_ssid();
+    std::string text = wifi->has_sta() ? "No Wi-Fi connection.\nTo change the Wi-Fi, connect a phone to\n"
+                                       : "Finish the setup in the browser,\nor connect a phone to this Wi-Fi network\n";
+    text.append(name.c_str(), name.size());
+    // A password set in the YAML is not shown, because it stays valid after this outage.
+    if (this->hotspot_protected_) {
+      const StringRef password = hotspot.get_password();
+      text.append("\nPassword: ").append(password.c_str(), password.size());
+    }
+    return text;
+  }
+#endif
+  return "Connecting to Wi-Fi";
+#else
+  return "Connecting to Control4";
+#endif
+}
+
 void Navigator::dump_config() {
   ESP_LOGCONFIG(TAG, "Control4 Navigator:");
   ESP_LOGCONFIG(TAG, "  Entity: %s", this->entity_.c_str());
@@ -1109,20 +1163,20 @@ void Navigator::loop() {
     this->was_connected_ = connected;
     this->connection_changed_at_ = now;
   }
-  const char *cover = nullptr;
+  std::string cover;
   if (!connected && now - this->connection_changed_at_ > OFFLINE_AFTER) {
-    cover = "Connecting to Control4";
+    cover = this->offline_text_();
   } else if (connected && !this->has_page_ && now - this->connection_changed_at_ > NAVIGATOR_WAIT) {
     cover = "Add the ESPHome Navigator driver\nto this room.";
   }
-  if (cover != nullptr) {
+  if (!cover.empty()) {
     if (this->has_page_) {
       // Whatever was shown is stale now, and the controller sends it again when it is back.
       this->has_page_ = false;
       this->render_();
     }
-    if (strcmp(lv_label_get_text(this->offline_label_), cover) != 0)
-      lv_label_set_text(this->offline_label_, cover);
+    if (cover != lv_label_get_text(this->offline_label_))
+      lv_label_set_text(this->offline_label_, cover.c_str());
     set_hidden(this->offline_, false);
   } else if (connected && covered && this->has_page_) {
     this->render_();

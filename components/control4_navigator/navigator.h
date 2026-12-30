@@ -264,6 +264,8 @@ class Navigator : public Component, public api::CustomAPIDevice {
   void loop() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
+  /// Set a random password for the fallback hotspot. Called before Wi-Fi is set up.
+  void protect_hotspot();
 
   /// Touch a control by name, as a finger would: `back`, `home`, `now`, `power`, `play`, `key:up`, `row:<id>`,
   /// `more:<id>`, `minus:<id>`, `plus:<id>`, `strip:<id>`, or `saver` to wake the panel.
@@ -576,6 +578,9 @@ class Navigator : public Component, public api::CustomAPIDevice {
 
   /// Over every view while there is no page: the connection being waited for, or the driver that sends pages.
   lv_obj_t *offline_{nullptr}, *offline_label_{nullptr};
+  /// What the cover says while the controller isn't connected.
+  std::string offline_text_() const;
+  bool hotspot_protected_{false};
 
   /// The screen saver, over every view, and the words it last drew.
   lv_obj_t *saver_{nullptr}, *saver_clock_{nullptr}, *saver_ampm_{nullptr}, *saver_date_{nullptr};

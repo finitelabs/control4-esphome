@@ -1,0 +1,3 @@
+# ESPHome's build folder
+/.esphome/
+__pycache__/

@@ -28,6 +28,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Added firmware updates to the ESPHome driver for devices that offer them, with
   a Firmware Update property that shows a new version and an Update Firmware
   action that installs it.
+- Added the IP address to the screen an ESPHome Navigator panel shows while it
+  connects to Control4, and the steps to set up its Wi-Fi when it has none.
 
 ## v20261229 - 2026-12-29
 
