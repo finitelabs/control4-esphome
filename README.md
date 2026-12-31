@@ -300,11 +300,11 @@ of `Yes` for better performance and compatibility.
 ##### Contact When Active \[ **_Closed_** | Opened \]
 
 Shown only on items added before this setting existed. Sets what door, window,
-opening, garage door, motion, occupancy, presence and moving sensors' contacts
-read while open or detected: `Closed`, as these items always have, or `Opened`.
-Items added since read `Opened`. Changing it updates each contact's state at
-once without firing its Opened or Closed programming; change any programming
-written for the other reading to match.
+opening, garage door, garage obstruction, motion, occupancy, presence and moving
+sensors' contacts read while open, blocked or detected: `Closed`, as these items
+always have, or `Opened`. Items added since read `Opened`. Changing it updates
+each contact's state at once without firing its Opened or Closed programming;
+change any programming written for the other reading to match.
 
 #### Bluetooth Proxy Settings
 
@@ -608,9 +608,11 @@ offline, or a date or time in another format, goes back to the device's value.
 
 A binary sensor's contact reads Opened while the sensor is on if its device
 class is door, window, opening, garage door, motion, occupancy, presence or
-moving, and Closed while it is off. Any other binary sensor reads Closed while
-it is on. On items added before this reading, these classes read Closed while on
-unless [Contact When Active](#contact-when-active--closed--opened-) is `Opened`.
+moving, and Closed while it is off. A garage door's obstruction sensor, which
+has the class problem and Obstruction in its name, does the same. Any other
+binary sensor reads Closed while it is on. On items added before this reading,
+all of these read Closed while on unless
+[Contact When Active](#contact-when-active--closed--opened-) is `Opened`.
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -1191,6 +1193,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Changed
+
+- Changed ESPHome door, window, motion, occupancy, presence and garage
+  obstruction sensors, SwitchBot motion sensors and the Bluetooth Coordinator's
+  Present and Occupied to read Opened while open, detected, blocked, present or
+  occupied on items added from this release. Items added before keep their
+  reading, with a Contact When Active setting to switch.
+
 ## v20261229 - 2026-12-29
 
 ### Fixed
@@ -1295,14 +1307,6 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   address, signal and last-seen time.
 - Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
   after it was turned on again during it.
-
-### Changed
-
-- Changed ESPHome door, window, motion, occupancy and presence sensors,
-  SwitchBot motion sensors and the Bluetooth Coordinator's Present and Occupied
-  to read Opened while open, detected, present or occupied on items added from
-  this release. Items added before keep their reading, with a Contact When
-  Active setting to switch.
 
 ## v20261212 - 2026-12-12
 

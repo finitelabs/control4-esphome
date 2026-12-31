@@ -7,9 +7,9 @@ local ContactReading = require("esphome.contact_reading")
 
 local told = StateTell:new("BinarySensorStates")
 
---- Each sensor's device class by ref, as discovered this load.
---- @type table<string, string|nil>
-local classes = {}
+--- Whether each sensor's contact follows the item's reading, by ref, as discovered this load.
+--- @type table<string, boolean|nil>
+local followsReading = {}
 
 --- Device classes whose "on" is open or detected, which the contact reads as the item's reading.
 local OPEN_WHEN_ON = {
@@ -23,12 +23,23 @@ local OPEN_WHEN_ON = {
   moving = true,
 }
 
+--- Whether a sensor's contact follows the item's reading. A garage door's obstruction sensor has the
+--- catch-all class "problem", so it is known by its name too.
+--- @param entity table<string, any> The entity data received from the ESPHome client.
+--- @return boolean
+local function isOpenWhenOn(entity)
+  if entity.device_class == "problem" then
+    return (entity.name or ""):lower():find("obstruction", 1, true) ~= nil
+  end
+  return OPEN_WHEN_ON[entity.device_class] == true
+end
+
 --- The state a binary sensor's contact reads for `on`.
 --- @param entity table<string, any> The entity data received from the ESPHome client.
 --- @param on boolean Whether the sensor is on.
 --- @return string state "OPENED" or "CLOSED".
 local function contactState(entity, on)
-  if OPEN_WHEN_ON[entity.device_class] then
+  if isOpenWhenOn(entity) then
     return ContactReading.state(on)
   end
   return on and "CLOSED" or "OPENED"
@@ -49,9 +60,9 @@ end
 --- discovered this load has its kept state forgotten, so its next reading goes out silently.
 function BinarySensorEntity.retellContacts()
   for ref in pairs(told:states()) do
-    if classes[ref] == nil then
+    if followsReading[ref] == nil then
       told:forget(ref)
-    elseif OPEN_WHEN_ON[classes[ref]] then
+    elseif followsReading[ref] then
       local binding = bindings:getDynamicBinding(BinarySensorEntity.TYPE, "binary_sensor_" .. ref)
       told:flip(ref, binding and binding.bindingId)
     end
@@ -72,7 +83,7 @@ end
 --- @return void
 function BinarySensorEntity:discovered(entity)
   log:trace("BinarySensorEntity:discovered(%s)", entity)
-  classes[entity.ref] = entity.device_class or ""
+  followsReading[entity.ref] = isOpenWhenOn(entity)
   local binding = assert(
     bindings:getOrAddDynamicBinding(
       self.TYPE,

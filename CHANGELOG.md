@@ -18,6 +18,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Changed
+
+- Changed ESPHome door, window, motion, occupancy, presence and garage
+  obstruction sensors, SwitchBot motion sensors and the Bluetooth Coordinator's
+  Present and Occupied to read Opened while open, detected, blocked, present or
+  occupied on items added from this release. Items added before keep their
+  reading, with a Contact When Active setting to switch.
+
 ## v20261229 - 2026-12-29
 
 ### Fixed
@@ -122,14 +132,6 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   address, signal and last-seen time.
 - Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
   after it was turned on again during it.
-
-### Changed
-
-- Changed ESPHome door, window, motion, occupancy and presence sensors,
-  SwitchBot motion sensors and the Bluetooth Coordinator's Present and Occupied
-  to read Opened while open, detected, present or occupied on items added from
-  this release. Items added before keep their reading, with a Contact When
-  Active setting to switch.
 
 ## v20261212 - 2026-12-12
 
