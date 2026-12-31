@@ -22,11 +22,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- Changed ESPHome door, window, motion, occupancy, presence and garage
-  obstruction sensors, SwitchBot motion sensors and the Bluetooth Coordinator's
-  Present and Occupied to read Opened while open, detected, blocked, present or
-  occupied on items added from this release. Items added before keep their
-  reading, with a Contact When Active setting to switch.
+- Changed the contacts of ESPHome binary sensors, SwitchBot motion sensors and
+  the Bluetooth Coordinator's Present and Occupied to read Opened while the
+  sensor is on, motion is seen, the device is home or the room is occupied, on
+  items added from this release. Items added before keep their reading, with a
+  Contact When Active setting to switch.
 
 ## v20261229 - 2026-12-29
 

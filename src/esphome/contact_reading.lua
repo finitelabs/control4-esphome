@@ -1,4 +1,4 @@
---- What a contact reads while its sensor is active: open, motion seen, present or occupied. An item
+--- What a contact reads while its sensor is active: on, motion seen, present or occupied. An item
 --- added from this build reads Opened, with the Contact When Active property hidden. An item added
 --- before keeps reading Closed, as it always has, until that property is set to Opened.
 

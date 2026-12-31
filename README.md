@@ -299,12 +299,11 @@ of `Yes` for better performance and compatibility.
 
 ##### Contact When Active \[ **_Closed_** | Opened \]
 
-Shown only on items added before this setting existed. Sets what door, window,
-opening, garage door, garage obstruction, motion, occupancy, presence and moving
-sensors' contacts read while open, blocked or detected: `Closed`, as these items
-always have, or `Opened`. Items added since read `Opened`. Changing it updates
-each contact's state at once without firing its Opened or Closed programming;
-change any programming written for the other reading to match.
+Shown only on items added before this setting existed. Sets what every binary
+sensor's contact reads while the sensor is on: `Closed`, as these items always
+have, or `Opened`. Items added since read `Opened`. Changing it updates each
+contact's state at once without firing its Opened or Closed programming; change
+any programming written for the other reading to match.
 
 #### Bluetooth Proxy Settings
 
@@ -606,13 +605,12 @@ offline, or a date or time in another format, goes back to the device's value.
 | Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
 | Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
 
-A binary sensor's contact reads Opened while the sensor is on if its device
-class is door, window, opening, garage door, motion, occupancy, presence or
-moving, and Closed while it is off. A garage door's obstruction sensor, which
-has the class problem and Obstruction in its name, does the same. Any other
-binary sensor reads Closed while it is on. On items added before this reading,
-all of these read Closed while on unless
-[Contact When Active](#contact-when-active--closed--opened-) is `Opened`.
+A binary sensor's contact reads Opened while the sensor is on (open, motion
+seen, smoke or water found) and Closed while it is off. On items added before
+this reading, it reads the other way unless
+[Contact When Active](#contact-when-active--closed--opened-) is `Opened`. For a
+sensor that has to read the other way, such as a doorbell button, invert it in
+the device's ESPHome configuration.
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -1197,11 +1195,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- Changed ESPHome door, window, motion, occupancy, presence and garage
-  obstruction sensors, SwitchBot motion sensors and the Bluetooth Coordinator's
-  Present and Occupied to read Opened while open, detected, blocked, present or
-  occupied on items added from this release. Items added before keep their
-  reading, with a Contact When Active setting to switch.
+- Changed the contacts of ESPHome binary sensors, SwitchBot motion sensors and
+  the Bluetooth Coordinator's Present and Occupied to read Opened while the
+  sensor is on, motion is seen, the device is home or the room is occupied, on
+  items added from this release. Items added before keep their reading, with a
+  Contact When Active setting to switch.
 
 ## v20261229 - 2026-12-29
 

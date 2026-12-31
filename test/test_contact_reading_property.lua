@@ -103,7 +103,7 @@ H.test("setting an ESPHome item to Opened tells its contacts silently", function
   setReading("Opened")
   T.eq("the open door is told Opened, silently", H.count("STATE_OPENED", contact), 1)
   T.eq("not as a change", H.count("OPENED", contact), 0)
-  T.eq("a sensor not discovered has its kept state forgotten", persist:get("BinarySensorStates")["802"], nil)
+  T.eq("a sensor not discovered this load turns with it", persist:get("BinarySensorStates")["802"], "CLOSED")
   H.clearSent()
   sensor:updated(DOOR, { state = true })
   T.eq("the door still open tells nothing", H.count("STATE_OPENED", contact) + H.count("OPENED", contact), 0)
@@ -118,22 +118,22 @@ H.test("setting an ESPHome item to Opened tells its contacts silently", function
   T.eq("set back to Closed, the shut door is told Opened, silently", H.count("STATE_OPENED", contact), 1)
 end)
 
-H.test("setting an ESPHome item to Opened turns a garage obstruction sensor, and no other problem sensor", function()
+H.test("setting an ESPHome item to Opened turns every sensor, whatever its device class", function()
   bootUpdated()
   local sensor = BinarySensorEntity:new({})
   local contacts = {}
-  for ref, name in pairs({ ["803"] = "Obstruction", ["804"] = "Battery Problem" }) do
-    local entity = { key = tonumber(ref), ref = ref, name = name, device_class = "problem" }
+  for ref, class in pairs({ ["803"] = "smoke", ["804"] = "problem", ["805"] = "" }) do
+    local entity = { key = tonumber(ref), ref = ref, name = "Sensor " .. ref, device_class = class }
     sensor:discovered(entity)
     sensor:updated(entity, { state = true })
     contacts[ref] = bindings:getDynamicBinding(BinarySensorEntity.TYPE, "binary_sensor_" .. ref).bindingId
   end
   H.clearSent()
   setReading("Opened")
-  T.eq("the blocked beam is told Opened, silently", H.count("STATE_OPENED", contacts["803"]), 1)
-  T.eq("not as a change", H.count("OPENED", contacts["803"]), 0)
-  T.eq("the other sensor is told nothing", H.count("STATE_OPENED", contacts["804"]), 0)
-  T.eq("and keeps its state", persist:get("BinarySensorStates")["804"], "CLOSED")
+  for ref, contact in pairs(contacts) do
+    T.eq(ref .. " is told Opened, silently", H.count("STATE_OPENED", contact), 1)
+    T.eq(ref .. " not as a change", H.count("OPENED", contact), 0)
+  end
 end)
 
 ESPHomeClient.connect = realConnect

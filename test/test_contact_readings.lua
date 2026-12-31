@@ -1,8 +1,7 @@
 --- Tests what an ESPHome binary sensor's contact reads. On an item added from this build, or one
---- whose Contact When Active is Opened, a door, window, opening, garage door, motion, occupancy,
---- presence, moving or garage obstruction sensor reads Opened while on; on an item added before, Closed, as it always
---- has. Any other class reads Closed while on. Also tests how an item is marked as added, and when
---- a change of the reading is told.
+--- whose Contact When Active is Opened, every sensor reads Opened while on, whatever its device
+--- class; on an item added before, Closed, as it always has. Also tests how an item is marked as
+--- added, and when a change of the reading is told.
 ---
 --- Run from the driver root:
 ---   make test
@@ -54,36 +53,18 @@ for _, item in ipairs({
   { "added before", false, "Closed", false },
   { "added before, set to Opened", false, "Opened", true },
 }) do
-  T.section("a binary sensor's contact reads by its device class: " .. item[1])
-  for _, case in ipairs({
-    { "door", true },
-    { "window", true },
-    { "opening", true },
-    { "garage_door", true },
-    { "motion", true },
-    { "occupancy", true },
-    { "presence", true },
-    { "moving", true },
-    { "problem", true, "Obstruction" },
-    { "problem", true, "Garage obstruction" },
-    { "problem", false, "Battery Problem" },
-    { "problem", false },
-    { "smoke", false, "Obstruction" },
-    { "smoke", false },
-    { "", false },
-  }) do
-    local class = case[1]
-    local onOpens = case[2] and item[4]
-    local on, off = onOpens and "OPENED" or "CLOSED", onOpens and "CLOSED" or "OPENED"
+  T.section("every binary sensor's contact reads the same way: " .. item[1])
+  for _, class in ipairs({ "door", "motion", "problem", "smoke", "moisture", "carbon_monoxide", "safety", "" }) do
+    local on, off = item[4] and "OPENED" or "CLOSED", item[4] and "CLOSED" or "OPENED"
     start(item[2], item[3])
     persist:delete("BinarySensorStates")
     local BinarySensorEntity = load("esphome.entities.binary_sensor")
     local sensor = BinarySensorEntity:new({})
-    local entity = { key = 801, ref = "801", name = case[3] or "Sensor", device_class = class }
+    local entity = { key = 801, ref = "801", name = "Sensor", device_class = class }
     sensor:discovered(entity)
     local contact = bindings:getDynamicBinding(BinarySensorEntity.TYPE, "binary_sensor_801").bindingId
     sentTo(contact)
-    local label = (class == "" and "no class" or class) .. (case[3] and " named " .. case[3] or "")
+    local label = class == "" and "no class" or class
     sensor:updated(entity, { state = true })
     T.eq(label .. ": on reads " .. on, sentTo(contact), { "STATE_" .. on })
     OBC[contact](contact, "CONTACT_SENSOR", true)

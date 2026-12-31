@@ -172,7 +172,7 @@
           <item>Closed</item>
           <item>Opened</item>
         </items>
-        <description>What door, window, motion, occupancy, presence and garage obstruction contacts read while open, detected or blocked.</description>
+        <description>What each binary sensor's contact reads while the sensor is on.</description>
       </property>
       <property>
         <name>Bluetooth Proxy Settings</name>
