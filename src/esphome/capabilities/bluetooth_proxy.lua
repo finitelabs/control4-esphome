@@ -155,9 +155,6 @@ local SELECTED_BLUETOOTH_DEVICES_PERSIST_KEY = "SelectedBluetoothDevices"
 --- Home Assistant/bleak also defaults to PUBLIC for unknown devices.
 local DEFAULT_ADDRESS_TYPE = BLEAddress.Type.PUBLIC
 
---- The reason a bound device is told when the ESPHome connection closes.
-local DEVICE_GONE = "ESPHome device disconnected"
-
 --- @class AddedDevice
 --- @field name string|nil Device name from advertisement
 --- @field addressType BLEAddressType Address type, defaults to PUBLIC (0) if not set
@@ -217,6 +214,8 @@ function BluetoothProxyCapability:new(client)
   return instance
 end
 
+--- Show or hide the Bluetooth proxy properties, those of the mode in use when shown.
+--- @param show number constants.SHOW_PROPERTY or constants.HIDE_PROPERTY.
 function BluetoothProxyCapability:setPropertiesAttribs(show)
   C4:SetPropertyAttribs(self.LABEL_PROPERTY_NAME, show)
   C4:SetPropertyAttribs(self.STATUS_PROPERTY_NAME, show)
@@ -604,11 +603,7 @@ function BluetoothProxyCapability:_updateStatusProperty()
   -- Build MAC filter text if coordinator is connected
   if self._coordinatorConnected then
     if self._advertisementFilter then
-      local count = 0
-      for _ in pairs(self._advertisementFilter) do
-        count = count + 1
-      end
-      table.insert(parts, string.format("MAC Filter: %d device(s)", count))
+      table.insert(parts, string.format("MAC Filter: %d device(s)", TableLength(self._advertisementFilter)))
     else
       table.insert(parts, "MAC Filter: none")
     end
@@ -867,7 +862,7 @@ function BluetoothProxyCapability:handleCommand(mac, idBinding, strCommand, tPar
     if self._client:isConnected() then
       self:onBindingChanged(idBinding, true)
     else
-      SendToProxy(idBinding, "DISCONNECTED", { mac = mac, reason = DEVICE_GONE }, "NOTIFY")
+      SendToProxy(idBinding, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
     end
     return
   end
@@ -1042,16 +1037,26 @@ function BluetoothProxyCapability:setDevices(selectedDevices)
   end
 
   -- Add new devices (create bindings, defer connection)
-  local addedCount = 0
-  for mac, deviceInfo in pairs(newMacs) do
+  local added = {}
+  for mac in pairs(newMacs) do
     if not self._addedDevices[mac] then
-      log:debug("Adding device: %s (%s)", mac, deviceInfo.deviceType or "unknown")
-      self:addDevice(deviceInfo)
-      addedCount = addedCount + 1
+      added[#added + 1] = mac
     end
   end
+  -- By name, then MAC, as Composer lists connections in the order they were made.
+  table.sort(added, function(a, b)
+    local nameA, nameB = newMacs[a].name or "", newMacs[b].name or ""
+    if nameA ~= nameB then
+      return nameA < nameB
+    end
+    return a < b
+  end)
+  for _, mac in ipairs(added) do
+    log:debug("Adding device: %s (%s)", mac, newMacs[mac].deviceType or "unknown")
+    self:addDevice(newMacs[mac])
+  end
 
-  log:info("setDevices complete: added %d new devices, total now %d", addedCount, TableLength(self._addedDevices))
+  log:info("setDevices complete: added %d new devices, total now %d", #added, TableLength(self._addedDevices))
 
   -- Update status to reflect any oversubscription changes
   self:_updateStatusProperty()
@@ -1122,10 +1127,11 @@ function BluetoothProxyCapability:removeDevice(mac)
     return
   end
 
-  -- Delete dynamic binding
+  -- Retired, not deleted, so its id, and with it its companion, isn't another device's next, and it gets both back when
+  -- it is added again
   if device.bindingId then
     local bindingKey = "bt_" .. mac:gsub(":", "")
-    bindings:deleteBinding(self.TYPE, bindingKey)
+    bindings:retireBinding(self.TYPE, bindingKey)
   end
 
   -- Disconnect if connected (active devices only)
@@ -1501,7 +1507,7 @@ function BluetoothProxyCapability:disconnected(_suspend)
   for mac, device in pairs(self._addedDevices) do
     device.services = nil
     if device.bindingId then
-      SendToProxy(device.bindingId, "DISCONNECTED", { mac = mac, reason = DEVICE_GONE }, "NOTIFY")
+      SendToProxy(device.bindingId, "DISCONNECTED", { mac = mac, reason = constants.BLUETOOTH_UPSTREAM_LOST }, "NOTIFY")
     end
   end
   if self._coordinatorConnected and self._coordinatorBindingId then

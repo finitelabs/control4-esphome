@@ -113,10 +113,15 @@ Compatible third-party ESPHome components:
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for initial setup. Once the main
-driver is configured and connected to your ESPHome device, bind the ESPHome
-Climate driver to the climate or water heater entity exposed by the main driver.
+driver is connected to your ESPHome device, it adds and binds one of these
+drivers for each climate and water heater entity, so you usually don't add this
+driver yourself. A thermostat shows in every room's Navigators, and is the
+thermostat of every room that has none, until you run its
+[Show Only in This Room](#show-only-in-this-room) action.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Climate driver to your project.
 1. Bind the `ESPHome Climate` connection to the climate or water heater entity
@@ -145,7 +150,7 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current connection status.
+Displays the current status of the driver.
 
 #### Driver Version (read-only)
 
@@ -195,7 +200,7 @@ Leave as `None` if your ESPHome device automatically reverts to its internal
 sensor when remote temperature updates stop (most devices have a configurable
 timeout for this).
 
-#### Remote Temperature Timeout
+#### Remote Temperature Timeout \[ Disabled | 5 Minutes | 10 Minutes | **_30 Minutes_** | 1 Hour | 1.5 Hours | 2 Hours \]
 
 > Only visible once a **Remote Temperature Service** is selected.
 
@@ -206,8 +211,8 @@ when the temperature holds steady, so pick a time longer than how often the
 device reports. Many other sensors report only when the temperature changes, so
 pick a longer time for one that can sit still, or **Disabled** to never time
 out. With **Disabled**, a sensor that goes silent keeps its last reading in use
-until you unbind it or turn off **Use Remote Temperature Sensor**. Default is 30
-minutes.
+until you unbind it or turn off **Use Remote Temperature Sensor**. Default is
+`30 Minutes`.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -234,6 +239,15 @@ The Diagnostics Snapshot action prints a report in the Lua output, and sends it
 only while Cloud Monitoring is Enabled.
 
 <!-- #endif -->
+
+## Driver Actions
+
+### Show Only in This Room
+
+Shows this thermostat in the Navigators of the room it is in, and hides it in
+every other room. It also makes it the thermostat of that room alone, and of
+that room only when the room has none. Run it once the ESPHome driver has added
+it, and again after moving it to another room. The Lua output says what it did.
 
 ## Programming Variables
 
@@ -420,9 +434,10 @@ api:
 Service requirements:
 
 - **Remote temperature service** (required): Must accept a `float` parameter
-  named `temperature` (in Celsius). The driver calls this each time a new
-  reading arrives from the bound Control4 sensor, and again every minute while
-  the sensor is in use, since most devices drop a remote reading that is not
+  named `temperature` (in Celsius). The driver calls this when the bound
+  Control4 sensor's reading moves by 0.25 °C or more, or by less once the
+  reading in use is five minutes old. It calls it again every minute while the
+  sensor is in use, since most devices drop a remote reading that is not
   refreshed. If the sensor sends no new reading within the **Remote Temperature
   Timeout**, the driver stops, calls the **Internal Temperature Service** (if
   configured) and shows the device's own reading until the sensor reports again.
@@ -436,12 +451,13 @@ Service requirements:
 > property dropdowns so you can select the correct ones.
 
 Once the **Remote Temperature Service** is selected and a Control4 temperature
-sensor is bound to the **Remote Temperature Sensor** connection, toggle **Use
-Remote Temperature Sensor** in the thermostat UI (Navigator or the C4 app) to
+sensor is bound to the **Remote Temperature Sensor** connection, turn on **Use
+Remote Temperature Sensor** on the thermostat's **Settings** tab in Composer to
 begin forwarding readings. While it is on, the thermostat shows the bound
-sensor's reading. Disabling the toggle calls the **Internal Temperature
-Service** (if configured) so the device reverts to its built-in sensor, and the
-thermostat shows the device's own reading again.
+sensor's reading. Turning it off calls the **Internal Temperature Service** (if
+configured) so the device reverts to its built-in sensor, and the thermostat
+shows the device's own reading again. On a thermostat with no **Remote
+Temperature Service** selected, the setting turns itself back off.
 
 # <span style="color:#17BCF2">Water Heater Support</span>
 

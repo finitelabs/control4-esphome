@@ -18,7 +18,20 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
-## Unreleased
+## v20261229 - 2026-12-29
+
+### Fixed
+
+- Fixed updating a device to ESPHome 2026.12 adding a second set of its
+  connections, events and companion drivers, and leaving the ones already in use
+  no longer working.
+- Fixed systems that already have a second set. The next time the device
+  connects, its wiring moves back to the original connections, which work again,
+  and the extras are removed or renamed to end in DELETE.
+- Fixed an ESPHome Navigator page that stopped following a thermostat after the
+  thermostat's driver updated, until the panel changed page.
+
+## v20261226 - 2026-12-26
 
 ### Added
 
@@ -27,12 +40,88 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   security, in the OS 3 or X4 look.
 - Added ESPHome firmware for the Waveshare ESP32-S3 Touch LCD 4B and the Elecrow
   CrowPanel Advance 7.0" as ESPHome Navigator panels.
+- Added automatic setup of companion drivers, so the ESPHome driver adds, names
+  and connects the light, lock, climate, fan or blind driver for each new entity
+  and the driver for each Bluetooth device you select, once, and doesn't add
+  back one you delete.
+- Added the Auto Setup action to the ESPHome driver, which adds a companion
+  driver for every entity and selected Bluetooth device that has none.
+- Added the Reconnect action to the ESPHome driver, which connects to the device
+  again at once.
+- Added the Show Only in This Room action to the ESPHome Climate driver, which
+  shows the thermostat only in the Navigators of its own room.
+- Added a light connection for each ESPHome switch, so an ESPHome Light can
+  control a light that a switch, plug or relay turns on and off, in scenes and
+  load groups too.
 
 ### Fixed
 
+- Fixed an ESPHome light changing to its Dim-To-Warm color when it is dimmed,
+  after its color was set outside Control4 or the driver restarted.
 - Fixed an ESPHome light showing a color temperature a few Kelvin off from the
   light's after the light was changed outside Control4 or set to a nearby color
   temperature.
+- Fixed an ESPHome event's Last Event variable going blank each time the device
+  reconnects, which also ran any programming on it.
+- Fixed an ESPHome Blind staying shown as moving after it had stopped.
+- Fixed an ESPHome Blind showing the wrong direction, or stopped too soon, after
+  a turn or a stop on the way.
+- Fixed an ESPHome Blind connected to another cover keeping the last one's blind
+  type, stop and level control.
+- Fixed an ESPHome Climate connected to another entity showing the last one's
+  readings until the new one reported its own.
+- Fixed an ESPHome light jumping to the end of its fade when a button is held
+  during it. The light now dims on from where it is and stops where the button
+  is released.
+- Fixed an ESPHome light turning off again on a Toggle press that should turn it
+  on, when it is in a load group that keeps its loads in sync.
+- Fixed keypad buttons linked to an ESPHome light not lighting their LEDs as the
+  light turns on and off.
+- Fixed an ESPHome thermostat's HVAC_STATE variable going blank after a driver
+  update until the state next changed.
+- Fixed an ESPHome thermostat's preset variable going blank after a driver
+  update until the preset next changed.
+- Fixed an ESPHome thermostat updating at every report from a remote sensor that
+  wavers by a tenth of a degree. A change under 0.25 °C from the reading in use
+  now waits until that reading is five minutes old, and a bigger one shows at
+  once.
+- Fixed a new ESPHome driver listing its connections in random order in
+  Composer. They now follow the device's own order.
+- Fixed an ESPHome SwitchBot still showing connected after its ESPHome device
+  went offline.
+- Fixed Bluetooth devices on the ESPHome Bluetooth Coordinator still showing
+  connected after its last proxy was lost.
+- Fixed an ESPHome SwitchBot on the ESPHome Bluetooth Coordinator staying at
+  Waiting for data after its driver was updated, restarted or first connected,
+  until the device sent something new.
+- Fixed an ESPHome Yale lock on the ESPHome Bluetooth Coordinator staying at
+  Disconnected after its driver was updated or restarted, until the lock sent
+  something new.
+- Fixed an ESPHome Yale lock on the ESPHome Bluetooth Coordinator not connecting
+  after its Offline Key or Key Slot was set, its Connection Mode was changed or
+  its driver was reset, until the lock sent something new.
+- Fixed an ESPHome Yale lock in Persistent mode on the ESPHome Bluetooth
+  Coordinator not reconnecting after it was out of range, until the lock sent
+  something new.
+- Fixed an ESPHome Yale lock in Persistent mode waiting for its old connection
+  to drop before it reconnected, after its driver was updated or restarted.
+- Fixed an ESPHome Yale lock that had stopped polling for want of an Offline Key
+  staying stopped after Verify and Fetch Keys fetched one.
+- Fixed turning off Use Remote Temperature Sensor on an ESPHome Climate leaving
+  Control4 showing the remote sensor in use. On a climate with no Remote
+  Temperature Service chosen, the setting now turns itself back off.
+- Fixed an ESPHome Climate on a Control4 schedule applying a preset late, or not
+  at all, when it repeats the preset already in force.
+- Fixed the ESPHome Yale driver removing its Door connection, and disconnecting
+  the contact sensor on it, when the lock leaves its door out of one report.
+- Fixed the ESPHome SwitchBot driver disconnecting the keypad buttons on a Bot
+  when its mode is changed in the SwitchBot app.
+- Fixed a relay connected to an ESPHome SwitchBot showing open before the device
+  has reported its state.
+- Fixed Reset Driver on the ESPHome Yale driver leaving the old lock's name,
+  address, signal and last-seen time.
+- Fixed an ESPHome switch turning off at the end of a relay's timed trigger even
+  after it was turned on again during it.
 
 ### Changed
 

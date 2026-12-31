@@ -43,6 +43,10 @@ esp32:
 logger:
   hardware_uart: UART0
 
+# With power saving on, the panel's replies can stall for seconds at a time.
+wifi:
+  power_save_mode: none
+
 psram:
   mode: octal
   speed: 80MHz

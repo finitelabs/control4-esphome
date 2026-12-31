@@ -71,6 +71,7 @@ Settings.P_BRIGHTNESS_PRESETS = "brightness_presets"
 Settings.P_COLOR_PRESETS = "color_presets"
 Settings.P_COLOR_ON_MODE = "color_on_mode"
 Settings.P_PREVIOUS_COLOR = "previous_color"
+Settings.P_DIM_TO_WARM = "dim_to_warm_color"
 Settings.P_BRIGHTNESS_ON_MODE_PRESET = "brightness_on_mode_preset"
 Settings.P_MAX_ON_LEVEL = "max_on_level"
 Settings.P_MIN_ON_LEVEL = "min_on_level"
@@ -183,6 +184,23 @@ function Settings:setPreviousColor(color)
   persist:set(Settings.P_PREVIOUS_COLOR, { x = color.x, y = color.y, mode = Color.toProxyMode(color.mode) })
 end
 
+--- Keep the Dim-To-Warm color the light was last sent or showed, or false once the light is in another color. It outlasts a
+--- reload and a lost connection, so the next level knows which the light is in.
+--- @param color LightColor|false
+function Settings:setDimToWarm(color)
+  local kept = self:dimToWarm()
+  if color and not (kept and Color.alike(kept, color)) then
+    persist:set(Settings.P_DIM_TO_WARM, { x = color.x, y = color.y, mode = color.mode, kelvin = color.kelvin })
+  elseif not color and kept ~= false then
+    persist:set(Settings.P_DIM_TO_WARM, false)
+  end
+end
+
+--- @return LightColor|false|nil color Nil until the light has been sent a color.
+function Settings:dimToWarm()
+  return persist:get(Settings.P_DIM_TO_WARM)
+end
+
 --- A stored preset's color as a LightColor, or nil without both coordinates.
 --- @param preset LightStoredPreset|nil
 --- @return LightColor|nil
@@ -242,6 +260,7 @@ function Settings:forOn()
     onHi = hi,
     presetLevel = self:presetLevel(),
     colorOnMode = "none",
+    dimToWarm = self:dimToWarm(),
   }
   if not self.profile.onModes then
     return on

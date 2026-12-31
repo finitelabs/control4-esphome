@@ -89,6 +89,7 @@ local GATT_WRITE_COOLDOWN_MS = 250
 --- August Cloud API
 local AUGUST_API = {
   BASE_URL = "https://api-production.august.com",
+  -- Identifies the vendor's app, the same for everyone; not a secret.
   API_KEY = "7cab4bbd-2693-4fc1-b99b-dec0fb20f9d4",
   HEADERS = {
     ["Content-Type"] = "application/json",
@@ -226,6 +227,10 @@ local BASE_RECONNECT_MS = 5000
 --- Once the reconnects run out, the soonest an advertisement starts a fresh round
 local RECONNECT_ROUND_S = 300
 
+--- Time for the link from before a restart to close (ms)
+--- @type integer
+local OLD_LINK_CLOSE_MS = 3000
+
 --- When the last round of reconnects ran out (os.time)
 --- @type number|nil
 local gaveUpAt = nil
@@ -262,6 +267,10 @@ local expectedDisconnect = false
 --- recovery a second time.
 --- @type boolean
 local linkAbandoned = false
+
+--- Whether the link left from before a restart is being closed; a connect waits for that
+--- @type boolean
+local closingOldLink = false
 
 --- Whether a CONNECT is still waiting on its CONNECTED or CONNECTION_FAILED.
 --- @type boolean
@@ -332,6 +341,9 @@ local function resetConnectionState(clearHandles)
   CancelTimer("HandshakeTimeout")
   CancelTimer("Keepalive")
   cancelReconnect()
+  CancelTimer("ReconnectRound")
+  closingOldLink = false
+  CancelTimer("OldLinkClosed")
   CancelTimer("PollCycle")
   CancelTimer("JamCheck")
   CancelTimer("CleanDisconnect")
@@ -577,8 +589,9 @@ local function initiateCommand(command)
   if command == "status" and retrying then
     command = retrying
   end
-  -- The link is being set up until its last subscription is answered
+  -- The link is being set up from the old one closing until its last subscription is answered
   local settingUp = pendingConnect
+    or closingOldLink
     or pendingSubscribe ~= nil
     or (handshakeState ~= HANDSHAKE_STATE.IDLE and handshakeState ~= HANDSHAKE_STATE.COMPLETE)
   if settingUp and command == "status" and (pendingCommand == "lock" or pendingCommand == "unlock") then
@@ -598,6 +611,20 @@ local function initiateCommand(command)
     -- Not connected, need to connect first
     requestConnection()
   end
+end
+
+--- Close the link from before a restart, then connect. The parent keeps it open,
+--- but the lock ignores a new handshake on it and drops it only seconds later.
+local function replaceOldLink()
+  log:trace("replaceOldLink()")
+  linkAbandoned = true
+  doDisconnect()
+  closingOldLink = true
+  pendingCommand = "status"
+  SetTimer("OldLinkClosed", OLD_LINK_CLOSE_MS, function()
+    closingOldLink = false
+    initiateCommand(pendingCommand or "status")
+  end)
 end
 
 --- Queue a status poll after lock/unlock command
@@ -685,6 +712,14 @@ local function onStatusChainComplete()
   end
 end
 
+--- Ask for the lock's next advertisement even if it repeats the last one, which
+--- the coordinator otherwise holds back. Not REFRESH_STATE: a direct proxy
+--- answers that by opening a connection.
+local function requestAdvertisement()
+  log:trace("requestAdvertisement()")
+  SendToProxy(ESPHOME_BINDING, "REFRESH_ADVERTISEMENT", {}, "NOTIFY")
+end
+
 --- Transition to a new connection mode. Cancels all timers, disconnects if connected,
 --- resets toggle tracking, and sets the new mode.
 --- @param newMode string One of CONNECTION_MODE values
@@ -718,6 +753,7 @@ local function setConnectionMode(newMode)
   end
 
   updateStatus("Listening", false)
+  requestAdvertisement()
 end
 
 --- Subscribe to GATT notifications on a handle
@@ -788,6 +824,22 @@ local function isAuthConfigured()
   return getOfflineKey() ~= nil
 end
 
+--- Start with a key or slot that was just set: the lock's next advertisement
+--- connects, also when polling had stopped for want of a key or the reconnects
+--- had run out.
+local function onKeySet()
+  log:trace("onKeySet()")
+  if not isAuthConfigured() then
+    return
+  end
+  local driverStatus = Properties["Driver Status"]
+  if driverStatus == "Error: Offline key required" or driverStatus == "Listening (reconnect failed)" then
+    initialStatusTriggered = false
+    updateStatus("Listening", false)
+  end
+  requestAdvertisement()
+end
+
 --- Schedule reconnect or poll after a connection/handshake failure.
 --- Centralizes recovery logic used by DISCONNECTED, CONNECTION_FAILED, the connect timeout, and handshake errors.
 --- @param status string Driver status message to display
@@ -805,6 +857,8 @@ scheduleRecovery = function(status, savedCommand)
       tellOnline(false)
       reconnectAttempts = 0
       gaveUpAt = os.time()
+      -- A second over, so the advertisement it brings can't come too soon for the round
+      SetTimer("ReconnectRound", (RECONNECT_ROUND_S + 1) * 1000, requestAdvertisement)
       return
     end
     local delay = BASE_RECONNECT_MS * (2 ^ (reconnectAttempts - 1))
@@ -891,10 +945,16 @@ end
 
 --- Enable or disable DoorSense contact sensor based on detection.
 --- When DoorSense is configured on the lock, creates a dynamic CONTACT_SENSOR binding
---- and shows the Door Status property. When not configured, removes the binding and hides it.
+--- and shows the Door Status property. When not configured, removes the binding and hides it,
+--- unless something is connected to the binding: removing it would disconnect that for good.
 --- @param configured boolean Whether DoorSense is configured
 local function setDoorSenseConfigured(configured)
   if doorSenseConfigured == configured then
+    return
+  end
+  local door = bindings:getDynamicBinding(BINDINGS_NAMESPACE, "door")
+  if not configured and door and not IsEmpty(C4:GetBoundConsumerDevices(C4:GetDeviceID(), door.bindingId)) then
+    log:debug("DoorSense not reported - keeping the Door connection, which is in use")
     return
   end
   doorSenseConfigured = configured
@@ -1076,14 +1136,21 @@ local function loadedKey(lockInfo)
   return nil, "No offline key found for this lock"
 end
 
+--- @class YaleKeys
+--- @field offlineKey string The offline key, as hex.
+--- @field keySlot string The key slot.
+
 --- Set the Offline Key and Key Slot properties.
---- @param keys table { offlineKey: string, keySlot: string }
+--- @param keys YaleKeys
 --- @return boolean changed Whether either differed from what was set
 local function applyKeys(keys)
   local changed = keys.offlineKey:lower() ~= tostring(Properties["Offline Key"] or ""):lower()
     or keys.keySlot ~= tostring(getKeySlot())
   UpdateProperty("Offline Key", keys.offlineKey)
   UpdateProperty("Key Slot", keys.keySlot)
+  if changed then
+    onKeySet()
+  end
   return changed
 end
 
@@ -1387,9 +1454,8 @@ local function startHandshake()
   end
   local packet = table.concat(chars)
 
-  log:info("Handshake plaintext: %s", C4:Encode(packet, "HEX"))
-
-  -- Encrypt with secure session (ECB)
+  -- Encrypt with secure session (ECB). The packet carries half of the session key, so only the
+  -- encrypted form is logged.
   local encrypted = secureSession:encrypt(packet)
 
   log:info("Handshake encrypted: %s", C4:Encode(encrypted, "HEX"))
@@ -1709,6 +1775,7 @@ function OnDriverLateInit()
   if not CheckMinimumVersion("Driver Status") then
     return
   end
+  local wasConnected = Properties["Driver Status"] == "Connected"
 
   for p, _ in pairs(Properties) do
     OnPropertyChanged(p)
@@ -1737,6 +1804,11 @@ function OnDriverLateInit()
   end
 
   scheduleKeyCheck(KEY_CHECK_STARTUP_DELAY_MS)
+
+  requestAdvertisement()
+  if wasConnected and isAuthConfigured() then
+    replaceOldLink()
+  end
 
   --#ifndef DRIVERCENTRAL
   mainDriverCatchup.schedule()
@@ -1846,16 +1918,17 @@ OPC.suppressDebug["Offline Key"] = true
 function OPC.Offline_Key(propertyValue)
   log:trace("OPC.Offline_Key('%s')", not IsEmpty(propertyValue) and "****" or "")
   keyRejections = 0
-  -- Polling stopped for want of a key starts again with the next advertisement
-  if gInitialized and isAuthConfigured() and Properties["Driver Status"] == "Error: Offline key required" then
-    initialStatusTriggered = false
-    updateStatus("Listening", false)
+  if gInitialized then
+    onKeySet()
   end
 end
 
 function OPC.Key_Slot(propertyValue)
   log:trace("OPC.Key_Slot('%s')", propertyValue)
   keyRejections = 0
+  if gInitialized then
+    onKeySet()
+  end
 end
 
 function OPC.Yale_Email(propertyValue)
@@ -2395,17 +2468,16 @@ function EC.Reset_Driver(params)
   doorSenseConfigured = nil
   doorTold:reset()
 
+  for propName, defaultValue in pairs(GetPropertyResetValues({ "Driver Status", "Driver Version", "Cloud Status" })) do
+    UpdateProperty(propName, defaultValue, true)
+  end
   for propName, defaultValue in pairs(RESET_PROPERTY_VALUES) do
     UpdateProperty(propName, defaultValue, true)
   end
+  C4:SetPropertyAttribs("Door Status", constants.HIDE_PROPERTY)
 
   updateStatus("Disconnected", false)
   -- Delete the variables after the final status write so Reset Driver does not
   -- immediately recreate the Connected variable it just removed
   values:reset()
-  UpdateProperty("Lock Status", "Unknown")
-  UpdateProperty("Door Status", "")
-  C4:SetPropertyAttribs("Door Status", constants.HIDE_PROPERTY)
-  UpdateProperty("Battery", "")
-  UpdateProperty("Yale Cloud Status", "")
 end

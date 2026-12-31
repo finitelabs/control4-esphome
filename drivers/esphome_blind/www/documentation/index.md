@@ -77,11 +77,16 @@ a cover: its lift, or the tilt of its slats.
 # <span style="color:#17BCF2">Installer Setup</span>
 
 Refer to the main ESPHome driver documentation for setup instructions. Once the
-main driver is configured and connected to your ESPHome device, each cover that
-is not a garage door, gate or door has a `{cover} Blind` connection on the main
-driver, and a cover with tilt also has a `{cover} Tilt` connection.
+main driver is connected to your ESPHome device, each cover that is not a garage
+door, gate or door has a `{cover} Blind` connection on the main driver, and a
+cover with tilt also has a `{cover} Tilt` connection. The main driver adds an
+ESPHome Blind for each of these connections, in its own room, and binds it, so
+you usually don't add this driver yourself. Move each to the room its shade is
+in. A cover whose Open, Close or Stop relay is connected gets none.
 
 ## Adding the Driver
+
+To add one by hand instead:
 
 1. In Composer Pro, add the ESPHome Blind driver to the room the shade is in.
 1. Bind its `ESPHome Blind` connection to the cover's `{cover} Blind` connection

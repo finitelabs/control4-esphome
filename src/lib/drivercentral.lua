@@ -1,6 +1,8 @@
 --- The DriverCentral build's link to DriverCentral: the product it sells as, the cloud client that licenses it, and
 --- the gate that stops the driver while it has no license.
 
+require("drivers-common-public.global.timer")
+
 --- @class DriverCentral
 --- @field _licensed boolean
 --- @field _zeros integer
@@ -16,7 +18,7 @@ DriverCentral.UNLICENSED_STATUS = "No active license"
 
 -- The gate reads DC_X every 10 s and stops the driver after 30 reads of 0 in a row: five minutes, longer than a Cloud
 -- driver update, a slow boot or a Director stall. Counted in reads, since a controller's clock can jump at boot.
-local CHECK_MS = 10000
+local CHECK_MS = 10 * ONE_SECOND
 local ZERO_CHECKS = 30
 
 --- Starts DriverCentral's cloud client and closes the Lua window, which the Support Code reopens.
@@ -54,7 +56,7 @@ function DriverCentral:startGate(onChange)
       self:_set(true)
     end
   end
-  self._timer = C4:SetTimer(CHECK_MS, function()
+  self._timer = SetTimer("DriverCentralGate", CHECK_MS, function()
     self:_check()
   end, true)
   if self.PRODUCT_ID == 0 then

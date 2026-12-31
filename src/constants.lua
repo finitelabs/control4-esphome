@@ -34,6 +34,11 @@ return {
   --- @type string
   BLUETOOTH_PROXY_NEEDS_RESTART = "Bluetooth proxy needs a restart",
 
+  --- Reason a Bluetooth child is given when nothing upstream can hear its device,
+  --- rather than only its BLE link having closed.
+  --- @type string
+  BLUETOOTH_UPSTREAM_LOST = "ESPHome device disconnected",
+
   --- Constant for button action IDs.
   --- @type table<string, integer>
   ButtonIds = {

@@ -48,6 +48,7 @@ end
 --- @field keep boolean|nil Keep what the last load persisted, as a restart does.
 --- @field unreadableMs integer|nil How long the proxy can't be read from the load.
 --- @field project string|nil The project's scale. Default FAHRENHEIT.
+--- @field hvacState string|nil The HVAC state the proxy holds from before, as after a driver update.
 
 --- Load the rig's driver afresh on a new clock behind a new fake proxy, and let it settle online.
 --- @param rig ThermostatRig
@@ -66,6 +67,7 @@ local function fresh(rig, state, opts)
     variables = opts.variables,
     unreadableMs = opts.unreadableMs,
     project = opts.project,
+    hvacState = opts.hvacState,
   })
   local errors = {}
   local logError = log.error
@@ -117,6 +119,17 @@ local function restart(rig, h, unreadableMs)
   h.done()
   ShimRestartDirector()
   return fresh(rig, state, { variables = variables, keep = true, unreadableMs = unreadableMs })
+end
+
+--- A driver update: the proxy keeps the state it holds but its variables start over, the device keeps its state, and
+--- the driver loads afresh with what it persisted.
+--- @param rig ThermostatRig
+--- @param h ThermostatRigHarness
+--- @return ThermostatRigHarness
+local function update(rig, h)
+  local state, hvacState = h.device.state(), h.proxy.hvacState
+  h.done()
+  return fresh(rig, state, { keep = true, hvacState = hvacState })
 end
 
 --- Run one case: a raise in it fails by name and the run goes on, with what it installed put back.
@@ -585,6 +598,18 @@ function C.run(T, rig)
     T.eq(name .. ": the proxy shows the device's mode", h.proxy:last("HVAC_MODE_CHANGED"), {
       MODE = h.device.state().hvacMode,
     })
+    finish(h)
+  end)
+
+  T.section(name .. ": a driver update leaves the HVAC_STATE variable on the device's state")
+  C.case(T, name, function()
+    local h = fresh(rig)
+    local was = h.proxy.hvacState
+    h = update(rig, h)
+    T.eq(name .. ": the state", h.proxy.vars[tostring(P.HVAC_STATE_VARIABLE)], was)
+    for _, params in ipairs(h.proxy:told("HVAC_STATE_CHANGED")) do
+      T.eq(name .. ": told only the state it holds, so no event fires", params.STATE, was)
+    end
     finish(h)
   end)
 end

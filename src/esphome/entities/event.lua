@@ -1,6 +1,7 @@
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
 local events = require("lib.events")
+local values = require("lib.values")
 local entityValues = require("esphome.entity_values")
 local ESPHomeClient = require("esphome.client")
 
@@ -52,8 +53,10 @@ function EventEntity:discovered(entity)
   end
 
   -- Create the Last Event variable so programming can reference it before the
-  -- first event fires. Events have no persistent state, so the initial value is empty.
-  entityValues.update(entity.name .. " Last Event", "", "STRING")
+  -- first event fires. Discovery runs again at every reconnect, so a kept event stays.
+  local name = entity.name .. " Last Event"
+  local kept = values:getValue(name)
+  entityValues.update(name, kept and not kept.deleted and kept.value or "", "STRING")
 end
 
 --- Handle updates to the event entity state.

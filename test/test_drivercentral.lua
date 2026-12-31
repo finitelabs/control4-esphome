@@ -94,6 +94,29 @@ do
   T.eq("no change heard", #changes, 0)
 end
 
+T.section("An error in the driver's stop is reported as any timer's is, and the gate goes on")
+do
+  local reported = {}
+  local hook = ON_TIMER_ERROR
+  ON_TIMER_ERROR = function(name, err)
+    reported[#reported + 1] = { name, err:find("stop failed", 1, true) ~= nil }
+  end
+  load({ AC = 0, AS = "Invalid License" })
+  local heard = gate._onChange
+  gate._onChange = function(licensed)
+    heard(licensed)
+    error("stop failed")
+  end
+  local ok, err = pcall(tick, 30)
+  ON_TIMER_ERROR = hook
+  T.check("it goes no further", ok, err)
+  T.eq("it is reported once, as the gate's", reported, { { "DriverCentralGate", true } })
+  gate._onChange = heard
+  cloud.answer = { AC = 1, AS = "License Activated" }
+  tick()
+  T.eq("and a license still starts the driver", changes, { false, true })
+end
+
 T.section("A trial that expires stops the driver, and a license starts it at once")
 do
   load({ AC = -1, AS = "Trial Running, 1 Hours Remaining" })

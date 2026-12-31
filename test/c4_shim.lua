@@ -6,6 +6,7 @@
 
 -- Try to load luasocket (optional dependency)
 local has_socket, socket = pcall(require, "socket")
+local json = require("JSON")
 
 local function clock()
   return has_socket and socket.gettime() or 0
@@ -340,6 +341,49 @@ end
 --- Clear the recorded frames.
 function ShimResetSentFrames()
   clear(sent_frames)
+end
+
+---------------------------------------------------------------------------
+-- A driver's own servers
+-- The ports it listens on and what it sends its clients are recorded, as sends to
+-- the network are. A port already open is refused with false and a reason, as a
+-- controller refuses it.
+---------------------------------------------------------------------------
+
+local servers, server_sent = {}, {}
+
+function C4:CreateServer(port, _delimiter, _isUdp)
+  if servers[port] then
+    return false, "Address already in use"
+  end
+  servers[port] = true
+  return true
+end
+
+function C4:DestroyServer(port)
+  servers[port] = nil
+end
+
+function C4:ServerSend(handle, data)
+  server_sent[#server_sent + 1] = { handle = handle, data = data }
+end
+
+function C4:ServerCloseClient(handle)
+  server_sent[#server_sent + 1] = { handle = handle, closed = true }
+end
+
+--- Harness, not a controller API: the ports a driver listens on, and what it sent its clients.
+--- @return table<integer, boolean> servers
+--- @return table sent
+function ShimServers()
+  return servers, server_sent
+end
+
+--- Close every server and forget what was sent to clients. Cleared in place so a table a test
+--- already holds stays the live one.
+function ShimResetServers()
+  clear(servers)
+  clear(server_sent)
 end
 
 ---------------------------------------------------------------------------
@@ -682,6 +726,139 @@ function C4:UnregisterVariableListener() end
 function C4:UnregisterAllVariableListeners() end
 function C4:RegisterDeviceEvent() end
 function C4:UnregisterDeviceEvent() end
+-- Director's system event ids, in the order its C4SystemEvents global numbers them (OnAll is 1).
+C4SystemEvents = {}
+for id, name in ipairs({
+  "OnAll",
+  "OnAlive",
+  "OnProjectChanged",
+  "OnProjectNew",
+  "OnProjectLoaded",
+  "OnPIP",
+  "OnItemAdded",
+  "OnItemNameChanged",
+  "OnItemDataChanged",
+  "OnDeviceDataChanged",
+  "OnItemRemoved",
+  "OnItemMoved",
+  "OnDriverAdded",
+  "OnDeviceIdentified",
+  "OnBindingAdded",
+  "OnBindingRemoved",
+  "OnNetworkBindingAdded",
+  "OnNetworkBindingRemoved",
+  "OnNetworkBindingRegistered",
+  "OnNetworkBindingUnregistered",
+  "OnCodeItemAdded",
+  "OnCodeItemRemoved",
+  "OnCodeItemMoved",
+  "OnMediaInfoAdded",
+  "OnMediaInfoModified",
+  "OnMediaRemovedFromDevice",
+  "OnMediaDataRemoved",
+  "OnSongAddedToPlaylist",
+  "OnSongRemovedFromPlaylist",
+  "OnPhysicalDeviceAdded",
+  "OnPhysicalDeviceRemoved",
+  "OnDataToUI",
+  "OnAccessModeChanged",
+  "OnVariableAdded",
+  "OnUserVariableAdded",
+  "OnVariableRemoved",
+  "OnVariableRenamed",
+  "OnVariableChanged",
+  "OnVariableBindingAdded",
+  "OnVariableBindingRemoved",
+  "OnVariableBindingRenamed",
+  "OnVariableAddedToBinding",
+  "OnVariableRemovedFromBinding",
+  "OnMediaDeviceAdded",
+  "OnMediaDeviceRemoved",
+  "OnProjectLocked",
+  "OnProjectLeaveLock",
+  "OnDeviceOnline",
+  "OnDeviceOffline",
+  "OnSearchTypeFound",
+  "OnNetworkBindingStatusChanged",
+  "OnZipcodeChanged",
+  "OnLatitudeChanged",
+  "OnLongitudeChanged",
+  "OnDeviceAlreadyIdentified",
+  "OnControllerDisabled",
+  "OnDeviceFirmwareChanged",
+  "OnLocaleChanged",
+  "OnZigbeeNodesChanged",
+  "OnZigbeeZapsChanged",
+  "OnZigbeeMeshChanged",
+  "OnZigbeeZserverChanged",
+  "OnSysmanResponse",
+  "OnTimezoneChanged",
+  "OnMediaSessionAdded",
+  "OnMediaSessionRemoved",
+  "OnMediaSessionChanged",
+  "OnMediaDeviceChanged",
+  "OnProjectEnterLock",
+  "OnDeviceIdentifiedNoLicense",
+  "OnZigBeeStickPresent",
+  "OnZigBeeStickRemoved",
+  "OnZigbeeNodeUpdateStatus",
+  "OnZigbeeNodeUpdateSucceeded",
+  "OnZigbeeNodeUpdateFailed",
+  "OnZigbeeNodeOnline",
+  "OnZigbeeNodeOffline",
+  "OnSDDPDeviceStatus",
+  "OnSDDPDeviceDiscover",
+  "OnAccountInfoUpdated",
+  "OnAccountInfoUpdating",
+  "OnBindingEntryAdded",
+  "OnBindingEntryRemoved",
+  "OnProjectClear",
+  "OnSystemShutDown",
+  "OnSystemUpdateStarted",
+  "OnDevicePreIdentify",
+  "OnDeviceIdentifying",
+  "OnDeviceCancelIdentify",
+  "OnDirectorIPAddressChanged",
+  "OnDeviceDiscovered",
+  "OnDeviceUserInitiatedRemove",
+  "OnDriverDisabled",
+  "OnDiscoveredDeviceAdded",
+  "OnDiscoveredDeviceRemoved",
+  "OnDiscoveredDeviceChanged",
+  "OnDeviceIPAddressChanged",
+  "OnCIDRRulesChanged",
+  "OnBindingEntryRenamed",
+  "OnCodeItemEnabled",
+  "OnCodeItemCommandUpdated",
+  "OnSystemUpdateFinished",
+  "OnTimeChanged",
+  "OnMediaSessionDiscreteMuteChanged",
+  "OnMediaSessionMuteStateChanged",
+  "OnMediaSessionDiscreteVolumeChanged",
+  "OnMediaSessionVolumeLevelChanged",
+  "OnMediaSessionMediaInfoChanged",
+  "OnMediaSessionVolumeSliderStateChanged",
+  "OnScheduledEvent",
+  "OnMediaSessionSliderTargetVolumeReached",
+  "OnCodeItemAddedToExpression",
+  "OnProjectPropertyChanged",
+  "OnEventAdded",
+  "OnEventModified",
+  "OnEventRemoved",
+  "OnZigbeeNetworkHealth",
+  "OnZigbeeDuplicateMesh",
+  "OnConnectionAuthorized",
+  "OnAuthorizedConnectionDisconnected",
+  "OnNetworkBindingAddressChanged",
+  "OnProjectLoading",
+  "OnProjectRestored",
+  "OnZigbeeNetworkBusy",
+}) do
+  C4SystemEvents[name] = id
+end
+-- A registration is accepted and nothing fires, as with RegisterDeviceEvent.
+function C4:RegisterSystemEvent() end
+function C4:UnregisterSystemEvent() end
 
 ---------------------------------------------------------------------------
 -- Files
@@ -1726,13 +1903,21 @@ function C4:GetGeoSettings()
   return "US", "United States"
 end
 
+-- Stands in for the controller's JSON codec with the vendored library.
+function C4:JsonEncode(t)
+  return json:encode(t)
+end
+function C4:JsonDecode(s)
+  return json:decode(s)
+end
+
 ---------------------------------------------------------------------------
 -- Driver events
 -- C4:AddEvent declares an event a driver can fire and Programming can bind to.
--- Declaration is the half worth recording: firing is one-way on a controller,
--- with nothing readable afterwards, so FireEventByID accepts and drops. On a
--- controller AddEvent is unavailable before OnDriverLateInit; the shim does not
--- model that, so a test cannot lean on it to prove ordering.
+-- AddEvent declarations and the names passed to C4:FireEvent are recorded;
+-- FireEventByID accepts and drops. On a controller AddEvent is unavailable
+-- before OnDriverLateInit; the shim does not model that, so a test cannot lean
+-- on it to prove ordering.
 ---------------------------------------------------------------------------
 
 --- @type table<integer, { name: string, description: string }>
@@ -1758,6 +1943,19 @@ end
 
 function C4:FireEventByID(idEvent) end
 
+--- @type string[]
+local fired = {}
+
+function C4:FireEvent(strEvent)
+  fired[#fired + 1] = strEvent
+end
+
+--- The names passed to C4:FireEvent, in order.
+--- @return string[] fired
+function ShimFiredEvents()
+  return fired
+end
+
 --- The events the driver has declared, keyed by event id.
 --- @return table<integer, { name: string, description: string }> events
 function ShimEvents()
@@ -1768,6 +1966,7 @@ end
 --- every later test in the same process.
 function ShimResetEvents()
   events = {}
+  clear(fired)
 end
 
 ---------------------------------------------------------------------------

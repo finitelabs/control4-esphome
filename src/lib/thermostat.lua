@@ -10,6 +10,7 @@
 ---   made      --start-->                        offline (CONNECTION false, the display scale, the device asked)
 ---   offline   --a report, after declare-->      online (everything told, then CONNECTION true)
 ---   online    --lost(), reset-->                offline (the windows end)
+---   any       --bound()-->                      as reset, with what the last device reported forgotten
 ---   offline   --declare-->                      offline, with the facts stored for the next report
 --- Commands reach the adapter only while online, except an action on the driver's own Extras sections. A report
 --- before start, or one made inside send or refresh, waits and is taken in order once the library is free.
@@ -511,6 +512,13 @@ function Thermostat:reset()
   self:_refresh()
 end
 
+--- At a bind: another device may follow, so what the last one reported is forgotten, and the rest is as reset.
+function Thermostat:bound()
+  self.readings = {}
+  self.ledger:forget()
+  self:reset()
+end
+
 -----------------------------------------------------------------------------------------------------
 -- The handlers' entry points
 -----------------------------------------------------------------------------------------------------
@@ -533,11 +541,16 @@ function Thermostat:scale(s)
   end
 end
 
---- SET_REMOTE_SENSOR.
+--- SET_REMOTE_SENSOR: the Use Remote Temperature Sensor setting in Composer, which every thermostat of the driver
+--- shows. A device that takes no reading has it turned back off.
 --- @param inUse boolean
 function Thermostat:remote(inUse)
+  if inUse and self.device and not self.device.remote then
+    log:info("this thermostat takes no remote sensor's reading")
+    inUse = false
+  end
   self.sensors:choose(inUse)
-  self:_followUp({})
+  self:_followUp({}, { REMOTE_SENSOR_CHANGED = true })
 end
 
 --- A reading from the remote sensor binding; nil when it is unavailable or unbound.
@@ -547,10 +560,13 @@ function Thermostat:remoteReading(celsius)
   self:_followUp({})
 end
 
---- GET_SENSOR_VALUE on an output.
+--- GET_SENSOR_VALUE on an output: nothing while offline, when the output is told unavailable and the last reading
+--- is old.
 --- @param binding integer
 function Thermostat:asked(binding)
-  self.sensors:asked(binding, self.readings.temperature, self.readings.humidity)
+  if self.online then
+    self.sensors:asked(binding, self.readings.temperature, self.readings.humidity)
+  end
 end
 
 --- Tell the proxy an aspect again: a command that changed nothing hears the value it changed nothing from.
@@ -979,6 +995,10 @@ function Thermostat:_view()
   if self.profile.humidityOnly then
     tellScale = self.profile.misreportHumidityAsTemperature and self.online
   end
+  local remoteInUse
+  if self.profile.remoteSensor then
+    remoteInUse = self.sensors:using(d)
+  end
   return {
     online = self.online,
     scale = self.display:values(),
@@ -996,7 +1016,7 @@ function Thermostat:_view()
     hvacState = r.hvacState,
     fanState = r.fanState,
     humidityState = r.humidityState,
-    remoteInUse = self.profile.remoteSensor and self.sensors.inUse or nil,
+    remoteInUse = remoteInUse,
     extrasSetup = Extras.setup(sections, self.extraState, self.extraHidden),
     extrasState = Extras.state(sections, self.extraState, self.extraHidden),
     message = self.message,

@@ -1,7 +1,7 @@
 --- Update settings every item of the repo's drivers keeps the same, in DriverCentral and OSS builds. Only the item
---- someone changed sends the value, as a command the others set without OnPropertyChanged. Director runs
---- OnPropertyChanged for every UPDATE_PROPERTY, an unchanged value too, so each receiver of a pushed property would
---- push it on.
+--- someone changed, or that adds another, sends the value, as a command the others set without OnPropertyChanged.
+--- Director runs OnPropertyChanged for every UPDATE_PROPERTY, an unchanged value too, so each receiver of a pushed
+--- property would push it on.
 
 require("drivers-common-public.global.handlers")
 require("lib.utils")
@@ -31,6 +31,17 @@ function UpdateSettings:share(name, value, filenames)
       if tonumber(id) ~= myId then
         SendToDevice(tonumber(id), "SET_UPDATE_SETTING", { Name = name, Value = value })
       end
+    end
+  end
+end
+
+--- Sends this item's own settings to an item just added, as `SET_UPDATE_SETTING`: it would start with its defaults,
+--- and a setting is shared only when someone changes it.
+--- @param deviceId integer The new item.
+function UpdateSettings:give(deviceId)
+  for name in pairs(SHARED) do
+    if Properties[name] ~= nil then
+      SendToDevice(deviceId, "SET_UPDATE_SETTING", { Name = name, Value = Properties[name] })
     end
   end
 end

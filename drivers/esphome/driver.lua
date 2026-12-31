@@ -1,3 +1,7 @@
+--- ESPHome Driver
+--- Owns the connection to one ESPHome device and offers a connection for each of its
+--- entities and Bluetooth devices, which the companion drivers connect to.
+
 --#ifndef DRIVERCENTRAL
 DRIVER_GITHUB_REPO = "finitelabs/control4-esphome"
 --#endif
@@ -31,7 +35,11 @@ local bleScannerProperties = require("esphome.ble.scanner_properties")
 
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
 local CompanionLink = require("esphome.companion_link")
+local CompanionSetup = require("esphome.companion_setup")
 local ContactReading = require("esphome.contact_reading")
+local DuplicateSets = require("esphome.duplicate_sets") -- TODO: Remove in a later release, as its file says.
+local EntityRefs = require("esphome.entity_refs")
+local companions = require("lib.companions")
 
 local BinarySensorEntity = require("esphome.entities.binary_sensor")
 local ButtonEntity = require("esphome.entities.button")
@@ -131,6 +139,7 @@ function OnDriverLateInit()
   if not CheckMinimumVersion("Driver Status") then
     return
   end
+  companions:begin(CompanionSetup.known())
 
   -- Restore persisted events (C4:AddEvent is unavailable before OnDriverLateInit)
   events:restoreEvents()
@@ -164,9 +173,9 @@ function OnDriverLateInit()
   --#endif
   --#ifdef DRIVERCENTRAL
   -- The heartbeat drops the connection while the gate holds the driver stopped, and reconnects at its next tick.
-  drivercentral:startGate(function(licensed)
+  drivercentral:startGate(diagnostics:wrap(function(licensed)
     log:info(licensed and "License active; reconnecting" or "No active license; disconnecting")
-  end)
+  end, "LicenseGate"))
   --#endif
 end
 
@@ -219,8 +228,8 @@ function OPC.Driver_Version(propertyValue)
   C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 end
 
---- Whether the driver dropped the connection itself, at a lapse or to resubscribe the device logs, and has not
---- reconnected. The device was not lost, so sub-drivers are told it is suspended.
+--- Whether the driver dropped the connection itself and has not reconnected. The device was not lost, so
+--- sub-drivers are told it is suspended.
 local suspended = false
 
 --- Drop the connection to end or change the device log subscription, which has no unsubscribe.
@@ -410,15 +419,6 @@ function OPC.Device_Log_Forwarding(propertyValue)
   end
 end
 
-function OPC.Select_Bluetooth_Devices(propertyValue)
-  log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
-  if not gInitialized then
-    return
-  end
-
-  bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
-end
-
 function OPC.Bluetooth_Scan_Duration(propertyValue)
   log:trace("OPC.Bluetooth_Scan_Duration('%s')", propertyValue)
   bleScanner:setScanDuration(propertyValue)
@@ -533,7 +533,7 @@ function Connect()
       updateStatus("Not configured", false)
       suspended = false
       disconnectAndNotify()
-      CancelTimer("heartbeat")
+      CancelTimer("Heartbeat")
       return
     end
 
@@ -594,7 +594,7 @@ function Connect()
     end
   end
   -- Perform the initial refresh then schedule it on a repeating timer
-  SetTimer("heartbeat", 10 * ONE_SECOND, heartbeat, true)
+  SetTimer("Heartbeat", 10 * ONE_SECOND, heartbeat, true)
   heartbeat()
 end
 
@@ -603,6 +603,119 @@ end
 --- other's response callbacks in the client registry; refreshes are
 --- serialized instead.
 local refreshInFlight = false
+
+--- The entities the device listed last, for Auto Setup.
+--- @type table<string, table>|nil
+local gEntities = nil
+
+--- The entities a setup by itself started with since start, so a refresh that lists no new one starts none, and a
+--- failing add isn't tried at every refresh.
+--- @type table<string, boolean>
+local gOffered = {}
+
+--- Gives the device's entities their companion drivers, named after them, in this driver's room (a climate's in the
+--- room its name names), connected. By itself, only entities not set up before get one, so a companion the integrator
+--- deletes stays deleted; Auto Setup gives every entity one, and takes a companion bound to nothing that
+--- has the name it would give.
+--- @param auto? boolean Whether this driver started it, not the action.
+--- @return boolean started Whether a setup started: not while another runs or before the device has listed its
+--- entities.
+local function addCompanions(auto)
+  if companions.running then
+    if not auto then
+      log:info("Auto Setup is already running")
+    end
+    return false
+  end
+  if gEntities == nil or not esphome:isConnected() then
+    if not auto then
+      UpdateProperty("Driver Status", "Connect to the device before adding companion drivers")
+    end
+    return false
+  end
+  local needs = CompanionSetup.needs(esphome, gEntities)
+  if #needs == 0 then
+    if not auto then
+      log:info("Auto Setup: the device has no entity that takes a companion driver")
+    end
+    return false
+  end
+  local options = {
+    spares = "named",
+    progress = function(done, total)
+      UpdateProperty("Driver Status", string.format("Adding companion driver %d of %d...", done, total))
+    end,
+  }
+  local run = auto and companions:setupNew(needs, options) or companions:setup(needs, options)
+  run:next(function(result)
+    log:info(
+      "Auto Setup: %d kept, %d bound again, %d spares, %d added, %d failed",
+      result.kept,
+      result.rebound,
+      result.spares,
+      result.added,
+      result.failed
+    )
+    if #result.missing > 0 then
+      UpdateProperty("Driver Status", "Not on the controller: " .. table.concat(result.missing, ", "))
+    elseif result.failed > 0 then
+      UpdateProperty("Driver Status", string.format("%d entities got no companion driver", result.failed))
+    elseif esphome:isConnected() then
+      updateStatus("Connected", true)
+    end
+  end, function(err)
+    log:warn("Auto Setup failed: %s", err)
+  end)
+  return true
+end
+
+--- Sets up the entities found for the first time, once a listing has one not offered since start. An entity counts as
+--- offered only once a setup started with it, not while another ran.
+local function autoAddCompanions()
+  local needs = CompanionSetup.needs(esphome, gEntities)
+  local fresh = false
+  for _, need in ipairs(needs) do
+    fresh = fresh or not gOffered[need.key]
+  end
+  if fresh and companions.running then
+    SetTimer("AddCompanions", ONE_SECOND * 10, autoAddCompanions)
+  elseif fresh and addCompanions(true) then
+    for _, need in ipairs(needs) do
+      gOffered[need.key] = true
+    end
+  end
+end
+
+--- Selects or deselects a Bluetooth device. It is set up when it is selected, and forgotten when it is deselected, so it
+--- is set up again if it is selected again. One whose connection goes because a coordinator took over is not forgotten:
+--- its companion is the coordinator's.
+function OPC.Select_Bluetooth_Devices(propertyValue)
+  log:trace("OPC.Select_Bluetooth_Devices('%s')", propertyValue)
+  if not gInitialized then
+    return
+  end
+
+  local before = CompanionSetup.bluetoothKeys()
+  bleScannerProperties:handleSelection(BluetoothProxyCapability.PROPERTY_NAME, propertyValue)
+  local after = CompanionSetup.bluetoothKeys()
+
+  local gone, added = {}, false
+  for key in pairs(before) do
+    if not after[key] then
+      gone[#gone + 1] = key
+      gOffered[key] = nil
+    end
+  end
+  for key in pairs(after) do
+    added = added or not before[key]
+  end
+  if #gone > 0 then
+    companions:forget(gone)
+  end
+  if added then
+    autoAddCompanions()
+  end
+end
 
 function RefreshStatus()
   log:trace("RefreshStatus()")
@@ -635,9 +748,11 @@ function RefreshStatus()
       esphome:disconnect()
       return
     end
+    local version
     result
       :next(function(deviceInfo)
         log:debug("Device Info: %s", deviceInfo)
+        version = Select(deviceInfo, "esphome_version")
         -- First successful operation confirms authentication succeeded
         updateStatus("Connected", true)
         values:update("Name", esphome:getDeviceName() or "N/A", "STRING")
@@ -651,11 +766,33 @@ function RefreshStatus()
         return esphome:listEntities()
       end)
       :next(function(entities)
-        -- Call registered handler for each entity type
-        for _, entity in pairs(entities) do
+        -- TODO: Remove in a later release, as the file says.
+        local success, ret = xpcall(function()
+          DuplicateSets.merge(esphome.listed, version)
+        end, debug.traceback)
+        if not success then
+          log:error("Merging second sets of connections failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.DuplicateSets")
+          --#endif
+        end
+
+        success, ret = xpcall(function()
+          EntityRefs.keep(esphome.listed)
+        end, debug.traceback)
+        if not success then
+          log:error("Looking up the entities' saved connections failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.EntityRefs")
+          --#endif
+        end
+
+        -- Call registered handler for each entity type, in the device's order, as Composer lists connections in the order
+        -- they were made.
+        for _, entity in ipairs(esphome.listed) do
           if Entities[entity.entity_type] ~= nil and type(Entities[entity.entity_type].discovered) == "function" then
             log:debug("Calling Entities['%s']:discovered(%s) handler", entity.entity_type, entity)
-            local success, ret = xpcall(function()
+            success, ret = xpcall(function()
               Entities[entity.entity_type]:discovered(entity)
             end, debug.traceback)
             local errMessage = ""
@@ -673,13 +810,22 @@ function RefreshStatus()
           end
         end
 
-        local success, ret = xpcall(function()
+        success, ret = xpcall(function()
           companionLink:connected()
         end, debug.traceback)
         if not success then
           log:error("Companion link setup failed; %s", ret)
           --#ifdef DRIVERCENTRAL
           diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.CompanionLinkConnected")
+          --#endif
+        end
+
+        gEntities = entities
+        success, ret = xpcall(autoAddCompanions, debug.traceback)
+        if not success then
+          log:error("Companion driver setup failed; %s", ret)
+          --#ifdef DRIVERCENTRAL
+          diagnostics:captureError(tostring(ret):match("^[^\n]*"), tostring(ret), "ESPHome.CompanionSetup")
           --#endif
         end
 
@@ -803,12 +949,34 @@ local RESET_PROPERTY_VALUES = {
   --#endif
 }
 
+function EC.Auto_Setup(params)
+  log:trace("EC.Auto_Setup(%s)", params)
+  addCompanions()
+end
+
+--- Drop the connection and connect again at once, without waiting out the backoff after a fatal error.
+function EC.Reconnect(params)
+  log:trace("EC.Reconnect(%s)", params)
+  log:print("Reconnecting to the ESPHome device")
+  suspended = suspended or esphome:isConnected()
+  Connect()
+end
+
 function EC.Reset_Driver(params)
   log:trace("EC.Reset_Driver(%s)", params)
   if Select(params, "Are You Sure?") ~= "Yes" then
     return
   end
   log:print("Resetting driver to initial state")
+
+  -- A fresh install has no companion driver on its Companion Drivers connection.
+  local wired = GetDeviceBindings(tointeger(C4:GetDeviceID()))
+  for _, consumer in pairs(Select(wired, CompanionLink.BINDING, "boundconsumers") or {}) do
+    C4:Unbind(tointeger(consumer.deviceid), tointeger(consumer.bindingid))
+  end
+
+  companions:reset()
+  gOffered, gEntities = {}, nil
 
   -- Reset all dynamic bindings
   bindings:reset()
@@ -818,6 +986,7 @@ function EC.Reset_Driver(params)
 
   -- Delete the event entities' events
   events:reset()
+  EntityRefs.reset()
 
   -- Forget the Bluetooth proxy's restart button
   bluetoothProxyCapability:resetRestart()

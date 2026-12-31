@@ -37,6 +37,7 @@ ESPHome devices directly from your Control4 system.
 - [Features](#features)
 - [Compatibility](#compatibility)
   - [Verified Devices](#verified-devices)
+  - [Supported Bluetooth Devices](#supported-bluetooth-devices)
   - [Supported ESPHome Entities](#supported-esphome-entities)
 - [Installer Setup](#installer-setup)
   <!-- #ifdef DRIVERCENTRAL -->
@@ -76,6 +77,8 @@ ESPHome devices directly from your Control4 system.
   exposed by the device
 - Supports encrypted connections using the device encryption key
 - Variable Programming Support
+- Companion drivers for lights, locks, climate, fans, shades and selected
+  Bluetooth devices, added and connected by the driver itself
 - ESPHome touch panels as room remotes with the ESPHome Navigator driver
 
 # <span style="color:#17BCF2">Compatibility</span>
@@ -114,43 +117,43 @@ See the individual sub-driver documentation for device-specific details.
 
 <div style="font-size: small">
 
-| Entity Type         | Supported                     |
-| ------------------- | ----------------------------- |
-| Alarm Control Panel | ❌                            |
-| API Noise           | ✅                            |
-| Binary Sensor       | ✅                            |
-| Bluetooth Proxy     | ✅                            |
-| Button              | ✅                            |
-| Camera              | ❌                            |
-| Climate             | ✅                            |
-| Cover               | ✅                            |
-| Date                | ✅                            |
-| Datetime            | ✅                            |
-| Event               | ✅                            |
-| Fan                 | ✅                            |
-| Light               | ✅                            |
-| Lock                | ✅                            |
-| Media Player        | ❌                            |
-| Number              | ✅                            |
-| Select              | ✅                            |
-| Sensor              | ✅                            |
-| Siren               | ❌                            |
-| Switch              | ✅                            |
-| Text                | ✅                            |
-| Text Sensor         | ✅                            |
-| Time                | ✅                            |
-| Update              | ❌                            |
-| Valve               | ❌                            |
-| Voice Assistant     | ❌[\*](#voice-assistant-note) |
-| Water Heater        | ✅                            |
+| Entity Type         | Supported                          |
+| ------------------- | ---------------------------------- |
+| Alarm Control Panel | ❌                                 |
+| API Noise           | ✅                                 |
+| Binary Sensor       | ✅                                 |
+| Bluetooth Proxy     | ✅                                 |
+| Button              | ✅                                 |
+| Camera              | ❌                                 |
+| Climate             | ✅                                 |
+| Cover               | ✅                                 |
+| Date                | ✅                                 |
+| Datetime            | ✅                                 |
+| Event               | ✅                                 |
+| Fan                 | ✅                                 |
+| Light               | ✅                                 |
+| Lock                | ✅                                 |
+| Media Player        | ❌                                 |
+| Number              | ✅                                 |
+| Select              | ✅                                 |
+| Sensor              | ✅                                 |
+| Siren               | ❌                                 |
+| Switch              | ✅                                 |
+| Text                | ✅                                 |
+| Text Sensor         | ✅                                 |
+| Time                | ✅                                 |
+| Update              | ❌                                 |
+| Valve               | ❌                                 |
+| Voice Assistant     | ❌ ([note](#voice-assistant-note)) |
+| Water Heater        | ✅                                 |
 
 </div>
 
 <a id="voice-assistant-note"></a>
 
-> \* Voice Assistant requires a speech-to-text and intent processing pipeline
-> (e.g. Home Assistant Assist). Control4 does not natively provide voice intent
-> handling, so this entity type is not supported.
+> **Note:** Voice Assistant requires a speech-to-text and intent processing
+> pipeline (e.g. Home Assistant Assist). Control4 does not natively provide
+> voice intent handling, so this entity type is not supported.
 
 # <span style="color:#17BCF2">Installer Setup</span>
 
@@ -205,20 +208,40 @@ for setting it up.
 1. After a few moments the [`Driver Status`](#driver-status-read-only) will
    display `Connected`. If the driver fails to connect, set the
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`
-   and re-set the [`IP Address`](#ip-address) field to reconnect. Then check the
-   lua output window for more information.
+   and run the [`Reconnect`](#reconnect) action. Then check the lua output
+   window for more information.
 
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
 
-1. To control climate, lights, fans, locks, shades and/or water heaters, use the
-   "Search" tab to find the "ESPHome Climate", "ESPHome Light", "ESPHome Fan",
-   "ESPHome Lock" and/or "ESPHome Blind" driver. For fans, choose the speed
-   variant that matches your fan (e.g., "ESPHome Fan (3 Speed)"). Water heater
-   entities use the "ESPHome Climate" driver, and covers other than garage
-   doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
-   instance for each exposed entity in your project. In the "Connections" tab,
-   select the "ESPHome" driver and bind the entities to the newly added drivers.
+1. The first time the device lists its entities, the driver adds a companion
+   driver for each light, lock, climate, water heater, fan and shade, and each
+   device selected in [`Select Bluetooth Devices`](#select-bluetooth-devices),
+   and connects it. Each is named after its entity or device. A climate's driver
+   goes in the room its name names, as "Living Room" for "Living Room Heat", and
+   every other goes in this driver's room.
+   [`Driver Status`](#driver-status-read-only) shows the progress, and names any
+   driver file that isn't on the controller yet. No driver is added for an
+   entity ESPHome marks as configuration, diagnostic or disabled by default, a
+   cover whose Open, Close or Stop relay is connected, or a fan with more than 6
+   speeds. The driver does this once for each entity: a companion driver you
+   delete isn't added back unless you run [`Auto Setup`](#auto-setup), and an
+   entity added to the device later gets one the next time it connects. A driver
+   updated from an earlier version adds none for the entities and devices it
+   already had.
+
+1. To add one by hand instead, use the "Search" tab to find the "ESPHome
+   Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
+   driver. For fans, choose the speed variant that matches your fan (e.g.,
+   "ESPHome Fan (3 Speed)"). Water heater entities use the "ESPHome Climate"
+   driver, and covers other than garage doors, gates and doors can use the
+   "ESPHome Blind" driver. In the "Connections" tab, select the "ESPHome" driver
+   and bind the entity to the new driver.
+
+1. The driver can't tell what a switch entity turns on and off, so it adds no
+   light for one. To use a switch, plug or relay as a light in Control4, add an
+   "ESPHome Light" driver by hand and bind it to the switch's
+   [`{name} Light`](#switch-light-note) connection.
 
 1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
    driver to that room and bind its `ESPHome Device` connection to this driver's
@@ -244,20 +267,40 @@ for setting it up.
 1. After a few moments the [`Driver Status`](#driver-status-read-only) will
    display `Connected`. If the driver fails to connect, set the
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`
-   and re-set the [`IP Address`](#ip-address) field to reconnect. Then check the
-   lua output window for more information.
+   and run the [`Reconnect`](#reconnect) action. Then check the lua output
+   window for more information.
 
 1. Once connected, the driver will automatically create variables and connection
    bindings for each supported entity type.
 
-1. To control climate, lights, fans, locks, shades and/or water heaters, use the
-   "Search" tab to find the "ESPHome Climate", "ESPHome Light", "ESPHome Fan",
-   "ESPHome Lock" and/or "ESPHome Blind" driver. For fans, choose the speed
-   variant that matches your fan (e.g., "ESPHome Fan (3 Speed)"). Water heater
-   entities use the "ESPHome Climate" driver, and covers other than garage
-   doors, gates and doors can use the "ESPHome Blind" driver. Add one driver
-   instance for each exposed entity in your project. In the "Connections" tab,
-   select the "ESPHome" driver and bind the entities to the newly added drivers.
+1. The first time the device lists its entities, the driver adds a companion
+   driver for each light, lock, climate, water heater, fan and shade, and each
+   device selected in [`Select Bluetooth Devices`](#select-bluetooth-devices),
+   and connects it. Each is named after its entity or device. A climate's driver
+   goes in the room its name names, as "Living Room" for "Living Room Heat", and
+   every other goes in this driver's room.
+   [`Driver Status`](#driver-status-read-only) shows the progress, and names any
+   driver file that isn't on the controller yet. No driver is added for an
+   entity ESPHome marks as configuration, diagnostic or disabled by default, a
+   cover whose Open, Close or Stop relay is connected, or a fan with more than 6
+   speeds. The driver does this once for each entity: a companion driver you
+   delete isn't added back unless you run [`Auto Setup`](#auto-setup), and an
+   entity added to the device later gets one the next time it connects. A driver
+   updated from an earlier version adds none for the entities and devices it
+   already had.
+
+1. To add one by hand instead, use the "Search" tab to find the "ESPHome
+   Climate", "ESPHome Light", "ESPHome Fan", "ESPHome Lock" or "ESPHome Blind"
+   driver. For fans, choose the speed variant that matches your fan (e.g.,
+   "ESPHome Fan (3 Speed)"). Water heater entities use the "ESPHome Climate"
+   driver, and covers other than garage doors, gates and doors can use the
+   "ESPHome Blind" driver. In the "Connections" tab, select the "ESPHome" driver
+   and bind the entity to the new driver.
+
+1. The driver can't tell what a switch entity turns on and off, so it adds no
+   light for one. To use a switch, plug or relay as a light in Control4, add an
+   "ESPHome Light" driver by hand and bind it to the switch's
+   [`{name} Light`](#switch-light-note) connection.
 
 1. To make an ESPHome touch panel a room's remote, add the "ESPHome Navigator"
    driver to that room and bind its `ESPHome Device` connection to this driver's
@@ -497,7 +540,8 @@ new scan.
 - Connection Type (Active/Passive)
 
 After selecting a device, a connection binding is automatically created for the
-appropriate sub-driver.
+appropriate sub-driver, and the sub-driver is added and bound to it, as in
+[Driver Installation](#driver-installation).
 
 > **Tip:** Some BLE devices (buttons, sensors with long advertisement intervals)
 > may be in sleep mode. Wake them by pressing buttons, triggering motion
@@ -594,17 +638,33 @@ the current version.
 
 <!-- #endif -->
 
+#### Auto Setup
+
+Adds a companion driver for every entity, and every device selected in
+[`Select Bluetooth Devices`](#select-bluetooth-devices), that doesn't have one,
+as the driver does by itself for a new one, and connects it. A companion driver
+bound to nothing that has the name a new one would get is connected again
+instead. Run it to bring back a companion driver you deleted.
+
+#### Reconnect
+
+Drops the connection to the device, if there is one, and connects again right
+away with the current [Device Settings](#device-settings).
+
 #### Reset Driver
 
 > ⚠️ This will remove all connection bindings and delete the variables and
 > events, along with any programming on them.
 
 Resets the driver to its initial state, removing all dynamically created
-connections, variables and events. It forgets the Bluetooth proxy's restart
-button and returns the settings to their defaults. The device's address and
-login stay. The update settings stay as they are too, since every ESPHome item
-shares them. This is useful if you change the connected ESPHome device or there
-are stale connections or variables.
+connections, variables and events. It disconnects every ESPHome Navigator from
+the Companion Drivers connection, forgets the Bluetooth proxy's restart button
+and returns the settings to their defaults. The device's address and login stay.
+The update settings stay as they are too, since every ESPHome item shares them.
+This is useful if you change the connected ESPHome device or there are stale
+connections or variables. The next time the device connects, every entity gets a
+companion driver again, as on a new item: a companion driver left with the name
+it was given is connected again, so none is doubled.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -632,6 +692,25 @@ Monitoring is Enabled.
 Bind an **ESPHome Navigator** driver's `ESPHome Device` connection here to make
 this device's touch panel a room's remote.
 
+### Names Ending in DELETE
+
+Earlier versions of this driver added a second set of connections, events and
+companion drivers when a device was updated to ESPHome 2026.12. The driver now
+moves everything back to the original set the next time the device connects, and
+removes the second one. What it can't remove, it renames to end in `- DELETE`:
+
+- **A companion driver**, such as `Porch Light - DELETE`. Delete it in Composer.
+  One that is used in programming keeps its name and still works.
+- **A button connection**, when each copy is connected to a different load. The
+  original has the load that was working. Disconnect the other load from the
+  renamed connection.
+- **An event**, when both copies have programming. The original has the
+  programming that was running. Delete the renamed event's programming, after
+  copying anything you still need to the original.
+
+The driver removes a renamed connection or event the next time the device
+connects after nothing uses it.
+
 ## Programming Reference
 
 Once connected, the driver automatically creates variables and bindings for each
@@ -651,11 +730,12 @@ the matching read-only Device Info properties.
 | Manufacturer | STRING | Manufacturer string reported by ESPHome        |
 | MAC Address  | STRING | ESPHome device MAC address                     |
 
-> **Tip:** Every sub-driver publishes its own `Connected` variable too, tracking
-> the entity it is bound to. Use it in Programming to drive a custom Navigator
-> element, send a notification, or trigger anything else when a device drops
-> off. Thermostats, lights, fans and shades additionally report their connection
-> state to their proxy, so Navigator grays them out on its own.
+> **Tip:** Every sub-driver except ESPHome Navigator publishes its own
+> `Connected` variable too, tracking the entity it is bound to. Use it in
+> Programming to drive a custom Navigator element, send a notification, or
+> trigger anything else when a device drops off. Thermostats, lights, fans and
+> shades additionally report their connection state to their proxy, so Navigator
+> grays them out on its own.
 
 ### Variables by Entity Type
 
@@ -691,20 +771,21 @@ offline, or a date or time in another format, goes back to the device's value.
 
 ### Bindings by Entity Type
 
-| Entity Type   | Binding Class                   | Purpose                                                           |
-| ------------- | ------------------------------- | ----------------------------------------------------------------- |
-| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                              |
-| Switch        | `RELAY`                         | Control via Relay proxy                                           |
-| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                        |
-| Cover         | `RELAY`                         | Open/close/stop control relays                                    |
-| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver [\*\*\*](#cover-blind-note)      |
-| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                            |
-| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices             |
-| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver [\*\*](#climate-services-note) |
-| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                    |
-| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                  |
-| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                   |
-| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                |
+| Entity Type   | Binding Class                   | Purpose                                                             |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| Binary Sensor | `CONTACT_SENSOR`                | Integrates with Contact Sensor proxy                                |
+| Switch        | `RELAY`                         | Control via Relay proxy                                             |
+| Switch        | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver ([note](#switch-light-note))       |
+| Cover         | `CONTACT_SENSOR`                | Open/closed state contacts                                          |
+| Cover         | `RELAY`                         | Open/close/stop control relays                                      |
+| Cover         | `ESPHOME_BLIND`                 | Bind to ESPHome Blind sub-driver ([note](#cover-blind-note))        |
+| Button        | `BUTTON_LINK`                   | Allows other devices to trigger button                              |
+| Event         | `BUTTON_LINK`                   | One connection per event type, triggers other devices               |
+| Climate       | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver ([note](#climate-services-note)) |
+| Fan           | `ESPHOME_FAN_N_SPEED[_REVERSE]` | Bind to ESPHome Fan sub-driver                                      |
+| Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                    |
+| Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
+| Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
 
 A binary sensor's contact reads Opened while the sensor is on if its device
 class is door, window, opening, garage door, motion, occupancy, presence or
@@ -726,18 +807,23 @@ unless [Contact When Active](#contact-when-active--closed--opened-) is `Opened`.
 
 <a id="cover-blind-note"></a>
 
-> \*\*\* **Covers as shades:** A cover that is not a garage door, gate or door
-> gets a `{name} Blind` connection for an ESPHome Blind, and one with tilt also
-> gets a `{name} Tilt` connection. Its relays and contacts stay as they are.
+> **Note:** A cover that is not a garage door, gate or door gets a
+> `{name} Blind` connection for an ESPHome Blind, and one with tilt also gets a
+> `{name} Tilt` connection. Its relays and contacts stay as they are.
+
+<a id="switch-light-note"></a>
+
+> **Note:** Each switch has a `{name} Light` connection beside its relay. An
+> ESPHome Light bound to it works in Advanced Lighting Scenes and load groups
+> too, and both connections can be used at once.
 
 <a id="climate-services-note"></a>
 
-> \*\* **Climate remote sensor:** The Climate sub-driver supports using an
-> external Control4 temperature sensor instead of the climate device's built-in
-> sensor. This feature requires the ESPHome device YAML to define user-defined
-> API services (e.g., `set_remote_temperature` and `use_internal_temperature`).
-> See the ESPHome Climate sub-driver documentation for full details and YAML
-> examples.
+> **Note:** The Climate sub-driver supports using an external Control4
+> temperature sensor instead of the climate device's built-in sensor. This
+> feature requires the ESPHome device YAML to define user-defined API services
+> (e.g., `set_remote_temperature` and `use_internal_temperature`). See the
+> ESPHome Climate sub-driver documentation for full details and YAML examples.
 
 ### Bluetooth Proxy Bindings
 
@@ -1135,12 +1221,10 @@ and retry until a slot becomes available.
 1. **Select a discovered device** from the dropdown. A connection will be
    automatically created.
 
-1. **Add the appropriate sub-driver:**
-
-   - Search for the driver matching your device type (e.g., "ESPHome BTHome")
-   - Add it to your project
-
-1. **Bind the sub-driver** to the connection created in step 4.
+1. **Wait for its sub-driver.** The driver adds the one for the device's type,
+   named after the device, in this driver's room, and connects it. To add it by
+   hand instead, search for the driver matching your device type (e.g., "ESPHome
+   BTHome"), add it to your project and bind it to the device's connection.
 
 1. **Configure the sub-driver** properties as needed.
 
@@ -1171,9 +1255,8 @@ Exceeding these limits may cause:
 - "Allocation failed" errors for active connections
 - Delayed or failed commands to active devices
 
-> **Warning:** If you see "Too many BLE events to process" in the logs, the
-> proxy is overwhelmed. Reduce the number of tracked devices or add another
-> proxy.
+> ⚠️ If you see "Too many BLE events to process" in the logs, the proxy is
+> overwhelmed. Reduce the number of tracked devices or add another proxy.
 
 ### Busy BLE Environments
 

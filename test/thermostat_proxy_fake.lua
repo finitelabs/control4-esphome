@@ -11,6 +11,8 @@
 --- - It takes no hold mode beyond Off until ALLOWED_HOLD_MODES_CHANGED.
 --- - Its fan and humidity mode lists are driver.xml's fan_modes and humidity_modes until a non-empty
 ---   ALLOWED_FAN_MODES_CHANGED or ALLOWED_HUMIDITY_MODES_CHANGED replaces them. An empty one changes nothing.
+--- - A driver update blanks its variables, HVAC_STATE (1107) among them, but not the state it holds: an
+---   HVAC_STATE_CHANGED that repeats that state changes nothing, and FORCE_INFO writes the variable from it.
 ---
 --- It is the driver's library-independent view of the proxy: it knows no lib.thermostat internals.
 
@@ -21,12 +23,15 @@ P.PROXY = 5001
 P.PROXY_DEVICE = 7101
 --- The proxy's SCALE variable.
 P.SCALE_VARIABLE = 1100
+--- The proxy's HVAC_STATE variable.
+P.HVAC_STATE_VARIABLE = 1107
 
 --- @class ThermostatFakeProxy
 --- @field clock table
 --- @field notes { cmd: string, params: table<string, any> }[] Every notify, in order.
 --- @field vars table<string, string> The proxy's variables.
 --- @field connected boolean|nil
+--- @field hvacState string|nil The HVAC state it holds.
 --- @field scale "C"|"F"|nil The scale last told.
 --- @field caps table<string, string> The dynamic capabilities, merged.
 --- @field holdModes string[]|nil
@@ -38,14 +43,16 @@ local Proxy = {}
 Proxy.__index = Proxy
 
 --- Install the fake. opts.variables seeds the proxy's variables, as after a restart; opts.project is the
---- project's scale; opts.unreadableMs is how long the proxy can't be read from now.
+--- project's scale; opts.unreadableMs is how long the proxy can't be read from now; opts.hvacState is the HVAC state
+--- it holds from before, as after a driver update.
 --- @param clock table
---- @param opts { variables: table<integer, string>|nil, project: string|nil, unreadableMs: integer|nil, presets: string|nil }|nil
+--- @param opts { variables: table<integer, string>|nil, project: string|nil, unreadableMs: integer|nil, presets: string|nil, hvacState: string|nil }|nil
 --- @return ThermostatFakeProxy
 function P.install(clock, opts)
   opts = opts or {}
   local p =
     setmetatable({ clock = clock, notes = {}, vars = {}, caps = {}, modes = {}, presets = opts.presets or "" }, Proxy)
+  p.hvacState = opts.hvacState
   for id, value in pairs(opts.variables or {}) do
     p.vars[tostring(id)] = value
   end
@@ -152,6 +159,13 @@ function Proxy:_heard(cmd, params)
   elseif cmd == "SCALE_CHANGED" then
     self.scale = copy.SCALE
     self:_setVar(P.SCALE_VARIABLE, copy.SCALE == "C" and "CELSIUS" or "FAHRENHEIT")
+  elseif cmd == "HVAC_STATE_CHANGED" then
+    if copy.STATE ~= self.hvacState then
+      self.hvacState = copy.STATE
+      self.vars[tostring(P.HVAC_STATE_VARIABLE)] = copy.STATE
+    end
+  elseif cmd == "FORCE_INFO" then
+    self.vars[tostring(P.HVAC_STATE_VARIABLE)] = self.hvacState
   elseif cmd == "DYNAMIC_CAPABILITIES_CHANGED" then
     for k, v in pairs(copy) do
       self.caps[k] = v

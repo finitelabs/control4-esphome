@@ -6,7 +6,7 @@
 -- template renders. Keep this list current.
 --
 -- Deltas against upstream:
---   1. setupC4Connection reuses one network binding per protocol://host:port
+--   1. setupC4Connection reuses one network binding per protocol://address:port
 --      rather than allocating a fresh one on every WebSocket:new(), which leaked
 --      a slot from the 6100-6199 pool on each reconnect until the pool ran out.
 --   2. delete() takes an optional onComplete, run after the close timer releases the
@@ -19,8 +19,15 @@
 --   5. Metrics are removed, and the module prints only when DEBUG_WEBSOCKET is set.
 --   6. The class is named WebSocket (upstream: wsObject) and carries LuaDoc; string.unpack
 --      is aliased as sunpack for the type checker, and the unused rsv flags are _-prefixed.
+--   7. new() takes an optional connectAddress, the address CreateNetworkConnection
+--      opens. The Host header still comes from the URL host. Omitted, or equal to
+--      that host, nothing changes. Otherwise the socket registry and the binding
+--      pool key on it, so one URL can be open to two addresses.
+--   8. The four Set...Function setters report a callback's failure, with its traceback, to
+--      ON_HANDLER_ERROR when a driver sets it, as handlers.lua does, and print it only
+--      otherwise. test/test_callback_errors.lua covers it.
 --
--- test/test_websocket.lua covers 1 and 2, and the upstream fixes the fork once carried as
+-- test/test_websocket.lua covers 1, 2 and 7, and the upstream fixes the fork once carried as
 -- its own: the zero-padded 64-bit length (v17), the pong echo and the split frame header
 -- (v18), Send's opcode and the Host header's default port, and the reconnect resets (v19,
 -- v20).
@@ -35,6 +42,7 @@ require("drivers-common-public.global.timer")
 --- @field connected boolean Whether the WebSocket is currently connected.
 --- @field protocol string The WebSocket protocol (ws or wss).
 --- @field host string The host address.
+--- @field connectAddress string The address the connection is opened to.
 --- @field port number The port number.
 --- @field resource string The resource path.
 --- @field buf string The receive buffer.
@@ -73,17 +81,16 @@ end
 --- @param additionalHeaders? string[] Additional headers.
 --- @param wssOptions? table WSS options.
 --- @param keepAliveOptions? { sendPings?: boolean, pingInterval?: number, pongResponseTimeout?: number, missedPongsTrigger?: number } Pings default on, every 30 s (at least 15), 10 s to answer (at least 5, and under the interval), closing after 1 miss.
+--- @param connectAddress? string Address to open the connection to. Defaults to the URL host. The Host header still comes from the URL. No port; the URL's port is used.
 --- @return WebSocket|nil ws The WebSocket instance or nil on error.
 --- @return string? error Error message if creation failed.
-function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
+function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions, connectAddress)
   if type(additionalHeaders) ~= "table" then
     additionalHeaders = nil
   end
 
-  if self.Sockets and self.Sockets[url] then
-    local ws = self.Sockets[url]
-    ws.additionalHeaders = additionalHeaders
-    return ws
+  if type(connectAddress) ~= "string" or connectAddress == "" then
+    connectAddress = nil
   end
 
   -- important values to be incorporated into our WebSocket object
@@ -112,6 +119,21 @@ function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
   end
 
   port = tonumber(port)
+
+  if connectAddress == host then
+    connectAddress = nil
+  end
+
+  local socketKey = url
+  if connectAddress then
+    socketKey = url .. "\0" .. connectAddress
+  end
+
+  if self.Sockets and self.Sockets[socketKey] then
+    local ws = self.Sockets[socketKey]
+    ws.additionalHeaders = additionalHeaders
+    return ws
+  end
 
   if type(wssOptions) ~= "table" then
     wssOptions = {}
@@ -152,6 +174,7 @@ function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
       url = url,
       protocol = protocol,
       host = host,
+      connectAddress = connectAddress or host,
       port = port,
       resource = resource,
       buf = "",
@@ -162,15 +185,16 @@ function WebSocket:new(url, additionalHeaders, wssOptions, keepAliveOptions)
       pongResponseTimeout = keepAliveOptions.pongResponseTimeout,
       missedPongsTrigger = keepAliveOptions.missedPongsTrigger,
       missedPongs = 0,
+      socketKey = socketKey,
     }
 
-    ws.timerPrefix = "WS_" .. url .. "_Timer_"
+    ws.timerPrefix = "WS_" .. socketKey .. "_Timer_"
 
     setmetatable(ws, self)
     self.__index = self
 
     self.Sockets = self.Sockets or {}
-    self.Sockets[url] = ws
+    self.Sockets[socketKey] = ws
 
     ws:setupC4Connection()
 
@@ -236,8 +260,9 @@ function WebSocket:Close()
       self.deleteAfterClosing = nil
 
       if self.Sockets then
-        if self.url then
-          self.Sockets[self.url] = nil
+        local key = self.socketKey or self.url
+        if key then
+          self.Sockets[key] = nil
         end
         if self.netBinding then
           OCS[self.netBinding] = nil
@@ -316,17 +341,30 @@ function WebSocket:Send(s, opcode)
   return self
 end
 
+--- A callback whose error is reported and goes no further. A frame's data can hold a secret, so it is left out.
+--- @param name string The callback's name.
+--- @param f fun(websocket: WebSocket, data: string?) The callback function.
+--- @return fun(websocket: WebSocket, data: string?)
+local function reporting(name, f)
+  return function(websocket, data)
+    local success, ret = xpcall(function()
+      return f(websocket, data)
+    end, debug.traceback)
+    if success == false then
+      if ON_HANDLER_ERROR then
+        ON_HANDLER_ERROR("WebSocket." .. name, ret)
+      else
+        print("Websocket callback " .. name .. " error: ", ret)
+      end
+    end
+  end
+end
+
 --- Sets the callback for received messages.
 --- @param f fun(websocket: WebSocket, data: string) The callback function.
 --- @return WebSocket self
 function WebSocket:SetProcessMessageFunction(f)
-  local _f = function(websocket, data)
-    local success, ret = pcall(f, websocket, data)
-    if success == false then
-      print("Websocket callback ProcessMessage error: ", ret, data)
-    end
-  end
-  self.ProcessMessage = _f
+  self.ProcessMessage = reporting("ProcessMessage", f)
 
   return self
 end
@@ -335,13 +373,7 @@ end
 --- @param f fun(websocket: WebSocket) The callback function.
 --- @return WebSocket self
 function WebSocket:SetClosedByRemoteFunction(f)
-  local _f = function(websocket)
-    local success, ret = pcall(f, websocket)
-    if success == false then
-      print("Websocket callback ClosedByRemote error: ", ret)
-    end
-  end
-  self.ClosedByRemote = _f
+  self.ClosedByRemote = reporting("ClosedByRemote", f)
 
   return self
 end
@@ -350,13 +382,7 @@ end
 --- @param f fun(websocket: WebSocket) The callback function.
 --- @return WebSocket self
 function WebSocket:SetEstablishedFunction(f)
-  local _f = function(websocket)
-    local success, ret = pcall(f, websocket)
-    if success == false then
-      print("Websocket callback Established error: ", ret)
-    end
-  end
-  self.Established = _f
+  self.Established = reporting("Established", f)
 
   return self
 end
@@ -365,13 +391,7 @@ end
 --- @param f fun(websocket: WebSocket) The callback function.
 --- @return WebSocket self
 function WebSocket:SetOfflineFunction(f)
-  local _f = function(websocket)
-    local success, ret = pcall(f, websocket)
-    if success == false then
-      print("Websocket callback Offline error: ", ret)
-    end
-  end
-  self.Offline = _f
+  self.Offline = reporting("Offline", f)
 
   return self
 end
@@ -386,9 +406,9 @@ end
 -- A driver that reconnects (e.g. cloud MQTT-over-WS) eventually exhausts the
 -- pool and the assert below fires.
 --
--- The cache key is protocol://host:port, not host alone: the binding carries the
--- port (NetPortOptions) and owns the OCS/RFN callbacks, so two sockets to
--- different ports on the same host must not share one.
+-- The cache key is protocol://address:port, not the address alone: the binding
+-- carries the port (NetPortOptions) and owns the OCS/RFN callbacks, so two
+-- sockets to different ports on the same address must not share one.
 --
 -- Each endpoint keeps a LIST of bindings, and a new socket takes the first one
 -- no live socket still owns. One binding per endpoint cannot cover both cases:
@@ -403,8 +423,9 @@ local _netBindingHighWaterMark = 6099
 local _netBindingByEndpoint = {}
 
 function WebSocket:setupC4Connection()
-  local endpointKey = self.host
-    and string.format("%s://%s:%s", tostring(self.protocol), tostring(self.host), tostring(self.port))
+  local address = self.connectAddress
+  local endpointKey = address
+    and string.format("%s://%s:%s", tostring(self.protocol), tostring(address), tostring(self.port))
 
   local bindings = endpointKey and _netBindingByEndpoint[endpointKey] or nil
   if bindings then
@@ -445,10 +466,10 @@ function WebSocket:setupC4Connection()
     self.Sockets[self.netBinding] = self
 
     if self.protocol == "wss" then
-      C4:CreateNetworkConnection(self.netBinding, self.host, "SSL")
+      C4:CreateNetworkConnection(self.netBinding, address, "SSL")
       C4:NetPortOptions(self.netBinding, self.port, "SSL", self.wssOptions)
     else
-      C4:CreateNetworkConnection(self.netBinding, self.host)
+      C4:CreateNetworkConnection(self.netBinding, address)
     end
 
     OCS = OCS or {}

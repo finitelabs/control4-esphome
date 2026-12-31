@@ -552,6 +552,23 @@ do
     T.eq("with the ESPHome device gone, the sensor hears DISCONNECTED", #sentTo(SENSOR_BINDING, "DISCONNECTED"), 1)
     T.eq("and no CONNECTED_PASSIVE", #sentTo(SENSOR_BINDING, "CONNECTED_PASSIVE"), 0)
   end)
+
+  case("a lock's REFRESH_ADVERTISEMENT opens no connection", function()
+    reset()
+    local client = newClient()
+    local connects = 0
+    client.bluetoothDeviceConnect = function()
+      connects = connects + 1
+      return deferred.new()
+    end
+    client._btConnections.allocated = {}
+    local proxy = newProxy(client)
+    proxy:handleCommand(LOCK, LOCK_BINDING, "REFRESH_ADVERTISEMENT", {}, {})
+    T.eq("no connect", connects, 0)
+    T.eq("and no answer", #sent, 0)
+    proxy:handleCommand(LOCK, LOCK_BINDING, "REFRESH_STATE", {}, {})
+    T.eq("a REFRESH_STATE does connect", connects, 1)
+  end)
 end
 
 T.finish()

@@ -264,6 +264,20 @@ H.test("an account with one lock uses it before its MAC is known", function()
   T.eq("the only lock's key is fetched", Properties["Offline Key"], NEW_KEY)
 end)
 
+H.test("a first key from the cloud connects at the next advertisement", function()
+  for _, status in ipairs({ "Listening", "Error: Offline key required" }) do
+    boot({ ["Offline Key"] = "", ["MAC Address"] = "Unknown" }, false)
+    signInRoutes({ [LOCK_ID] = { LockName = "Front Door", macAddress = MAC } })
+    routes["GET /locks/" .. LOCK_ID] = lockDetail(NEW_KEY)
+    Properties["Driver Status"] = status
+    EC.Request_Verification_Code()
+    EC.Verify_And_Fetch_Keys({ ["Verification Code"] = "123456" })
+    T.eq(status .. ": it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+    H.rfp(ESPHOME, "BLE_ADVERTISEMENT", { mac = MAC, advertisement = SerializeSafe({ rssi = -60 }) })
+    T.eq(status .. ": which connects", H.count("CONNECT", ESPHOME), 1)
+  end
+end)
+
 H.test("an HTTP failure shows its message", function()
   boot(nil, false)
   routes["POST /session"] = function()

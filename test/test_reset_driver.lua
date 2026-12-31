@@ -149,8 +149,20 @@ H.test("Yale keeps its key and login, and resets its settings", function()
     ["Key Slot"] = "3",
     ["Yale Email"] = "someone@example.invalid",
     ["Log Mode"] = "Print",
+    ["Cloud Status"] = "License Activated",
+    ["Name"] = "Front Door",
+    ["MAC Address"] = "AA:BB:CC:DD:EE:FF",
+    ["RSSI"] = "-60 dBm",
+    ["Last Seen"] = "2026-12-22 10:00:00",
+    ["Lock Status"] = "locked",
   })
   reset()
+  T.eq("the lock's address is gone", Properties["MAC Address"], "Unknown")
+  T.eq("so is its signal", Properties["RSSI"], "")
+  T.eq("so is its name", Properties["Name"], "")
+  T.eq("and when it was last seen", Properties["Last Seen"], "Never")
+  T.eq("Lock Status is unknown", Properties["Lock Status"], "Unknown")
+  T.eq("the license status stays", Properties["Cloud Status"], "License Activated")
   T.eq("Connection Mode is back to its default", Properties["Connection Mode"], "Poll")
   T.eq("so is Polling Interval", Properties["Polling Interval"], "60")
   T.eq("so is Log Mode", Properties["Log Mode"], "Off")

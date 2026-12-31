@@ -265,7 +265,7 @@ end
 --- clamped to the device's range, with x and y on the locus at that Kelvin. A full color on a device with CCT
 --- alone is its nearest white. Nil for any color on a device with neither color nor CCT.
 --- @param color LightColor
---- @param device LightDevice
+--- @param device LightGamut
 --- @param unclamped boolean|nil Keep a Kelvin past the range as given: a color told for the next on, not shown yet.
 --- @return LightColor|nil
 function Color.forDevice(color, device, unclamped)

@@ -325,6 +325,10 @@ local function onProxy(light, strCommand, tParams)
     light:groupDriver(strCommand, tParams)
     return
   end
+  local button, action
+  if strCommand == "BUTTON_ACTION" then
+    button, action = tointeger(Select(tParams, "BUTTON_ID")), tointeger(Select(tParams, "ACTION"))
+  end
   local toGroup = light.profile.loadGroups and TO_GROUP[strCommand]
   if toGroup then
     local params = tParams
@@ -332,6 +336,9 @@ local function onProxy(light, strCommand, tParams)
       params = { LEVEL = Select(tParams, "LIGHT_BRIGHTNESS_TARGET"), TIME = Select(tParams, "RATE") }
     end
     if light:toGroups(toGroup, params) then
+      if button and action then
+        light:handed(button, action)
+      end
       return
     end
   end
@@ -348,8 +355,6 @@ local function onProxy(light, strCommand, tParams)
   elseif ASKS[strCommand] then
     light:ask(strCommand, tParams, light.profile.proxy)
   elseif strCommand == "BUTTON_ACTION" then
-    local button = tointeger(Select(tParams, "BUTTON_ID"))
-    local action = tointeger(Select(tParams, "ACTION"))
     if button and action then
       light:button(button, action, true)
     end

@@ -384,6 +384,75 @@ do
     T.eq("the unlock is the command retried", retryCommand(), "unlock")
   end)
 
+  for _, mode in ipairs({ "Persistent", "Poll" }) do
+    H.test("in " .. mode .. " mode a restart asks for the next advertisement and opens no connection", function()
+      H.boot({ ["Connection Mode"] = mode, ["Offline Key"] = OFFLINE_KEY })
+      local asked = {}
+      for _, s in ipairs(H.bootSent) do
+        if s.binding == ESPHOME then
+          table.insert(asked, s.command)
+        end
+      end
+      -- REFRESH_STATE would make a direct proxy connect on its own
+      T.eq("all it sends its parent", table.concat(asked, ","), "REFRESH_ADVERTISEMENT")
+      advertised()
+      T.eq("the next advertisement connects, once", H.count("CONNECT", ESPHOME), 1)
+      T.eq("and brings it online", Properties["Driver Status"], "Listening")
+    end)
+  end
+
+  --- A restart with the link still up at the parent.
+  local function restartConnected(properties)
+    local all = { ["Connection Mode"] = "Persistent", ["Offline Key"] = OFFLINE_KEY, ["Driver Status"] = "Connected" }
+    for name, value in pairs(properties or {}) do
+      all[name] = value
+    end
+    H.boot(all)
+    H.sent = H.bootSent
+  end
+
+  H.test("a restart while connected closes the old link, then connects", function()
+    restartConnected()
+    T.eq("closes the old link", H.count("DISCONNECT", ESPHOME), 1)
+    T.eq("does not connect over it", H.count("CONNECT", ESPHOME), 0)
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "BLE connection closed" })
+    T.eq("its closing is no failure", H.armed("Reconnect"), false)
+    advertised()
+    T.eq("an advertisement waits for it too", H.count("CONNECT", ESPHOME), 0)
+    H.fire("OldLinkClosed")
+    T.eq("then connects, with no further advertisement", H.count("CONNECT", ESPHOME), 1)
+    advertised()
+    T.eq("once", H.count("CONNECT", ESPHOME), 1)
+    startHandshake()
+    H.rfp(ESPHOME, "DISCONNECTED", { reason = "BLE connection closed" })
+    T.eq("losing the new link is a failure", H.armed("Reconnect"), true)
+  end)
+
+  H.test("a lock sent while the old link closes goes out on the new one", function()
+    restartConnected()
+    lock()
+    T.eq("waits", H.count("CONNECT", ESPHOME), 0)
+    H.fire("OldLinkClosed")
+    T.eq("connects once", H.count("CONNECT", ESPHOME), 1)
+    H.rfp(ESPHOME, "CONNECTION_FAILED", { error = "x" })
+    H.clearSent()
+    H.fire("Reconnect")
+    H.rfp(ESPHOME, "CONNECTION_FAILED", { error = "x" })
+    T.eq("and is still the command retried", H.armed("Reconnect"), true)
+  end)
+
+  H.test("a restart while connected with no key closes and connects nothing", function()
+    restartConnected({ ["Offline Key"] = "" })
+    T.eq("no disconnect", H.count("DISCONNECT", ESPHOME), 0)
+    T.eq("no wait", H.armed("OldLinkClosed"), false)
+  end)
+
+  H.test("unbinding while the old link closes connects nothing", function()
+    restartConnected()
+    OBC[ESPHOME](ESPHOME, "ESPHOME_YALE", false)
+    T.eq("no wait", H.armed("OldLinkClosed"), false)
+  end)
+
   H.test("in Persistent mode the first advertisement connects and the next ones wait for it", function()
     H.boot(PERSISTENT)
     advertised()
@@ -1244,14 +1313,19 @@ do
       T.eq("the sixth failure gives up", Properties["Driver Status"], "Listening (reconnect failed)")
       T.falsy("with no reconnect armed", H.armed("Reconnect"))
       T.eq("and tells the lock proxy the lock is offline", toldOnline(), { "false" })
+      T.eq("no advertisement is asked for yet", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 0)
+      T.truthy("but one will be", H.armed("ReconnectRound"))
+      T.eq("once it can start a round", H.delay("ReconnectRound"), 301000)
 
       H.clearSent()
       now = now + 60
       advertise()
       T.eq("an advertisement a minute later connects nothing", H.count("CONNECT", ESPHOME), 0)
       now = now + 300
+      H.fire("ReconnectRound")
+      T.eq("five minutes after giving up it asks for one", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
       advertise()
-      T.eq("one five minutes after giving up starts a fresh round", H.count("CONNECT", ESPHOME), 1)
+      T.eq("which starts a fresh round", H.count("CONNECT", ESPHOME), 1)
     end
   )
 
@@ -1280,8 +1354,69 @@ do
     Properties["Offline Key"] = OFFLINE_KEY
     OnPropertyChanged("Offline Key")
     T.eq("an Offline Key puts it back to listening", Properties["Driver Status"], "Listening")
+    T.eq("and asks for its next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
     advertise()
-    T.eq("and the next advertisement reads the lock", H.count("CONNECT", ESPHOME), 1)
+    T.eq("which reads the lock", H.count("CONNECT", ESPHOME), 1)
+  end)
+
+  for _, mode in ipairs({ "Persistent", "Poll" }) do
+    H.test(mode .. ": a first Offline Key entered while listening connects at the next advertisement", function()
+      H.boot({ ["Connection Mode"] = mode })
+      advertise()
+      T.eq("with no key it only listens", H.count("CONNECT", ESPHOME), 0)
+      Properties["Offline Key"] = OFFLINE_KEY
+      OnPropertyChanged("Offline Key")
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+
+    H.test("a change to " .. mode .. " mode connects at the next advertisement", function()
+      H.boot({ ["Connection Mode"] = mode == "Poll" and "Persistent" or "Poll", ["Offline Key"] = OFFLINE_KEY })
+      Properties["Connection Mode"] = mode
+      OnPropertyChanged("Connection Mode")
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+  end
+
+  for _, property in ipairs({
+    { name = "Offline Key", value = string.rep("FEDCBA9876543210", 2) },
+    { name = "Key Slot", value = "2" },
+  }) do
+    H.test("Persistent: a corrected " .. property.name .. " connects soon after the reconnects ran out", function()
+      H.boot(PERSISTENT)
+      advertise()
+      for _ = 1, 5 do
+        failConnect()
+        H.fire("Reconnect")
+      end
+      failConnect()
+      T.eq("the driver has given up", Properties["Driver Status"], "Listening (reconnect failed)")
+      H.clearSent()
+      now = now + 60
+      Properties[property.name] = property.value
+      OnPropertyChanged(property.name)
+      T.eq("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 1)
+      advertise()
+      T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
+    end)
+  end
+
+  H.test("clearing the Offline Key asks for nothing", function()
+    H.boot(PERSISTENT)
+    Properties["Offline Key"] = ""
+    OnPropertyChanged("Offline Key")
+    T.eq("no advertisement is asked for", H.count("REFRESH_ADVERTISEMENT", ESPHOME), 0)
+  end)
+
+  H.test("Reset Driver connects at the next advertisement", function()
+    H.boot(PERSISTENT)
+    EC.Reset_Driver({ ["Are You Sure?"] = "Yes" })
+    T.truthy("it asks for the next advertisement", H.count("REFRESH_ADVERTISEMENT", ESPHOME) > 0)
+    advertise()
+    T.eq("which connects", H.count("CONNECT", ESPHOME), 1)
   end)
 end
 

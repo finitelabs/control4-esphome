@@ -231,8 +231,8 @@ update-xml-modified: $(VENV_STAMP)
 
 # ─── Docs ─────────────────────────────────────────────────────────────────────
 
-.PHONY: docs docs-html docs-pdf docs-readme docs-drivercentral
-docs: docs-readme docs-html docs-pdf docs-drivercentral ## Generate all documentation
+.PHONY: docs docs-html docs-pdf docs-extra docs-readme docs-drivercentral
+docs: docs-readme docs-html docs-pdf docs-extra docs-drivercentral ## Generate all documentation
 
 # The README is committed, so it comes from the OSS docs, which never carry the support contacts.
 
@@ -272,12 +272,24 @@ define DOCS_DRIVERCENTRAL
 	done
 endef
 
+# Sets doc_name to "<name> Documentation", the title of driver_dir's document and its PDF's file name. The name is the
+# "pdf" one in variants.json, which its variants share, or else the driver's own.
+define SET_DOC_NAME
+if [ -f "$${driver_dir}.variant_pdf" ]; then \
+	doc_name=$$(cat "$${driver_dir}.variant_pdf"); \
+else \
+	doc_name=$$($(VENV_PY) tools/package.py xml-get-name "$${driver_dir}driver.xml"); \
+fi; \
+doc_name="$$doc_name Documentation"
+endef
+
 docs-html: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		for driver_dir in build/$$build/drivers/*/; do \
+			$(SET_DOC_NAME); \
 			$(VENV_PY) tools/docs.py md2html \
 				"$${driver_dir}www/documentation/index.md" \
-				"$${driver_dir}www/documentation"; \
+				"$${driver_dir}www/documentation" "$$doc_name"; \
 		done; \
 	done
 
@@ -285,17 +297,29 @@ docs-pdf: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/docs"; \
 		for driver_dir in build/$$build/drivers/*/; do \
-			if [ -f "$${driver_dir}.variant_pdf" ]; then \
-				driver_display_name=$$(cat "$${driver_dir}.variant_pdf"); \
-			else \
-				driver_display_name=$$($(VENV_PY) tools/package.py xml-get-name "$${driver_dir}driver.xml"); \
-			fi; \
-			pdf_output="dist/$$build/docs/$$driver_display_name Documentation.pdf"; \
+			$(SET_DOC_NAME); \
+			pdf_output="dist/$$build/docs/$$doc_name.pdf"; \
 			if [ -f "$$pdf_output" ]; then continue; fi; \
 			$(WEASYPRINT_ENV) $(VENV_PY) tools/docs.py html2pdf \
 				"$$(pwd)/$${driver_dir}www/documentation/index.html" \
 				"$$pdf_output" || exit 1; \
 		done; \
+	done
+
+# Each name in EXTRA_DOCS, set in Makefile.local, is a document beside the drivers' own: documentation/<name>.md, built
+# after the preprocessor in every distribution into "<title>.pdf" in docs/, which the zip and the release carry. Its
+# title is EXTRA_DOC_TITLE_<name>.
+EXTRA_DOCS ?=
+
+docs-extra: $(VENV_STAMP)
+	@$(foreach name,$(EXTRA_DOCS),[ -n "$(EXTRA_DOC_TITLE_$(name))" ] || { echo "Error: EXTRA_DOCS names $(name), but EXTRA_DOC_TITLE_$(name) is not set" >&2; exit 1; };) \
+	for build in $(DISTRIBUTIONS); do \
+		mkdir -p "dist/$$build/docs"; \
+		$(foreach name,$(EXTRA_DOCS),doc="build/$$build/documentation/$(name)"; \
+		[ -f "$$doc.md" ] || { echo "Error: EXTRA_DOCS names $(name), but there is no documentation/$(name).md" >&2; exit 1; }; \
+		$(VENV_PY) tools/docs.py md2html "$$doc.md" "$$doc.html" "$(EXTRA_DOC_TITLE_$(name))" && \
+		$(WEASYPRINT_ENV) $(VENV_PY) tools/docs.py html2pdf "$$(pwd)/$$doc.html" \
+			"dist/$$build/docs/$(EXTRA_DOC_TITLE_$(name)).pdf" || exit 1;) \
 	done
 
 # ─── Package ──────────────────────────────────────────────────────────────────
@@ -306,6 +330,8 @@ docs-pdf: $(VENV_STAMP)
 # so both subfolders are created up front. preprocess.py writes
 # build/<build>/.encrypted for a DriverCentral build or one it substituted a secret into.
 # Each oss package carries LICENSE, which preprocess.py lists in its build copy of driver.c4zproj.
+# Each driver's squished source must load with only the modules it bundles (tools/check-loads.lua), checked before an
+# encrypted build removes it.
 package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/c4z" "dist/$$build/source"; \
@@ -315,6 +341,11 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 			cd "build/$$build/drivers/$$dir" && \
 			"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.c4zproj && \
 			cd "$$pwd_saved" || exit 1; \
+		done; \
+		for driver_dir in build/$$build/drivers/*/; do \
+			dir=$$(basename "$$driver_dir"); \
+			(cd "$$driver_dir" && luajit ../../../../tools/check-loads.lua "../../../../dist/$$build/source/$$dir.lua") \
+				|| exit 1; \
 		done; \
 		if [ -e "build/$$build/.encrypted" ]; then \
 			rm -rf "dist/$$build/source"; \

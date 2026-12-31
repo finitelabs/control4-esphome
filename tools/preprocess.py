@@ -118,6 +118,7 @@ def process_file(
     conditions: set[str],
     passthrough_unknown: bool = False,
     driver_names: list[str] | None = None,
+    embedded: dict[str, list[str]] | None = None,
 ) -> None:
     """
     Process a file for conditional directives.
@@ -131,6 +132,9 @@ def process_file(
             distribution-level conditions survive for the next processing pass.
         driver_names: Every driver the build packages, which `#driver-filenames`
             expands to; None leaves the directive in place for a later pass.
+        embedded: Each host's package name and the package names of the drivers
+            it embeds, which `#embedded-drivers` expands to; None leaves the
+            directive in place.
     """
     # Stack to track nested conditions: (condition, parent_including, transparent)
     # transparent=True means this condition is unknown and should be passed through
@@ -179,6 +183,8 @@ def process_file(
 
     # One "<driver>.c4z", line per packaged driver (Lua comment style)
     driver_filenames_pattern = re.compile(r"^(\s*)--\s*#driver-filenames\s*$")
+    # One `["<host>.c4z"] = { "<driver>.c4z", ... },` line per host (Lua comment style)
+    embedded_drivers_pattern = re.compile(r"^(\s*)--\s*#embedded-drivers\s*$")
     # Retired #variant-filenames (Lua comment style)
     variant_filenames_pattern = re.compile(r"^\s*--\s*#variant-filenames\b")
 
@@ -323,6 +329,15 @@ def process_file(
             indent = driver_filenames_match.group(1)
             for name in driver_names:
                 output_lines.append(f'{indent}"{name}.c4z",\n')
+            continue
+
+        # #embedded-drivers: one line per host and the drivers it embeds
+        embedded_match = embedded_drivers_pattern.match(line)
+        if embedded_match and including and embedded is not None:
+            indent = embedded_match.group(1)
+            for host, names in sorted(embedded.items()):
+                files = ", ".join(f'"{name}.c4z"' for name in names)
+                output_lines.append(f'{indent}["{host}.c4z"] = {{ {files} }},\n')
             continue
 
         # If we're including this line, add it to the output
@@ -494,16 +509,60 @@ def expand_variants(drivers_dir: Path) -> None:
             shutil.rmtree(driver_dir)
 
 
-def packaged_driver_names(drivers_dir: Path, conditions: set[str]) -> list[str]:
+def embedded_pairs(answers: Path) -> list[tuple[str, list[str]]]:
     """
-    The `.c4z` names a build packages: each driver's `driver.c4zproj`, its
-    directives resolved for this build, names its package in `<Driver name>`.
+    The `embedded_drivers` answer in `.copier-answers.yml`: each host's driver
+    folder and the folders of the drivers it embeds, a host named twice once;
+    none without an answers file or an answer. A long answer is folded onto
+    indented lines, which are part of it.
+    """
+    if not answers.is_file():
+        return []
+    value, found = [], False
+    for line in answers.read_text().splitlines():
+        if found and line[:1] in (" ", "\t") and line.strip():
+            value.append(line.strip())
+        elif found:
+            break
+        elif line.startswith("embedded_drivers:"):
+            found = True
+            value.append(line[len("embedded_drivers:") :].strip())
+    pairs: dict[str, list[str]] = {}
+    for pair in " ".join(value).strip("'\"").split():
+        host, _, names = pair.partition(":")
+        pairs.setdefault(host, []).extend(n for n in names.split(",") if n)
+    return list(pairs.items())
+
+
+def embedded_drivers(
+    packages: dict[str, str], pairs: list[tuple[str, list[str]]]
+) -> dict[str, list[str]]:
+    """
+    Each host's package name and the package names of the drivers it embeds.
+
+    Args:
+        packages: Each driver folder's package name, as `package_names` reads them
+        pairs: Each host folder and the folders it embeds, as `embedded_pairs`
+            reads them; a folder this build has no driver for is left out
+    """
+    embedded = {}
+    for host, names in pairs:
+        found = [packages[name] for name in names if name in packages]
+        if host in packages and found:
+            embedded[packages[host]] = found
+    return embedded
+
+
+def package_names(drivers_dir: Path, conditions: set[str]) -> dict[str, str]:
+    """
+    Each driver folder's package name: its `driver.c4zproj`, its directives
+    resolved for this build, names its package in `<Driver name>`.
 
     Args:
         drivers_dir: The build's drivers directory, after variant expansion
         conditions: Set of enabled conditions
     """
-    names = []
+    names = {}
     for driver_dir in sorted(drivers_dir.iterdir()):
         project = driver_dir / "driver.c4zproj"
         if not project.is_file():
@@ -512,14 +571,26 @@ def packaged_driver_names(drivers_dir: Path, conditions: set[str]) -> list[str]:
         match = re.search(r'<Driver\b[^>]*\bname="([^"]+)"', project.read_text())
         if not match:
             raise ValueError(f"{project} names no <Driver name>")
-        names.append(match.group(1))
-    return sorted(names)
+        names[driver_dir.name] = match.group(1)
+    return names
+
+
+def packaged_driver_names(drivers_dir: Path, conditions: set[str]) -> list[str]:
+    """
+    The `.c4z` names a build packages, as `package_names` reads them.
+
+    Args:
+        drivers_dir: The build's drivers directory, after variant expansion
+        conditions: Set of enabled conditions
+    """
+    return sorted(package_names(drivers_dir, conditions).values())
 
 
 def process_directory(
     build_dir: Path,
     conditions: set[str],
     driver_names: list[str] | None = None,
+    embedded: dict[str, list[str]] | None = None,
 ):
     """
     Copy a directory and process all files for conditional directives.
@@ -528,6 +599,7 @@ def process_directory(
         build_dir: Build directory
         conditions: Set of enabled conditions
         driver_names: Every driver the build packages, for `#driver-filenames`
+        embedded: Each host and the drivers it embeds, for `#embedded-drivers`
     """
     # Copy and process all files and subdirectories
     for item in os.listdir(build_dir):
@@ -535,10 +607,15 @@ def process_directory(
 
         if build_item_path.is_dir():
             # Recursively copy and process subdirectories
-            process_directory(build_item_path, conditions, driver_names)
+            process_directory(build_item_path, conditions, driver_names, embedded)
         else:
             # Process the file for conditional directives
-            process_file(build_item_path, conditions, driver_names=driver_names)
+            process_file(
+                build_item_path,
+                conditions,
+                driver_names=driver_names,
+                embedded=embedded,
+            )
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -888,10 +965,14 @@ def main():
     # Expand template variants before processing conditionals
     expand_variants(build_dir / "drivers")
 
-    driver_names = packaged_driver_names(build_dir / "drivers", conditions)
+    packages = package_names(build_dir / "drivers", conditions)
+    driver_names = sorted(packages.values())
+    embedded = embedded_drivers(
+        packages, embedded_pairs(repo_root / ".copier-answers.yml")
+    )
 
     # Copy and process src directory
-    process_directory(build_dir, conditions, driver_names)
+    process_directory(build_dir, conditions, driver_names, embedded)
 
     add_shared_doc_images(
         build_dir, repo_root / "resources" / "documentation" / "images"

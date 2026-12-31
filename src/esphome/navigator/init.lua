@@ -27,6 +27,7 @@ require("drivers-common-public.global.timer")
 require("drivers-common-public.global.url")
 local JSON = require("JSON")
 local log = require("lib.logging")
+local variableListeners = require("lib.variable-listeners")
 local Chips = require("esphome.navigator.chips")
 local Comfort = require("esphome.navigator.comfort")
 local Devices = require("esphome.navigator.devices")
@@ -737,7 +738,7 @@ function Navigator:listen()
   end
   for key, watch in pairs(self.needed) do
     if self.watched[key] == nil then
-      RegisterVariableListener(watch[1], watch[2], function()
+      variableListeners.register(watch[1], watch[2], function()
         self:later()
       end)
       self.watched[key] = watch
@@ -3125,7 +3126,6 @@ function Navigator:eventPage(thermostat)
   if thermostat == nil or draft == nil or draft.thermostat ~= thermostat or not self:hasThermostat(thermostat) then
     return nil
   end
-  local info = Comfort.read(thermostat)
   local clock24 = clock24()
   local rows = {}
   if draft.slot ~= nil then

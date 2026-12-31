@@ -140,7 +140,7 @@ local function step(n)
       cloud.poll(1)
     end
     gate:_check()
-    TimerFunctions[Timer.heartbeat](Timer.heartbeat, 0)
+    TimerFunctions[Timer.Heartbeat](Timer.Heartbeat, 0)
   end
 end
 

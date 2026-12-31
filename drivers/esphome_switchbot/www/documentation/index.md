@@ -139,14 +139,12 @@ for setting it up.
 1. Download the latest `control4-esphome.zip` from
    [DriverCentral](https://drivercentral.io/platforms/control4-drivers/utility/esphome).
 1. Extract and install the `esphome_switchbot.c4z` driver.
-1. Use the "Search" tab to find "ESPHome SwitchBot" and add it to your project.
 
 <!-- #else -->
 
 1. Download the latest `control4-esphome.zip` from
    [Github](https://github.com/finitelabs/control4-esphome/releases/latest).
 1. Extract and install the `esphome_switchbot.c4z` driver.
-1. Use the "Search" tab to find "ESPHome SwitchBot" and add it to your project.
 
 <!-- #endif -->
 
@@ -158,8 +156,10 @@ for setting it up.
    Bluetooth Devices" dropdown.
 1. Select your SwitchBot device from the list. A connection binding will be
    automatically created.
-1. Go to the "Connections" tab and bind the ESPHome SwitchBot driver to the
-   newly created SwitchBot connection.
+1. The ESPHome driver adds an ESPHome SwitchBot driver named after the device,
+   in its room, and binds it to the new connection. To add one by hand instead,
+   use the "Search" tab to find "ESPHome SwitchBot", add it to your project and
+   bind it to the device's connection in the "Connections" tab.
 
 ## Driver Properties
 
@@ -339,12 +339,12 @@ relevant to the connected device will be shown.
 
 #### Water Leak Detector
 
-| Property      | Description        |
-| ------------- | ------------------ |
-| Leak Detected | Leak state         |
-| Tamper        | Tamper state       |
-| Battery       | Battery level (%)  |
-| Battery Low   | Low battery status |
+| Property      | Description           |
+| ------------- | --------------------- |
+| Leak Detected | Leak state            |
+| Tamper        | Tamper state (Yes/No) |
+| Battery       | Battery level (%)     |
+| Battery Low   | Low battery status    |
 
 ## Driver Actions
 
@@ -377,6 +377,9 @@ Monitoring is Enabled.
 
 # <span style="color:#17BCF2">Device Types</span>
 
+[Device Data](#device-data) lists the properties each device type shows,
+[Events](#events) its events and [Connections](#connections) its connections.
+
 ## Bot
 
 The SwitchBot Bot is a physical button pusher that operates in two modes:
@@ -395,17 +398,13 @@ The SwitchBot Bot is a physical button pusher that operates in two modes:
 - State tracking (On/Off)
 
 > **Note:** Mode can only be changed in the SwitchBot app. The driver
-> automatically detects the current mode.
-
-**Properties shown:** State, Battery, Mode
+> automatically detects the current mode. A button connected to one of the other
+> mode's connections stays connected and still works the Bot, except on Turn
+> Off, which does nothing in Press mode.
 
 ## Plug Mini
 
 Smart plug with power monitoring. Does not require encryption.
-
-**Properties shown:** Channel 1 State, Channel 1 Power
-
-**Bindings:** RELAY
 
 ## Relay Switches
 
@@ -418,10 +417,6 @@ require encryption keys from SwitchBot cloud.
 | Relay Switch 1PM | 1        | Yes              |
 | Relay Switch 2PM | 2        | Yes              |
 
-**Properties shown:** Channel 1/2 State, Channel 1/2 Power (1PM/2PM only)
-
-**Bindings:** RELAY (Channel 2 creates dynamic binding for 2PM)
-
 ### Encryption Setup
 
 1. Enter your SwitchBot account email in "SwitchBot Username"
@@ -431,8 +426,7 @@ require encryption keys from SwitchBot cloud.
 
 ## Meters
 
-Passive temperature and humidity sensors. The driver automatically creates
-TEMPERATURE_VALUE and HUMIDITY_VALUE bindings.
+Passive temperature and humidity sensors.
 
 | Model                | Features                             |
 | -------------------- | ------------------------------------ |
@@ -442,56 +436,27 @@ TEMPERATURE_VALUE and HUMIDITY_VALUE bindings.
 | Meter Pro CO2        | Temperature, Humidity, CO2           |
 | Indoor/Outdoor Meter | Temperature, Humidity (dual sensors) |
 
-**Properties shown:** Temperature C, Temperature F, Humidity, CO2, Battery
-
 ## Motion and Presence Sensors
 
 Passive motion detection sensors with light level sensing.
 
-**Properties shown:** Motion, Light Level, Battery
-
-**Bindings:** CONTACT_SENSOR (reads Opened while motion is seen; on items added
-before this reading, Closed unless
-[Contact When Active](#contact-when-active--closed--opened-) is `Opened`)
-
-**Events:**
-
-- Motion Detected - Motion was detected
-- Motion Cleared - Motion cleared
+The Motion connection reads Opened while there is motion, and Closed otherwise.
+On items added before this reading, it reads the other way unless
+[Contact When Active](#contact-when-active--closed--opened-) is `Opened`.
 
 ## Contact Sensor
 
-Door/window contact sensor with physical button.
-
-**Properties shown:** Contact, Battery
-
-**Bindings:** CONTACT_SENSOR, BUTTON_LINK (for physical button)
+Door/window contact sensor. Its physical button has a BUTTON_LINK connection.
 
 The CONTACT_SENSOR connection reads Opened while the door is open, including
 when it has been left open a long time, and Closed while it is shut.
-
-**Events:**
-
-- Contact Opened - Contact was opened
-- Contact Closed - Contact was closed
-- Button Pressed - Physical button was pressed
 
 ## Water Leak Detector
 
 Water leak detection sensor with tamper detection.
 
-**Properties shown:** Leak Detected, Tamper, Battery, Battery Low
-
-**Bindings:** CONTACT_SENSOR (reads Opened while a leak is detected)
-
-**Events:**
-
-- Leak Detected - Water leak detected
-- Leak Cleared - Water leak cleared
-- Tamper Detected - Tamper detected
-- Tamper Cleared - Tamper cleared
-- Low Battery - Battery is low
-- Battery OK - Battery restored to normal
+The Leak and Tamper connections read Opened while there is a leak or tampering,
+and Closed otherwise.
 
 # <span style="color:#17BCF2">Programming</span>
 
@@ -547,13 +512,13 @@ The following variables are available for programming (varies by device type):
 
 ### Sensor Variables
 
-| Variable      | Type   | Devices         | Description                   |
-| ------------- | ------ | --------------- | ----------------------------- |
-| Motion        | STRING | Motion/Presence | Motion state (Detected/Clear) |
-| Light Level   | STRING | Motion/Presence | Ambient light level           |
-| Contact       | STRING | Contact Sensor  | Contact state (Open/Closed)   |
-| Leak Detected | STRING | Water Leak      | Leak state (Yes/No)           |
-| Tamper        | STRING | Water Leak      | Tamper state                  |
+| Variable      | Type   | Devices         | Description                        |
+| ------------- | ------ | --------------- | ---------------------------------- |
+| Motion        | STRING | Motion/Presence | Motion state (Detected/Clear)      |
+| Light Level   | STRING | Motion/Presence | Ambient light level                |
+| Contact       | STRING | Contact Sensor  | Contact state (Open/Closed)        |
+| Leak Detected | STRING | Water Leak      | Leak state (LEAK DETECTED/No Leak) |
+| Tamper        | STRING | Water Leak      | Tamper state (Yes/No)              |
 
 ## Connections
 

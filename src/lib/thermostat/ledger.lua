@@ -142,6 +142,11 @@ function Ledger:reset()
   CancelTimer("Thermostat.retry")
 end
 
+--- Another device may follow: the reported values go.
+function Ledger:forget()
+  self.reported = {}
+end
+
 --- Arm the timer for the earliest window's end.
 --- @private
 function Ledger:_arm()

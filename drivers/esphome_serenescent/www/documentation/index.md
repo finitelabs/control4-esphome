@@ -170,10 +170,11 @@ for setting it up.
 1. In the ESPHome driver, select your diffuser (listed as
    `<MAC> - ARMH-XXX - [Homedics SereneScent / Active Connection]`) in the
    **Select Bluetooth Devices** property. A connection is created for it.
-1. Use the "Search" tab to find "ESPHome SereneScent" and add it to your
-   project.
-1. In the "Connections" tab, bind the ESPHome SereneScent connection to the
-   diffuser's connection on the ESPHome driver.
+1. The ESPHome driver adds an ESPHome SereneScent driver named after the
+   diffuser, in its room, and binds it to that connection. To add one by hand
+   instead, use the "Search" tab to find "ESPHome SereneScent", add it to your
+   project and bind its ESPHome SereneScent connection to the diffuser's
+   connection in the "Connections" tab.
 
 <!-- #else -->
 
@@ -185,10 +186,11 @@ for setting it up.
 1. In the ESPHome driver, select your diffuser (listed as
    `<MAC> - ARMH-XXX - [Homedics SereneScent / Active Connection]`) in the
    **Select Bluetooth Devices** property. A connection is created for it.
-1. Use the "Search" tab to find "ESPHome SereneScent" and add it to your
-   project.
-1. In the "Connections" tab, bind the ESPHome SereneScent connection to the
-   diffuser's connection on the ESPHome driver.
+1. The ESPHome driver adds an ESPHome SereneScent driver named after the
+   diffuser, in its room, and binds it to that connection. To add one by hand
+   instead, use the "Search" tab to find "ESPHome SereneScent", add it to your
+   project and bind its ESPHome SereneScent connection to the diffuser's
+   connection in the "Connections" tab.
 
 <!-- #endif -->
 
@@ -213,19 +215,17 @@ any ESPHome driver or sub-driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current driver state. Common values:
+Displays the current status of the driver.
 
-- `Initializing` - Driver is starting up
-- `Disconnected` - Not bound, or no advertisement received since the driver
-  started or was reset
-- `Waiting for data` - Bound, waiting for the first advertisement
-- `Connecting` - A connection has been requested
-- `Connected` - Connected and exchanging commands or status
-- `Listening (next poll in Nm)` - Waiting for the next poll
-- `Connection failed: <reason>`, `Connection timed out`,
-  `No response from device`, `Disconnected: <reason>` or `Error: <message>` -
-  The last cycle failed and its commands were dropped; the next poll reads the
-  status again
+| Status                                                                                                                           | Meaning                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Initializing`                                                                                                                   | The driver is starting up.                                                                 |
+| `Disconnected`                                                                                                                   | Not bound, or no advertisement received since the driver started or was reset.             |
+| `Waiting for data`                                                                                                               | Bound, waiting for the first advertisement.                                                |
+| `Connecting`                                                                                                                     | A connection has been requested.                                                           |
+| `Connected`                                                                                                                      | Connected and exchanging commands or status.                                               |
+| `Listening (next poll in Nm)`                                                                                                    | Waiting for the next poll.                                                                 |
+| `Connection failed: <reason>`, `Connection timed out`, `No response from device`, `Disconnected: <reason>` or `Error: <message>` | The last cycle failed and its commands were dropped. The next poll reads the status again. |
 
 #### Driver Version (read-only)
 

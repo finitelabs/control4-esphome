@@ -98,6 +98,7 @@ function RFP.UPDATE_STATE(idBinding, _, tParams)
     level = Select(state, "level"),
     target = Select(state, "target"),
     moving = Select(state, "moving"),
+    partWay = Select(state, "partWay"),
     answer = Select(tParams, "change") ~= "report",
   })
 end

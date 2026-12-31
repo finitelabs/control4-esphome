@@ -13,6 +13,11 @@ local T = require("testlib")
 local H = require("ble_driver_harness")
 local deferred = require("deferred")
 local log = require("lib.logging")
+local SwitchBot = require("esphome.ble.parsers.switchbot")
+local bindings = require("lib.bindings")
+local persist = require("lib.persist")
+local values = require("lib.values")
+local yale_protocol = require("esphome.ble.yale_protocol")
 local ESPHomeClient = require("esphome.client")
 local ESPHomeProtoSchema = require("esphome.proto_schema")
 
@@ -146,6 +151,49 @@ H.test("the ESPHome Yale driver never logs its Offline Key or Yale Password", fu
   T.eq("the password is not logged", leaks(text, "Hunter2Password"), false)
 end)
 
+H.test("the ESPHome Yale driver never logs its half of the session key", function()
+  local encrypt, random = C4.Encrypt, math.random
+  -- Real AES leaves nothing of the plaintext in the encrypted packet, which is logged
+  C4.Encrypt = function(_, _, _, _, data)
+    return (data:gsub(".", function(c)
+      return string.char((c:byte() + 77) % 256)
+    end))
+  end
+  local nextByte = 0xA0
+  math.random = function() -- luacheck: ignore
+    nextByte = nextByte + 1
+    return nextByte
+  end
+  H.boot({
+    ["Offline Key"] = "00112233445566778899aabbccddeeff",
+    ["Log Level"] = "6 - Ultra",
+    ["Log Mode"] = "Print and Log",
+  })
+  local ok, text = pcall(captured, function()
+    H.rfp(5002, "CONNECTED", {
+      name = "Front Door",
+      mac = "AA:BB:CC:DD:EE:FF",
+      services = SerializeSafe({
+        {
+          uuid = H.uuidPairs(yale_protocol.UUID.SERVICE),
+          characteristics = {
+            { uuid = H.uuidPairs(yale_protocol.UUID.WRITE), handle = 20 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.READ), handle = 22 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.SECURE_WRITE), handle = 24 },
+            { uuid = H.uuidPairs(yale_protocol.UUID.SECURE_READ), handle = 26 },
+          },
+        },
+      }),
+    })
+    H.rfp(5002, "GATT_NOTIFY_SUBSCRIBED", { handle = "26", success = "true" })
+  end)
+  C4.Encrypt, math.random = encrypt, random -- luacheck: ignore
+  assert(ok, text)
+  T.eq("the key exchange is sent", H.count("GATT_WRITE", 5002), 1)
+  T.eq("the key bytes are not logged as hex", text:upper():find("A1A2A3A4A5A6A7A8", 1, true), nil)
+  T.eq("or as they are", leaks(text, "\161\162\163\164\165\166\167\168"), false)
+end)
+
 H.use("esphome_bthome")
 H.test("the ESPHome BTHome driver never logs its Bind Key", function()
   H.boot(ULTRA)
@@ -156,14 +204,48 @@ H.test("the ESPHome BTHome driver never logs its Bind Key", function()
 end)
 
 H.use("esphome_switchbot")
-H.test("the ESPHome SwitchBot driver never logs its Encryption Key or SwitchBot Password", function()
+H.test("the ESPHome SwitchBot driver never logs its Encryption Key, Key ID or SwitchBot Password", function()
   H.boot(ULTRA)
   local text = captured(function()
     setProperty("Encryption Key", "0123456789abcdef0123456789abcdef")
+    setProperty("Key ID", "C9")
     setProperty("SwitchBot Password", "Hunter2Password")
   end)
+  T.eq("the key ID is not logged", leaks(text, "C9"), false)
   T.eq("the key is not logged", leaks(text, "0123456789abcdef0123456789abcdef"), false)
   T.eq("the password is not logged", leaks(text, "Hunter2Password"), false)
+end)
+
+H.test("nor does it log the Key ID while it sends an encrypted command", function()
+  local RELAY = SwitchBot.DEVICE_NAMES[SwitchBot.DeviceTypeCode.RELAY_1]
+  local KEYS = { ["Key ID"] = "C9", ["Encryption Key"] = string.rep("0123456789abcdef", 2) }
+  H.boot(TableMerge(TableMerge({}, ULTRA), KEYS), function()
+    persist:set("TX_HANDLE", 12)
+    persist:set("RX_HANDLE", 14)
+    values:update("Device Type", RELAY, "STRING")
+  end)
+  -- The shim has no AES-128-CTR
+  local realEncrypt = C4.Encrypt
+  function C4:Encrypt(_cipher, _key, _iv, data)
+    return data
+  end
+  local text = captured(function()
+    H.rfp(bindings:getDynamicBinding("SwitchBot", "channel1").bindingId, "ON")
+    H.rfp(5001, "CONNECTED", { name = "Relay", mac = "AA:BB:CC:DD:EE:FF", deviceType = RELAY, services = "{}" })
+    H.rfp(5001, "GATT_NOTIFY_SUBSCRIBED", { handle = "14", success = "true" })
+    local iv = C4:Base64Encode("\1\0\0\0" .. string.rep("\17", 16))
+    H.rfp(5001, "GATT_NOTIFY_DATA", { handle = "14", data = iv })
+  end)
+  C4.Encrypt = realEncrypt
+  local writes = 0
+  for _, message in ipairs(H.sent) do
+    if message.command == "GATT_WRITE" then
+      writes = writes + 1
+      T.eq("write " .. writes .. " is not logged", text:find(message.params.data, 1, true), nil)
+    end
+  end
+  T.eq("the IV request and the command go out", writes, 2)
+  T.eq("the key ID is not logged", leaks(text, "C9"), false)
 end)
 
 T.finish()

@@ -833,6 +833,13 @@ do
   T.eq("in the thermostat's scale", lastCommand().params.CELSIUS, 25)
   change(MOCK, 1135, "25")
   T.eq("the thermostat's own report shows", row("cool:" .. MOCK).text, "25\194\176")
+  listening[MOCK .. ":1135"] = nil
+  OnSystemEvent(
+    '<c4soap async="1" name="OnVariableAdded" result="0"><param name="iddevice" type="ulong">'
+      .. MOCK
+      .. '</param><param name="idvariable" type="ulong">1135</param></c4soap>'
+  )
+  T.truthy("and still does after its driver updates, which adds its variables back", listening[MOCK .. ":1135"])
   act("set", { id = "cool:" .. MOCK, value = "-" })
   ShimFireTimers()
   ShimFireTimers()
@@ -2786,12 +2793,6 @@ do
     F.seedProperties(xml)
     F.answerConfig(xml)
 
-    function C4:JsonEncode(value)
-      return JSON:encode(value)
-    end
-    function C4:JsonDecode(text)
-      return JSON:decode(text)
-    end
     function C4:RoomGetId()
       return ROOM
     end

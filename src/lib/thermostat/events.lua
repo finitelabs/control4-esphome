@@ -2,7 +2,7 @@
 ---
 --- The proxy runs the schedule. It sends SET_EVENT when a boundary changes the preset, and nothing when a
 --- boundary selects the preset already in force, so the library keeps a copy of the events (SET_EVENTS) and
---- polls each minute for such a boundary. A boundary applies its preset unless a Permanent hold is in force.
+--- looks as each minute starts for such a boundary. A boundary applies its preset unless a Permanent hold is in force.
 ---
 --- Under holds "library", the hold follows the state: leaving the scheduled preset raises Until Next, and
 --- returning to it releases the hold. A hold the user set stays until released, matched or not.
@@ -17,7 +17,10 @@ local Holds = require("lib.thermostat.holds")
 require("drivers-common-public.global.timer")
 require("lib.utils")
 
-local POLL_MS = 60 * 1000
+local MINUTE_S = 60
+--- A timer fires late, so the minutes since the last look are each looked at, up to this many: past it the clock
+--- was set, and those minutes were not lived through.
+local CATCH_UP = 5
 
 --- @class ThermostatEvent
 --- @field preset string
@@ -48,6 +51,7 @@ local POLL_MS = 60 * 1000
 --- @field hold ThermostatHold
 --- @field lastBoundary string|nil The minute a boundary last ran in.
 --- @field polling boolean
+--- @field looked integer|nil The last minute looked at, in minutes of os.time.
 local Events = {}
 Events.__index = Events
 
@@ -142,11 +146,33 @@ function Events:_poll()
   end
   self.polling = want
   if want then
-    SetTimer("Thermostat.boundary", POLL_MS, function()
-      self:_boundary()
-    end, true)
+    self.looked = math.floor(os.time() / MINUTE_S)
+    self:_nextMinute()
   else
     CancelTimer("Thermostat.boundary")
+  end
+end
+
+--- Look again as the next minute starts.
+--- @private
+function Events:_nextMinute()
+  SetTimer("Thermostat.boundary", (MINUTE_S - os.time() % MINUTE_S) * 1000, function()
+    self:_nextMinute()
+    self:_look()
+  end)
+end
+
+--- Look at each minute since the last look.
+--- @private
+function Events:_look()
+  local minute = math.floor(os.time() / MINUTE_S)
+  local from = self.looked + 1
+  if minute < from or minute - from >= CATCH_UP then
+    from = minute
+  end
+  self.looked = minute
+  for m = from, minute do
+    self:_boundary(m * MINUTE_S)
   end
 end
 
@@ -231,15 +257,16 @@ end
 
 --- A boundary that selects the preset in force: the proxy sends nothing for it.
 --- @private
-function Events:_boundary()
+--- @param at integer The minute's start, as os.time gives it.
+function Events:_boundary(at)
   if not self:_runs() or self.scheduled == nil or self.hold.mode == Holds.PERMANENT then
     return
   end
-  local key = os.date("%Y-%m-%d %H:%M")
+  local key = os.date("%Y-%m-%d %H:%M", at)
   if key == self.lastBoundary then
     return
   end
-  local now = os.date("*t")
+  local now = os.date("*t", at)
   for _, e in ipairs(self.schedule) do
     if e.weekday % 7 == now.wday - 1 and e.hour == now.hour and e.minute == now.min and e.preset == self.scheduled then
       log:info("the schedule selects %s again", self.scheduled)

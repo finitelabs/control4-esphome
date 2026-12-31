@@ -508,6 +508,8 @@ function Motion:_toLevel(out, intent, choice, ms)
   self.on = toOn
   self.level = toOn and target or kept
 
+  -- Where a ramp of ours has the light on, even while its estimate still reads as off.
+  local lit = self.levelRamp ~= nil and self.wireOn and self:_rawLevelAt(t) or nil
   self:_endLevelRamp()
   local colorRamped = false
   local toShown = toOn and target or 0
@@ -627,18 +629,27 @@ function Motion:_toLevel(out, intent, choice, ms)
     -- A color that fades with the level starts where its ramp does: the pre-on puts it there when that is not the
     -- color the light has, or none is known. One set at once goes with the pre-on.
     local preColor = colorRamped and self.colorRamp.from or self.color
-    self:_push(out, {
-      kind = "preOn",
-      on = true,
-      level = bottom,
-      color = preColor,
-      setsLevel = true,
-      setsColor = startsAway or (not colorRamped and (colorMoves or carries)),
-      transitionMs = 0,
-      from = from,
-      colorUnchosen = unchosen,
-    })
-    from = { level = bottom, color = preColor }
+    local placesColor = startsAway or (not colorRamped and (colorMoves or carries))
+    local at = bottom
+    -- A second pre-on's report, after the first ramp's end, would read as another hand's change, so it goes only to
+    -- place a color. Without it the light goes on from where the first ramp has it.
+    if placesColor or not lit then
+      self:_push(out, {
+        kind = "preOn",
+        on = true,
+        level = bottom,
+        color = preColor,
+        setsLevel = true,
+        setsColor = placesColor,
+        transitionMs = 0,
+        from = from,
+        colorUnchosen = unchosen,
+      })
+    elseif self.levelRamp then
+      at = math.max(bottom, lit)
+      self.levelRamp.lit = at
+    end
+    from = { level = at, color = preColor }
     if not colorRamped then
       colorMoves = false
     end
@@ -969,7 +980,7 @@ function Motion:_rawLevelAt(t)
   end
   local fade = self:_fade()
   local p = Fade.progress(fade, lr.startMs, lr.ms, t)
-  local from, to = lr.from, lr.to
+  local from, to = lr.lit or lr.from, lr.to
   if fade.kind == "walk" and p < 1 and self.ms then
     local start = self:_toDevice(1, self.ms)
     if from <= 0 then
@@ -1077,7 +1088,7 @@ function Motion:_retimeLevel(length, t)
     self:_endLevelRamp()
     return
   end
-  lr.from, lr.startMs, lr.ms = at, t, length
+  lr.from, lr.lit, lr.startMs, lr.ms = at, lr.lit and self:_rawLevelAt(t), t, length
 end
 
 --- Set each running ramp's end timer. A walk ends its ramps itself, at its last step.

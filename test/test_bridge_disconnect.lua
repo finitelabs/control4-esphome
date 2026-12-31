@@ -2,6 +2,11 @@
 --- true->false edge in its heartbeat. A reconfiguration through Connect() must
 --- not reset that edge, or the children keep reporting a device the bridge has
 --- lost.
+---
+--- Run from the driver root:
+---   make test
+--- or:
+---   ./test/run_test.sh test_bridge_disconnect.lua
 
 local T = require("testlib")
 
@@ -328,11 +333,48 @@ do
   T.eq("lost: it still reads why the connection failed", status, failed)
 end
 
+T.section("The Reconnect action connects again at once")
+do
+  local sent, state = loadBridge(false)
+  Properties["IP Address"] = "192.168.1.119"
+  Connect()
+  local connects = 0
+  local connect = ESPHomeClient.connect
+  ESPHomeClient.connect = function(self)
+    connects = connects + 1
+    return connect(self)
+  end
+  EC.Reconnect({})
+  T.eq("connected: it connects anew", connects, 1)
+  T.check("and is connected", state.connected)
+  T.eq("every child is told the device is suspended, not lost", told(sent), SUSPENDED)
+
+  local from = #sent + 1
+  state.connected = false
+  ShimFireTimers()
+  T.eq("a device lost after that is told lost", told(sent, from), LOST)
+
+  local fatal = "Invalid password"
+  ESPHomeClient.getFatalError = function()
+    return fatal
+  end
+  local setConfig = ESPHomeClient.setConfig
+  ESPHomeClient.setConfig = function(self, ip)
+    fatal = nil
+    return setConfig(self, ip)
+  end
+  state.connected, connects = false, 0
+  ShimFireTimers()
+  T.eq("after a fatal error the heartbeat waits", connects, 0)
+  EC.Reconnect({})
+  T.eq("and Reconnect does not", connects, 1)
+end
+
 T.section("Resubscribing the device logs tells the children the device is suspended")
 do
   -- Each drops the connection, as the log subscription has no unsubscribe, and the heartbeat reconnects.
   local function beat()
-    TimerFunctions[Timer.heartbeat](Timer.heartbeat, 0)
+    TimerFunctions[Timer.Heartbeat](Timer.Heartbeat, 0)
   end
   local function subscribed()
     local sent, state = loadBridge(false)
