@@ -22,11 +22,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- Changed the contacts of ESPHome binary sensors, SwitchBot motion sensors and
-  the Bluetooth Coordinator's Present and Occupied to read Opened while the
-  sensor is on, motion is seen, the device is home or the room is occupied, on
-  items added from this release. Items added before keep their reading, with a
-  Contact When Active setting to switch.
+- Contacts on newly added ESPHome, SwitchBot and Bluetooth Coordinator drivers
+  are now Opened while the sensor is on, so they work with motion, smoke, water
+  and other sensor drivers. Drivers already in a project keep working as before
+  and show a new Invert Contacts setting. Set it to No to switch them over.
 
 ## v20261229 - 2026-12-29
 

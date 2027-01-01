@@ -8,7 +8,7 @@ local values = require("lib.values")
 local bindings = require("lib.bindings")
 local proxyRegistry = require("esphome.ble.coordinator.proxy_registry")
 local StateTell = require("esphome.state_tell")
-local ContactReading = require("esphome.contact_reading")
+local ContactInvert = require("esphome.contact_invert")
 
 --- @class PresenceDeviceConfig
 --- @field mac string MAC address
@@ -181,8 +181,8 @@ function PresenceTracker:trackDevice(mac, config)
   -- A device first tracked starts away. One told home before a restart starts home,
   -- so the away check tells it away if it is not heard again.
   local key = "device_" .. mac:gsub(":", "")
-  self._told:assume(key, ContactReading.state(false))
-  local wasHome = self._told:state(key) == ContactReading.state(true)
+  self._told:assume(key, ContactInvert.state(false))
+  local wasHome = self._told:state(key) == ContactInvert.state(true)
   local kept = wasHome and persist:get(ROOMS_PERSIST_KEY, {})[mac] or nil
   local keptRoomId = kept and tointeger(kept.id)
   if not keptRoomId or IsEmpty(kept.name) then
@@ -390,7 +390,7 @@ function PresenceTracker:_ensureRoomSetup(roomId, roomName)
   -- Initialize occupancy tracking; a device kept in the room from before a restart is in it
   self._roomOccupancy[roomId] = self._roomOccupancy[roomId] or {}
   -- A room first set up starts empty; one set up again after a restart keeps what was told.
-  self._told:assume("room_" .. tostring(roomId), ContactReading.state(false))
+  self._told:assume("room_" .. tostring(roomId), ContactInvert.state(false))
 
   self._roomNames[roomId] = roomName
   self._keptRoomNames[roomId] = nil
@@ -739,9 +739,9 @@ function PresenceTracker:checkAwayStatus()
     self._roomsSettled = true
     for key, state in pairs(self._told:states()) do
       local roomId = tointeger(key:match("^room_(%-?%d+)$"))
-      if roomId and state == ContactReading.state(true) and next(self._roomOccupancy[roomId] or {}) == nil then
+      if roomId and state == ContactInvert.state(true) and next(self._roomOccupancy[roomId] or {}) == nil then
         local binding = bindings:getDynamicBinding(BINDINGS_NAMESPACE, key)
-        if self._told:tell(key, binding and binding.bindingId, ContactReading.state(false)) then
+        if self._told:tell(key, binding and binding.bindingId, ContactInvert.state(false)) then
           events:fire(NAMESPACE, key .. "_empty")
         end
       end
@@ -869,7 +869,7 @@ function PresenceTracker:_onDeviceAway(mac, name, previousRoom, previousRoomId)
     events:fire(NAMESPACE, "any_device_left_room")
   end
 
-  self._told:tell("device_" .. macKey, self._deviceBindings[mac], ContactReading.state(false))
+  self._told:tell("device_" .. macKey, self._deviceBindings[mac], ContactInvert.state(false))
 end
 
 --- Handle device coming home
@@ -881,7 +881,7 @@ function PresenceTracker:_onDeviceHome(mac, name)
   log:info("Device %s (%s) has arrived home", name, mac)
 
   local macKey = mac:gsub(":", "")
-  if self._told:tell("device_" .. macKey, self._deviceBindings[mac], ContactReading.state(true)) then
+  if self._told:tell("device_" .. macKey, self._deviceBindings[mac], ContactInvert.state(true)) then
     events:fire(NAMESPACE, "device_" .. macKey .. "_home")
   end
 end
@@ -912,7 +912,7 @@ function PresenceTracker:_updateRoomOccupancy(roomId, mac, present)
     local binding = bindings:getDynamicBinding(BINDINGS_NAMESPACE, key)
     bindingId = binding and binding.bindingId
   end
-  if self._told:tell(key, bindingId, ContactReading.state(isNowOccupied)) then
+  if self._told:tell(key, bindingId, ContactInvert.state(isNowOccupied)) then
     events:fire(NAMESPACE, key .. (isNowOccupied and "_occupied" or "_empty"))
   end
 end
@@ -949,7 +949,7 @@ function PresenceTracker:_showRoomOccupancy(roomId)
 end
 
 --- Tell each device's Present and each room's Occupied kept the other way, silently, for a change
---- of the contact reading.
+--- of Invert Contacts.
 function PresenceTracker:retellContacts()
   for key in pairs(self._told:states()) do
     local binding = bindings:getDynamicBinding(BINDINGS_NAMESPACE, key)

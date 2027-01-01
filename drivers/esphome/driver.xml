@@ -165,14 +165,14 @@
         </items>
       </property>
       <property>
-        <name>Contact When Active</name>
+        <name>Invert Contacts</name>
         <type>LIST</type>
-        <default>Closed</default>
+        <default>Yes</default>
         <items>
-          <item>Closed</item>
-          <item>Opened</item>
+          <item>Yes</item>
+          <item>No</item>
         </items>
-        <description>What each binary sensor's contact reads while the sensor is on.</description>
+        <description>Reverses Opened and Closed on every binary sensor contact.</description>
       </property>
       <property>
         <name>Bluetooth Proxy Settings</name>

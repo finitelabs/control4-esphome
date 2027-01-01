@@ -28,7 +28,7 @@ local proxyRegistry = require("esphome.ble.coordinator.proxy_registry")
 local deviceRegistry = require("esphome.ble.coordinator.device_registry")
 local router = require("esphome.ble.coordinator.router")
 local presenceTracker = require("esphome.ble.coordinator.presence_tracker")
-local ContactReading = require("esphome.contact_reading")
+local ContactInvert = require("esphome.contact_invert")
 local bleScanner = require("esphome.ble.scanner")
 local bleScannerProperties = require("esphome.ble.scanner_properties")
 
@@ -722,7 +722,7 @@ function OnDriverInit(driverInitType)
   log:setLogLevel(Properties["Log Level"])
   log:setLogMode(Properties["Log Mode"])
   log:trace("OnDriverInit(%s)", driverInitType)
-  ContactReading.init(driverInitType)
+  ContactInvert.init(driverInitType)
 
   gInitialized = false
 
@@ -849,11 +849,11 @@ function OPC.Log_Level(propertyValue)
   log:setLogLevel(propertyValue)
 end
 
-function OPC.Contact_When_Active(propertyValue)
-  log:trace("OPC.Contact_When_Active('%s')", propertyValue)
-  ContactReading.applied(function()
+function OPC.Invert_Contacts(propertyValue)
+  log:trace("OPC.Invert_Contacts('%s')", propertyValue)
+  if ContactInvert.changed() then
     presenceTracker:retellContacts()
-  end)
+  end
 end
 
 function OPC.Select_Bluetooth_Devices(propertyValue)

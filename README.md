@@ -297,13 +297,17 @@ device.
 Use OpenSSL for encryption. This should typically be left at the default value
 of `Yes` for better performance and compatibility.
 
-##### Contact When Active \[ **_Closed_** | Opened \]
+##### Invert Contacts \[ **_Yes_** | No \]
 
-Shown only on items added before this setting existed. Sets what every binary
-sensor's contact reads while the sensor is on: `Closed`, as these items always
-have, or `Opened`. Items added since read `Opened`. Changing it updates each
-contact's state at once without firing its Opened or Closed programming; change
-any programming written for the other reading to match.
+Reverses Opened and Closed on every binary sensor contact. When set to `No`, a
+binary sensor's contact is Opened while the sensor is on, which works with
+motion, smoke, water and other sensor drivers.
+
+Newly added drivers always use `No` and do not show this setting. Drivers
+already in a project start on `Yes`, so existing programming keeps working.
+
+Changing it runs no programming, but Opened and Closed trade places from then
+on. Update any programming that uses these contacts.
 
 #### Bluetooth Proxy Settings
 
@@ -605,12 +609,9 @@ offline, or a date or time in another format, goes back to the device's value.
 | Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
 | Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
 
-A binary sensor's contact reads Opened while the sensor is on (open, motion
-seen, smoke or water found) and Closed while it is off. On items added before
-this reading, it reads the other way unless
-[Contact When Active](#contact-when-active--closed--opened-) is `Opened`. For a
-sensor that has to read the other way, such as a doorbell button, invert it in
-the device's ESPHome configuration.
+A binary sensor's contact is Opened while the sensor is on and Closed while it
+is off. On drivers that show the [Invert Contacts](#invert-contacts--yes--no-)
+setting, `Yes` reverses this.
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -1195,11 +1196,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- Changed the contacts of ESPHome binary sensors, SwitchBot motion sensors and
-  the Bluetooth Coordinator's Present and Occupied to read Opened while the
-  sensor is on, motion is seen, the device is home or the room is occupied, on
-  items added from this release. Items added before keep their reading, with a
-  Contact When Active setting to switch.
+- Contacts on newly added ESPHome, SwitchBot and Bluetooth Coordinator drivers
+  are now Opened while the sensor is on, so they work with motion, smoke, water
+  and other sensor drivers. Drivers already in a project keep working as before
+  and show a new Invert Contacts setting. Set it to No to switch them over.
 
 ## v20261229 - 2026-12-29
 

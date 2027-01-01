@@ -36,7 +36,7 @@ local bleScannerProperties = require("esphome.ble.scanner_properties")
 local BluetoothProxyCapability = require("esphome.capabilities.bluetooth_proxy")
 local CompanionLink = require("esphome.companion_link")
 local CompanionSetup = require("esphome.companion_setup")
-local ContactReading = require("esphome.contact_reading")
+local ContactInvert = require("esphome.contact_invert")
 local DuplicateSets = require("esphome.duplicate_sets") -- TODO: Remove in a later release, as its file says.
 local EntityRefs = require("esphome.entity_refs")
 local companions = require("lib.companions")
@@ -127,7 +127,7 @@ function OnDriverInit(driverInitType)
   log:setLogLevel(Properties["Log Level"])
   log:setLogMode(Properties["Log Mode"])
   log:trace("OnDriverInit(%s)", driverInitType)
-  ContactReading.init(driverInitType)
+  ContactInvert.init(driverInitType)
 
   -- Restore persisted state
   values:restoreValues()
@@ -272,9 +272,11 @@ function OPC.Restart_Bluetooth_Proxy_When_Stuck(propertyValue)
   bluetoothProxyCapability:onRestartButtonChanged(propertyValue)
 end
 
-function OPC.Contact_When_Active(propertyValue)
-  log:trace("OPC.Contact_When_Active('%s')", propertyValue)
-  ContactReading.applied(BinarySensorEntity.retellContacts)
+function OPC.Invert_Contacts(propertyValue)
+  log:trace("OPC.Invert_Contacts('%s')", propertyValue)
+  if ContactInvert.changed() then
+    BinarySensorEntity.retellContacts()
+  end
 end
 
 function OPC.IP_Address(propertyValue)

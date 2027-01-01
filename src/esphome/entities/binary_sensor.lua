@@ -3,7 +3,7 @@ local bindings = require("lib.bindings")
 local entityValues = require("esphome.entity_values")
 local ESPHomeClient = require("esphome.client")
 local StateTell = require("esphome.state_tell")
-local ContactReading = require("esphome.contact_reading")
+local ContactInvert = require("esphome.contact_invert")
 
 local told = StateTell:new("BinarySensorStates")
 
@@ -18,7 +18,7 @@ function BinarySensorEntity.clearNotifiedState()
   told:reset()
 end
 
---- Tell each kept contact state the other way, silently, for a change of the contact reading.
+--- Tell each kept contact state the other way, silently, for a change of Invert Contacts.
 function BinarySensorEntity.retellContacts()
   for ref in pairs(told:states()) do
     local binding = bindings:getDynamicBinding(BinarySensorEntity.TYPE, "binary_sensor_" .. ref)
@@ -69,7 +69,7 @@ function BinarySensorEntity:updated(entity, state)
 
   local binding = bindings:getDynamicBinding(self.TYPE, "binary_sensor_" .. entity.ref)
   if binding ~= nil then
-    told:tell(entity.ref, binding.bindingId, ContactReading.state(value))
+    told:tell(entity.ref, binding.bindingId, ContactInvert.state(value))
   end
 end
 
