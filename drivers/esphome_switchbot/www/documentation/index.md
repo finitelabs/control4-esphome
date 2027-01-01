@@ -207,6 +207,18 @@ Sets the logging level. Default is `3 - Info`.
 
 Sets the logging mode. Default is `Off`. It goes back to `Off` after 3 hours.
 
+#### Invert Contacts \[ **_Yes_** | No \]
+
+Reverses Opened and Closed on the Motion contact. Other contacts are not
+affected. When set to `No`, the Motion contact is Opened while motion is
+detected, which works with motion sensor drivers.
+
+Newly added drivers always use `No` and do not show this setting. Drivers
+already in a project start on `Yes`, so existing programming keeps working.
+
+Changing it runs no programming, but Opened and Closed trade places from then
+on. Update any programming that uses these contacts.
+
 <!-- #ifdef DRIVERCENTRAL -->
 
 #### Support Code
@@ -432,7 +444,9 @@ Passive temperature and humidity sensors.
 
 Passive motion detection sensors with light level sensing.
 
-The Motion connection reads Closed while there is motion, and Opened otherwise.
+The Motion contact is Opened while motion is detected and Closed otherwise. On
+drivers that show the [Invert Contacts](#invert-contacts--yes--no-) setting,
+`Yes` reverses this.
 
 ## Contact Sensor
 

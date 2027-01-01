@@ -441,6 +441,18 @@ specific room.
 > regardless of strength. Individual proxies can override this value (see
 > ESPHome driver "Minimum Room RSSI Override" property).
 
+#### Invert Contacts \[ **_Yes_** | No \]
+
+Reverses Opened and Closed on the Present and Occupied contacts. When set to
+`No`, Present and Occupied are Opened while a device is home or a room is
+occupied, which works with motion sensor drivers.
+
+Newly added drivers always use `No` and do not show this setting. Drivers
+already in a project start on `Yes`, so existing programming keeps working.
+
+Changing it runs no programming, but Opened and Closed trade places from then
+on. Update any programming that uses these contacts.
+
 ## Driver Actions
 
 ### Reset Driver
@@ -632,12 +644,15 @@ address for devices, room ID for rooms) to avoid conflicts.
 
 ### Room Occupancy Bindings
 
-- **[Room] [RoomID] Occupied** - CLOSED when room has occupants, OPENED when
+- **[Room] [RoomID] Occupied** - OPENED when room has occupants, CLOSED when
   empty
 
 ### Device Presence Bindings
 
-- **[Device] [MAC] Present** - CLOSED when device is home, OPENED when away
+- **[Device] [MAC] Present** - OPENED when device is home, CLOSED when away
+
+On drivers that show the [Invert Contacts](#invert-contacts--yes--no-) setting,
+`Yes` reverses these.
 
 # <span style="color:#17BCF2">Best Practices</span>
 

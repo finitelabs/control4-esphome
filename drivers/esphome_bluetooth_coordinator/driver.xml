@@ -191,6 +191,16 @@
         <default>-100</default>
         <description>Weakest signal that places a device in a room; -100 takes any signal.</description>
       </property>
+      <property>
+        <name>Invert Contacts</name>
+        <type>LIST</type>
+        <default>Yes</default>
+        <items>
+          <item>Yes</item>
+          <item>No</item>
+        </items>
+        <description>Reverses Opened and Closed on the Present and Occupied contacts.</description>
+      </property>
     </properties>
     <commands/>
     <actions>

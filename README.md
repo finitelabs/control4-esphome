@@ -297,6 +297,18 @@ device.
 Use OpenSSL for encryption. This should typically be left at the default value
 of `Yes` for better performance and compatibility.
 
+##### Invert Contacts \[ **_Yes_** | No \]
+
+Reverses Opened and Closed on every binary sensor contact. When set to `No`, a
+binary sensor's contact is Opened while the sensor is on, which works with
+motion, smoke, water and other sensor drivers.
+
+Newly added drivers always use `No` and do not show this setting. Drivers
+already in a project start on `Yes`, so existing programming keeps working.
+
+Changing it runs no programming, but Opened and Closed trade places from then
+on. Update any programming that uses these contacts.
+
 #### Bluetooth Proxy Settings
 
 > The Bluetooth Proxy feature requires an ESP32 device with the
@@ -596,6 +608,10 @@ offline, or a date or time in another format, goes back to the device's value.
 | Light         | `ESPHOME_LIGHT`                 | Bind to ESPHome Light sub-driver                                    |
 | Lock          | `ESPHOME_LOCK`                  | Bind to ESPHome Lock sub-driver                                     |
 | Water Heater  | `ESPHOME_CLIMATE`               | Bind to ESPHome Climate sub-driver                                  |
+
+A binary sensor's contact is Opened while the sensor is on and Closed while it
+is off. On drivers that show the [Invert Contacts](#invert-contacts--yes--no-)
+setting, `Yes` reverses this.
 
 > **Note:** Sensor, Number, Select, Text, Text Sensor, Date, Time and Datetime
 > entities do not create bindings. They expose data only through variables and
@@ -1175,6 +1191,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 ### Removed
 - Removed
 -->
+
+## Unreleased
+
+### Changed
+
+- Contacts on newly added ESPHome, SwitchBot and Bluetooth Coordinator drivers
+  are now Opened while the sensor is on, so they work with motion, smoke, water
+  and other sensor drivers. Drivers already in a project keep working as before
+  and show a new Invert Contacts setting. Set it to No to switch them over.
 
 ## v20261229 - 2026-12-29
 

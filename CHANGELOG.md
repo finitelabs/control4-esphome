@@ -18,6 +18,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Changed
+
+- Contacts on newly added ESPHome, SwitchBot and Bluetooth Coordinator drivers
+  are now Opened while the sensor is on, so they work with motion, smoke, water
+  and other sensor drivers. Drivers already in a project keep working as before
+  and show a new Invert Contacts setting. Set it to No to switch them over.
+
 ## v20261229 - 2026-12-29
 
 ### Fixed
